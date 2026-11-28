@@ -1,3 +1,4 @@
+import type { ReplayEvent } from '@taskflow/bug-capture';
 import type { BugCaptureInput } from '@taskflow/shared-types';
 
 export interface PickedElement {
@@ -18,5 +19,7 @@ export interface Draft {
   devicePixelRatio: number;
   userAgent: string;
   capture: BugCaptureInput | null;
+  /** Session replay events (rrweb), when capturing was on for the tab. */
+  replay: ReplayEvent[] | null;
   element: PickedElement | null;
 }

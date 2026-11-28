@@ -84,6 +84,7 @@ async function report(tabId: number, windowId: number, withPick: boolean): Promi
         devicePixelRatio: window.devicePixelRatio,
         userAgent: navigator.userAgent,
         capture: (window as unknown as { __taskflowCapture?: { snapshot(): unknown } }).__taskflowCapture?.snapshot() ?? null,
+        replay: (window as unknown as { __taskflowReplay?: { snapshot(): unknown[] } }).__taskflowReplay?.snapshot() ?? null,
       }),
     })
     .catch(() => [undefined]);
@@ -98,6 +99,7 @@ async function report(tabId: number, windowId: number, withPick: boolean): Promi
     devicePixelRatio: info?.devicePixelRatio ?? 1,
     userAgent: info?.userAgent ?? navigator.userAgent,
     capture: (info?.capture as BugCaptureInput | null) ?? null,
+    replay: Array.isArray(info?.replay) && info.replay.length > 1 ? (info.replay as Draft['replay']) : null,
     element,
   };
   await ext.storage.session.set({ [`draft:${draft.id}`]: draft });

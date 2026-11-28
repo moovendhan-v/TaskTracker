@@ -969,7 +969,17 @@ test('files a bug report with redacted diagnostics, spots a duplicate and moves 
   const network = detail.getByRole('list', { name: 'Network' });
   await expect(network).toContainText('404');
   await expect(network).not.toContainText('leaky');
+  // The session replay of the page plays in rrweb's sandboxed frame (no scripts).
+  const replay = detail.getByTestId('session-replay');
+  await expect(replay.locator('iframe')).toHaveCount(1, { timeout: 15_000 });
+  await expect(replay.locator('iframe')).toHaveAttribute('sandbox', 'allow-same-origin');
+  // The recorded page is on screen before playing: the app as the reporter saw it.
+  await expect(replay.frameLocator('iframe').locator('body')).toContainText('Product', { timeout: 15_000 });
+  await replay.getByRole('button', { name: 'Play replay' }).click();
+  await expect(replay.getByRole('button', { name: 'Pause replay' })).toBeVisible();
+  await replay.getByRole('button', { name: 'Pause replay' }).click();
   await shot('e6-bug-detail', detail);
+  await shot('e6-session-replay', replay);
 
   // QA: confirm, fix, ask for a retest, verify.
   await detail.getByRole('button', { name: 'Confirm' }).click();

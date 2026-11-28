@@ -4,7 +4,9 @@ import { FullPageSpinner } from '@/components/common/full-page-spinner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/cn';
 import { publicFeedbackApi } from '../api/intake.api';
+import { isReplayFile } from '@taskflow/bug-capture';
 import { CaptureView } from '../components/capture-view';
+import { SessionReplay } from '../components/session-replay';
 import { QA_TONE, SEVERITY_TONE } from '../lib/bug-meta';
 import { Shell } from './feedback-portal.page';
 
@@ -62,9 +64,12 @@ export function PublicBugPage({ token }: { token: string }) {
         </CardHeader>
         {full ? (
           <CardContent className="grid gap-5">
+            {bug.files.filter((file) => isReplayFile(file.fileName)).slice(0, 1).map((file) => (
+              <SessionReplay key={file.url} url={file.url} fileName={file.fileName} />
+            ))}
             {bug.files.length ? (
               <div className="grid gap-3">
-                {bug.files.map((file) =>
+                {bug.files.filter((file) => !isReplayFile(file.fileName)).map((file) =>
                   file.isVideo ? (
                     <video key={file.url} src={file.url} controls preload="metadata" className="max-h-96 w-full rounded-lg border bg-black" aria-label={file.fileName} />
                   ) : file.isImage ? (

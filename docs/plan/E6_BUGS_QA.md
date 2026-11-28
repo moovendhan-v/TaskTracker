@@ -42,14 +42,15 @@ everything below is written from scratch.
 ### 2. Bug reports (web)
 - [x] Bugs view per project: filters (kind, severity, environment, QA state), duplicate badge
 - [x] Bug detail panel: screenshots, recordings, steps, console, network, actions, QA actions, possible duplicates; comments / assignee / history on the task (one click)
-- [ ] rrweb replay player (with the SDK)
+- [x] Session replay player (rrweb 2.2.2 Replayer in its sandboxed iframe, lazy-loaded) in the bug detail and full share links
 - [x] Report a bug dialog in the app (screenshot + annotation incl. pixelate, recording with optional mic, element pick, auto diagnostics, similar-report warning)
 - [x] Client / QA feedback portal (`/f/<key>`): public intake per project with origin checks, CAPTCHA, honeypot, per-IP and per-project limits; reporters follow progress at `/f/track/<token>`
 
 ### 3. Capture SDK and browser extension
 - [x] `packages/bug-capture`: console, errors, network (fetch/XHR, GraphQL errors), clicks/inputs → steps,
       environment detection, element picker, annotation canvas, recording (MediaRecorder), redaction
-- [ ] rrweb session replay in `packages/bug-capture`
+- [x] rrweb session replay in `packages/bug-capture` (rolling window, every input masked, data-private blocked); attached by the in-app reporter and the extension
+- [ ] Session replay in the embeddable widget (the public intake takes 1 MB JSON; needs an upload path first)
 - [x] Embeddable widget (`packages/feedback-widget`, served at `/embed/v1/feedback.js`): one `<script>` tag, shadow DOM, console/network/clicks capture, screenshot, CAPTCHA; real-browser e2e from another origin
 - [x] Browser extension (Manifest V3, Chrome + Firefox) using the same capture core and an API token (`apps/extension`):
       connect, screenshot + annotate, element pick, tab recording, per-tab or always-on capture, duplicate warning; real-browser e2e;

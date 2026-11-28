@@ -90,4 +90,12 @@ describe('task attachments', () => {
       await db.end();
     }
   });
+  it('takes a .json file sent as application/json (the upload is streamed, never parsed)', async () => {
+    const body = Buffer.from(JSON.stringify([{ type: 4, data: { href: 'https://example.com' }, timestamp: 1 }]));
+    const ticket = (await member.data<{ requestTaskUpload: Ticket }>(REQUEST, { w, input: { taskId, fileName: 'session-replay.rrweb.json', size: body.length } })).requestTaskUpload;
+    expect((await fetch(member.baseUrl + ticket.uploadUrl, { method: 'PUT', body, headers: { 'Content-Type': 'application/json' } })).status).toBe(204);
+    const done = await complete(member, ticket);
+    expect(done).toMatchObject({ error: null, attachment: { fileName: 'session-replay.rrweb.json' } });
+    expect(await (await fetch(member.baseUrl + done.attachment!.url)).text()).toBe(body.toString());
+  });
 });

@@ -1,4 +1,4 @@
-import { ANNOTATION_COLORS, canvasToPng, drawAnnotation, parseUserAgent, renderAnnotated, startRecording, type Annotation, type AnnotationTool, type Point, type Recording } from '@taskflow/bug-capture';
+import { ANNOTATION_COLORS, canvasToPng, drawAnnotation, parseUserAgent, renderAnnotated, replayFile, startRecording, type Annotation, type AnnotationTool, type Point, type Recording } from '@taskflow/bug-capture';
 import {
   BUG_ENVIRONMENT_LABELS,
   BUG_ENVIRONMENTS,
@@ -135,6 +135,8 @@ async function main(): Promise<void> {
   const errors = capture?.console?.filter((entry) => entry.level === 'error').length ?? 0;
   const failed = capture?.network?.filter(isFailedRequest).length ?? 0;
   const diagnostics = h('input', { type: 'checkbox', id: 'diagnostics', checked: Boolean(capture) });
+  const replay = draft.replay ? replayFile(draft.replay) : null;
+  const includeReplay = h('input', { type: 'checkbox', id: 'include-replay', checked: Boolean(replay) });
   const similarBox = h('div', { role: 'status' });
   const status = h('p', { class: 'small', role: 'status' });
   const mic = h('input', { type: 'checkbox', id: 'mic' });
@@ -221,6 +223,11 @@ async function main(): Promise<void> {
         const result = await api.upload(bug.taskId, await canvasToPng(canvas), `screenshot-${stamp}.png`).catch((error: unknown) => ({ attachment: null, error: error instanceof Error ? error.message : 'failed' }));
         if (result.error) problems.push(`screenshot: ${result.error}`);
       }
+      if (replay && includeReplay.checked) {
+        render(status, 'Uploading the session replay…');
+        const result = await api.upload(bug.taskId, replay, replay.name).catch((error: unknown) => ({ attachment: null, error: error instanceof Error ? error.message : 'failed' }));
+        if (result.error) problems.push(`session replay: ${result.error}`);
+      }
       if (video) {
         render(status, 'Uploading the recording…');
         const result = await api.upload(bug.taskId, video, `recording-${stamp}.${video.type.includes('mp4') ? 'mp4' : 'webm'}`).catch((error: unknown) => ({ attachment: null, error: error instanceof Error ? error.message : 'failed' }));
@@ -279,6 +286,7 @@ async function main(): Promise<void> {
       capture
         ? h('label', { class: 'row small' }, diagnostics, h('span', { class: 'grow' }, 'Include diagnostics: ', `${count(capture.console?.length ?? 0, 'console line')} (${count(errors, 'error')}), ${count(capture.network?.length ?? 0, 'request')} (${failed} failed), ${count(capture.actions?.length ?? 0, 'action')}. Passwords, tokens and cookies are removed.`))
         : h('p', { class: 'muted small' }, 'No console or network was captured on that page. Next time, press “Capture console & network on this tab” before reproducing the bug.'),
+      replay ? h('label', { class: 'row small' }, includeReplay, h('span', { class: 'grow' }, `Include session replay (${(replay.size / 1024 / 1024).toFixed(1)} MB): the page over the last minute or so, with everything typed masked.`)) : null,
       h('button', { class: 'primary', type: 'submit' }, 'File report'),
       status,
     ),

@@ -23,9 +23,11 @@ import { queryKeys } from '@/lib/query-keys';
 import { timeAgo } from '@/lib/relative-time';
 import { attachmentsApi } from '@/modules/tasks';
 import { useBug, useBugCapture, useBugMutations, useSimilarBugs } from '../hooks/use-bugs';
+import { isReplayFile } from '@taskflow/bug-capture';
 import { isVideo, QA_ACTION, QA_TONE, SEVERITY_TONE } from '../lib/bug-meta';
 import { BugShareSection } from './bug-share-section';
 import { CaptureView } from './capture-view';
+import { SessionReplay } from './session-replay';
 
 /**
  * One report: QA actions, details, screenshots and recordings, steps, environment, and the
@@ -51,6 +53,7 @@ function BugBody({ workspaceId, bug, onOpenTask, onOpenBug }: { workspaceId: str
   const files = useQuery({ queryKey: [...queryKeys.tasksRoot(workspaceId), 'attachments', bug.taskId], queryFn: () => attachmentsApi.list(workspaceId, bug.taskId) });
   const similar = useSimilarBugs(workspaceId, bug.spaceId, bug.title, bug.taskId);
   const media = (files.data ?? []).filter((file) => file.isImage || isVideo(file.fileName));
+  const replay = (files.data ?? []).find((file) => isReplayFile(file.fileName));
   const update = (input: Parameters<typeof mutations.update.mutate>[0]['input']) => mutations.update.mutate({ taskId: bug.taskId, input });
   const move = (state: BugQaState) => mutations.setQaState.mutate({ taskId: bug.taskId, state }, { onSuccess: () => toast.success(BUG_QA_STATE_LABELS[state]) });
 
@@ -106,6 +109,8 @@ function BugBody({ workspaceId, bug, onOpenTask, onOpenBug }: { workspaceId: str
             )}
           </section>
         ) : null}
+
+        {replay ? <SessionReplay url={replay.url} fileName={replay.fileName} /> : null}
 
         <section className="grid gap-4 sm:grid-cols-2">
           <Text title="Expected" text={bug.expected} />

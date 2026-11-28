@@ -1,4 +1,4 @@
-import { canCaptureScreen, captureScreenshot, detectEnvironment, pickElement, startRecording, type PickedElement, type Recording } from '@taskflow/bug-capture';
+import { canCaptureScreen, captureScreenshot, detectEnvironment, pickElement, replayFile, startRecording, type PickedElement, type Recording } from '@taskflow/bug-capture';
 import {
   BUG_ENVIRONMENT_LABELS,
   BUG_ENVIRONMENTS,
@@ -30,7 +30,7 @@ import { queryKeys } from '@/lib/query-keys';
 import { attachmentsApi } from '@/modules/tasks';
 import { bugsApi } from '../api/bugs.api';
 import { useSimilarBugs } from '../hooks/use-bugs';
-import { appRecorder } from '../lib/capture-session';
+import { appRecorder, appReplay } from '../lib/capture-session';
 import { AnnotationEditor } from './annotation-editor';
 
 type Phase = 'form' | 'annotating' | 'hidden' | 'recording';
@@ -63,6 +63,7 @@ export function ReportBugDialog({ workspaceId, spaceId, open, onOpenChange, onCr
   const [actual, setActual] = useState('');
   const [steps, setSteps] = useState('');
   const [diagnostics, setDiagnostics] = useState(true);
+  const [includeReplay, setIncludeReplay] = useState(true);
   const [rawShot, setRawShot] = useState<Blob | null>(null);
   const [screenshot, setScreenshot] = useState<Blob | null>(null);
   const [video, setVideo] = useState<Blob | null>(null);
@@ -75,6 +76,8 @@ export function ReportBugDialog({ workspaceId, spaceId, open, onOpenChange, onCr
 
   // What would be sent, computed when the dialog opens (the recorder keeps running underneath).
   const capture = useMemo(() => (open ? appRecorder.snapshot() : null), [open]);
+  // The replay as it was when the dialog opened: what the reporter saw just before.
+  const replay = useMemo(() => (open ? replayFile(appReplay.snapshot()) : null), [open]);
   const context = useMemo(() => (open ? detectEnvironment() : null), [open]);
   const errors = capture ? capture.console.filter((entry) => entry.level === 'error').length : 0;
   const failed = capture ? capture.network.filter(isFailedRequest).length : 0;
@@ -163,6 +166,7 @@ export function ReportBugDialog({ workspaceId, spaceId, open, onOpenChange, onCr
       const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
       const files = [
         screenshot ? new File([screenshot], `screenshot-${stamp}.png`, { type: 'image/png' }) : null,
+        replay && includeReplay ? replay : null,
         video ? new File([video], `recording-${stamp}.${video.type.includes('mp4') ? 'mp4' : 'webm'}`, { type: video.type }) : null,
       ].filter((file): file is File => file !== null);
       for (const file of files) {
@@ -296,6 +300,16 @@ export function ReportBugDialog({ workspaceId, spaceId, open, onOpenChange, onCr
                   </span>
                 </span>
               </label>
+
+              {replay ? (
+                <label className="flex items-start gap-2 text-sm">
+                  <Checkbox checked={includeReplay} onCheckedChange={(value) => setIncludeReplay(value === true)} className="mt-0.5" aria-label="Include session replay" />
+                  <span>
+                    Include session replay
+                    <span className="block text-xs text-muted-foreground">A replay of this page over the last minute or so ({formatBytes(replay.size)}). Everything typed is masked.</span>
+                  </span>
+                </label>
+              ) : null}
 
               <DialogFooter className="items-center">
                 {progress ? <span className="mr-auto text-xs text-muted-foreground">{progress}</span> : null}

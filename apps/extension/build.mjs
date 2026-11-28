@@ -1,6 +1,6 @@
 // Builds the extension for Chrome and Firefox (Manifest V3) into dist/chrome and dist/firefox.
 // Pages and the background are ES modules; scripts injected into web pages are self-contained IIFEs.
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
@@ -44,6 +44,22 @@ for (const name of ['recorder', 'picker']) {
     },
   });
 }
+
+// Chrome refuses injected scripts that contain Unicode noncharacters (rrweb has a literal U+FFFE),
+// so every non-ASCII character in the emitted JavaScript is written as a \uXXXX escape instead:
+// the same value in strings, templates and regular expressions, and plain ASCII on disk.
+function asciiOnly(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = resolve(dir, entry.name);
+    if (entry.isDirectory()) asciiOnly(path);
+    else if (entry.name.endsWith('.js')) {
+      const source = readFileSync(path, 'utf8');
+      const escaped = source.replace(/[\u0080-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+      if (escaped !== source) writeFileSync(path, escaped);
+    }
+  }
+}
+asciiOnly(out);
 
 const common = {
   manifest_version: 3,

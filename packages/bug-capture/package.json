@@ -20,7 +20,8 @@
     "test": "echo \"tested through @taskflow/web\""
   },
   "dependencies": {
-    "@taskflow/shared-types": "workspace:*"
+    "@taskflow/shared-types": "workspace:*",
+    "rrweb": "2.2.2"
   },
   "devDependencies": {
     "typescript": "6.0.3"

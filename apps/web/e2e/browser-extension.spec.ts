@@ -178,8 +178,17 @@ test('captures the shop page, reports from it, and the report lands in TaskFlow'
   const { bugCapture } = await graphql<{ bugCapture: string }>('query($w: ID!, $t: ID!) { bugCapture(workspaceId: $w, taskId: $t) }', { w: workspaceId, t: bug.taskId });
   for (const secret of ['sk_live_abcdef1234567890', 'secret-session', 'hunter2-secret', '4242 4242 4242 4242']) expect(bugCapture).not.toContain(secret);
   expect(bugCapture).toContain('payment service down');
-  const { taskAttachments } = await graphql<{ taskAttachments: { fileName: string; isImage: boolean }[] }>('query($w: ID!, $t: ID!) { taskAttachments(workspaceId: $w, taskId: $t) { fileName isImage } }', { w: workspaceId, t: bug.taskId });
-  expect(taskAttachments).toEqual([expect.objectContaining({ isImage: true, fileName: expect.stringMatching(/^screenshot-.*\.png$/) })]);
+  const { taskAttachments } = await graphql<{ taskAttachments: { fileName: string; isImage: boolean; url: string }[] }>('query($w: ID!, $t: ID!) { taskAttachments(workspaceId: $w, taskId: $t) { fileName isImage url } }', { w: workspaceId, t: bug.taskId });
+  expect(taskAttachments).toHaveLength(2);
+  expect(taskAttachments).toEqual(expect.arrayContaining([expect.objectContaining({ isImage: true, fileName: expect.stringMatching(/^screenshot-.*\.png$/) })]));
+  // The session replay (rrweb): starts at a full snapshot of the shop page, and nothing typed is in it.
+  const replayFile = taskAttachments.find((file) => file.fileName.endsWith('.rrweb.json'))!;
+  expect(replayFile.fileName).toMatch(/^session-replay-.*\.rrweb\.json$/);
+  const replayText = await (await page.request.get(`${WEB_URL}${replayFile.url}`)).text();
+  const events = JSON.parse(replayText) as { type: number }[];
+  expect(events.some((event) => event.type === 2)).toBe(true);
+  expect(replayText).toContain('Acme shop');
+  for (const typed of ['hunter2-secret', 'SPRING10']) expect(replayText).not.toContain(typed);
 });
 
 test('lists the connection under Security, and Disconnect stops it at once', async () => {
