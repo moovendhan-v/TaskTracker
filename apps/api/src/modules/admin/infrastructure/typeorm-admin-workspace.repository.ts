@@ -11,6 +11,8 @@ interface WorkspaceRow {
   owner_id: string;
   owner_name: string | null;
   member_count: string;
+  organization_id: string;
+  organization_name: string;
   created_at: Date;
 }
 
@@ -20,15 +22,18 @@ export class TypeOrmAdminWorkspaceRepository extends AdminWorkspaceRepository {
     super();
   }
 
-  async page(search: string | undefined, page: PageRequest): Promise<{ items: AdminWorkspace[]; total: number }> {
-    const where = search ? `WHERE w.name ILIKE $1` : '';
-    const params = search ? [`%${escapeLike(search)}%`] : [];
+  async page(search: string | undefined, page: PageRequest, organizationId?: string): Promise<{ items: AdminWorkspace[]; total: number }> {
+    const params: unknown[] = [];
+    const conditions: string[] = [];
+    if (search) conditions.push(`w.name ILIKE $${params.push(`%${escapeLike(search)}%`)}`);
+    if (organizationId) conditions.push(`w.organization_id = $${params.push(organizationId)}`);
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const offset = (page.page - 1) * page.pageSize;
     // Sequential on purpose: an operation's queries share one transaction connection, which runs one query at a time.
     const rows: WorkspaceRow[] = await this.transactional.manager.query(
-      `SELECT w.id, w.name, w.owner_id, owner.name AS owner_name, w.created_at,
+      `SELECT w.id, w.name, w.owner_id, owner.name AS owner_name, w.created_at, w.organization_id, o.name AS organization_name,
               (SELECT COUNT(*) FROM workspace_member m WHERE m.workspace_id = w.id) AS member_count
-       FROM workspace w LEFT JOIN "user" owner ON owner.id = w.owner_id
+       FROM workspace w LEFT JOIN "user" owner ON owner.id = w.owner_id JOIN organization o ON o.id = w.organization_id
        ${where}
        ORDER BY w.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, page.pageSize, offset],
@@ -41,6 +46,8 @@ export class TypeOrmAdminWorkspaceRepository extends AdminWorkspaceRepository {
         ownerId: row.owner_id,
         ownerName: row.owner_name ?? 'Former user',
         memberCount: Number(row.member_count),
+        organizationId: row.organization_id,
+        organizationName: row.organization_name,
         createdAt: new Date(row.created_at),
       })),
       total: Number(count[0]?.total ?? 0),

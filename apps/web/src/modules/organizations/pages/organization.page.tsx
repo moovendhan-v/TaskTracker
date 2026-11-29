@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { canManageOrg, ORG_NAME_MAX, ORG_ROLES, TWO_STEP_REQUIREMENTS, type OrgRole, type TwoStepRequirement } from '@taskflow/shared-types';
-import { Building2Icon, ShieldCheckIcon, ShieldOffIcon, Trash2Icon, UserPlusIcon } from 'lucide-react';
+import { ArrowRightIcon, Building2Icon, PlusIcon, ShieldCheckIcon, ShieldOffIcon, Trash2Icon, UserPlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { PageHeader } from '@/components/common/page-header';
@@ -13,6 +13,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCurrentUser } from '@/core/auth/use-current-user';
 import { cn } from '@/lib/cn';
+import { queryKeys } from '@/lib/query-keys';
+import { workspacesApi } from '@/modules/workspaces';
 import { timeAgo } from '@/lib/relative-time';
 import { organizationKeys, organizationsApi } from '../api/organizations.api';
 import { SsoCard } from '../components/sso-card';
@@ -26,7 +28,7 @@ const SELECT = 'h-9 rounded-md border bg-background px-2 text-sm focus-visible:r
  * into them), its people and their roles, the two-step rule for all its workspaces, and
  * what happened. Members see; owners and admins run it.
  */
-export function OrganizationPage({ workspaceId, organizationId }: { workspaceId: string; organizationId: string }) {
+export function OrganizationPage({ workspaceId, organizationId }: { workspaceId?: string; organizationId: string }) {
   const organization = useQuery({ queryKey: organizationKeys.one(organizationId), queryFn: () => organizationsApi.get(organizationId) });
   const [tab, setTab] = useState<Tab>('workspaces');
   const org = organization.data;
@@ -60,7 +62,7 @@ export function OrganizationPage({ workspaceId, organizationId }: { workspaceId:
           ))}
         </div>
         <div role="tabpanel" className="animate-in fade-in-0">
-          {tab === 'workspaces' ? <WorkspacesTab organizationId={organizationId} workspaceId={workspaceId} /> : null}
+          {tab === 'workspaces' ? <WorkspacesTab organizationId={organizationId} manage={manage} /> : null}
           {tab === 'people' ? <PeopleTab organizationId={organizationId} myRole={org.role} workspaceId={workspaceId} /> : null}
           {tab === 'security' && manage ? <SecurityTab organizationId={organizationId} name={org.name} current={org.twoStepRequired} isOwner={org.role === 'owner'} workspaceId={workspaceId} /> : null}
           {tab === 'activity' && manage ? <ActivityTab organizationId={organizationId} /> : null}
@@ -70,35 +72,81 @@ export function OrganizationPage({ workspaceId, organizationId }: { workspaceId:
   );
 }
 
-function WorkspacesTab({ organizationId, workspaceId }: { organizationId: string; workspaceId: string }) {
+/**
+ * The organization's workspaces (A5: every workspace is in one). Owners and admins run all of
+ * them, so each opens; they also start new ones here. Members see the list by name only.
+ */
+function WorkspacesTab({ organizationId, manage }: { organizationId: string; manage: boolean }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const workspaces = useQuery({ queryKey: organizationKeys.workspaces(organizationId), queryFn: () => organizationsApi.workspaces(organizationId) });
+  const [name, setName] = useState('');
+  const create = useMutation({
+    mutationFn: () => workspacesApi.create({ name: name.trim(), organizationId }),
+    onSuccess: (workspace) => {
+      setName('');
+      void queryClient.invalidateQueries({ queryKey: organizationKeys.workspaces(organizationId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.workspaces });
+      void navigate({ to: '/w/$workspaceId', params: { workspaceId: workspace.id } });
+    },
+    onError: (error) => notify.error(error),
+  });
   const list = workspaces.data ?? [];
   return (
     <div className="grid gap-3">
       {list.length ? (
         <ul aria-label="Workspaces in this organization" className="grid gap-2 sm:grid-cols-2">
           {list.map((workspace) => (
-            <li key={workspace.id} className="flex items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-sm">
-              <span aria-hidden className="size-3 rounded-full" style={{ backgroundColor: workspace.color }} />
-              <span className="truncate font-medium">{workspace.name}</span>
+            <li key={workspace.id}>
+              {manage ? (
+                <Link
+                  to="/w/$workspaceId"
+                  params={{ workspaceId: workspace.id }}
+                  className="flex items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-sm transition-colors hover:bg-accent"
+                >
+                  <span aria-hidden className="size-3 rounded-full" style={{ backgroundColor: workspace.color }} />
+                  <span className="truncate font-medium">{workspace.name}</span>
+                  <ArrowRightIcon className="ml-auto size-4 text-muted-foreground" />
+                </Link>
+              ) : (
+                <span className="flex items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-sm">
+                  <span aria-hidden className="size-3 rounded-full" style={{ backgroundColor: workspace.color }} />
+                  <span className="truncate font-medium">{workspace.name}</span>
+                </span>
+              )}
             </li>
           ))}
         </ul>
       ) : workspaces.isLoading ? null : (
         <p className="text-sm text-muted-foreground">No workspaces yet.</p>
       )}
+      {manage ? (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (name.trim()) create.mutate();
+          }}
+        >
+          <div className="grid gap-1.5">
+            <Label htmlFor="org-new-workspace">New workspace</Label>
+            <Input id="org-new-workspace" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} placeholder="Marketing" className="w-64" />
+          </div>
+          <Button type="submit" disabled={!name.trim() || create.isPending}>
+            <PlusIcon /> Create
+          </Button>
+        </form>
+      ) : null}
       <p className="text-xs text-muted-foreground">
-        Add a workspace you manage from its{' '}
-        <Link to="/w/$workspaceId/settings" params={{ workspaceId }} className="underline">
-          workspace settings
-        </Link>
-        . Being in the organization doesn’t let anyone into its workspaces.
+        {manage
+          ? 'As an owner or admin of the organization, you run all its workspaces, even ones you aren’t a member of (what you change there is recorded).'
+          : 'Being in the organization doesn’t let anyone into its workspaces: their admins add people.'}
       </p>
     </div>
   );
 }
 
-function PeopleTab({ organizationId, myRole, workspaceId }: { organizationId: string; myRole: OrgRole; workspaceId: string }) {
+function PeopleTab({ organizationId, myRole, workspaceId }: { organizationId: string; myRole: OrgRole; workspaceId?: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const key = organizationKeys.members(organizationId);
@@ -151,7 +199,7 @@ function PeopleTab({ organizationId, myRole, workspaceId }: { organizationId: st
     mutationFn: (userId: string) => organizationsApi.removeMember(organizationId, userId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: organizationKeys.all });
-      void navigate({ to: '/w/$workspaceId/organizations', params: { workspaceId } });
+      void (workspaceId ? navigate({ to: '/w/$workspaceId/organizations', params: { workspaceId } }) : navigate({ to: '/' }));
     },
     onError: (error) => notify.error(error),
   });
@@ -275,7 +323,7 @@ function LeaveButton({ onLeave }: { onLeave: (userId: string) => void }) {
   );
 }
 
-function SecurityTab({ organizationId, name, current, isOwner, workspaceId }: { organizationId: string; name: string; current: TwoStepRequirement; isOwner: boolean; workspaceId: string }) {
+function SecurityTab({ organizationId, name, current, isOwner, workspaceId }: { organizationId: string; name: string; current: TwoStepRequirement; isOwner: boolean; workspaceId?: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [picked, setPicked] = useState<TwoStepRequirement | null>(null);
@@ -306,7 +354,7 @@ function SecurityTab({ organizationId, name, current, isOwner, workspaceId }: { 
     mutationFn: () => organizationsApi.remove(organizationId),
     onSuccess: () => {
       refresh();
-      void navigate({ to: '/w/$workspaceId/organizations', params: { workspaceId } });
+      void (workspaceId ? navigate({ to: '/w/$workspaceId/organizations', params: { workspaceId } }) : navigate({ to: '/' }));
     },
     onError: (error) => notify.error(error),
   });

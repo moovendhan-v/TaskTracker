@@ -10,7 +10,7 @@ import { queryKeys } from '@/lib/query-keys';
 import { AdminAuditLogPage, AdminLayout, AdminOrganizationsPage, AdminUsersPage, AdminWorkspacesPage } from '@/modules/admin';
 import { WorkspaceAuditLogPage } from '@/modules/audit-log';
 import { ForgotPasswordPage, InvitationPage, pendingInvitation, ResetPasswordPage, SecurityPage, SignInPage, SignUpPage, TwoFactorPage } from '@/modules/auth';
-import { OrganizationPage, OrganizationsPage } from '@/modules/organizations';
+import { OrganizationHomePage, OrganizationPage, OrganizationsPage } from '@/modules/organizations';
 import { OfficePage } from '@/modules/office';
 import { DocumentsPage } from '@/modules/documents';
 import { ChatMessageRedirect, ChatPage } from '@/modules/chat';
@@ -130,8 +130,25 @@ const indexRoute = createRoute({
     const workspaces = await context.queryClient.ensureQueryData({ queryKey: queryKeys.workspaces, queryFn: workspacesApi.list });
     const last = useWorkspaceUiStore.getState().lastWorkspaceId;
     const target = workspaces.find((workspace) => workspace.id === last) ?? workspaces[0];
-    if (!target) throw redirect({ to: '/onboarding' });
+    if (!target) {
+      // A5: the platform admin starts with organizations, not a workspace.
+      const me = await context.queryClient.ensureQueryData({ queryKey: queryKeys.me, queryFn: fetchCurrentUser });
+      if (me.platformRole === 'SUPER_ADMIN') throw redirect({ to: '/admin/organizations' });
+      throw redirect({ to: '/onboarding' });
+    }
     throw redirect({ to: '/w/$workspaceId', params: { workspaceId: target.id } });
+  },
+});
+
+/* A5: an organization's home, outside any workspace. The API answers NOT_FOUND to people outside it. */
+const organizationHomeRoute = createRoute({
+  getParentRoute: () => appLayout,
+  path: '/o/$organizationId',
+  beforeLoad: ({ params }) => {
+    if (!UUID.test(params.organizationId)) throw redirect({ to: '/' });
+  },
+  component: function OrganizationHomeRoute() {
+    return <OrganizationHomePage organizationId={organizationHomeRoute.useParams().organizationId} />;
   },
 });
 
@@ -452,6 +469,7 @@ const routeTree = rootRoute.addChildren([
   appLayout.addChildren([
     indexRoute,
     onboardingRoute,
+    organizationHomeRoute,
     connectExtensionRoute,
     adminRoute.addChildren([adminIndexRoute, adminOrganizationsRoute, adminUsersRoute, adminWorkspacesRoute, adminAuditRoute]),
     workspaceRoute.addChildren([

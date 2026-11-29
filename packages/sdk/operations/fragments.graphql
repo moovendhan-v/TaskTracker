@@ -99,9 +99,9 @@ fragment AuditLogEntryFields on AuditLogEntry {
   id actorId actorName action targetType targetId workspaceId ip metadata createdAt
 }
 
-fragment AdminUserFields on AdminUser { id name email platformRole suspended workspaceCount createdAt }
+fragment AdminUserFields on AdminUser { id name email platformRole suspended workspaceCount organizationNames createdAt }
 
-fragment AdminWorkspaceFields on AdminWorkspace { id name ownerId ownerName memberCount createdAt }
+fragment AdminWorkspaceFields on AdminWorkspace { id name ownerId ownerName memberCount organizationId organizationName createdAt }
 
 fragment NotificationFields on Notification {
   id kind actorId actorName entityType entityId taskId subject excerpt readAt snoozedUntil createdAt

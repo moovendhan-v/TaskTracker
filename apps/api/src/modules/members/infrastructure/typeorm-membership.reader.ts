@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { isTwoStepRequirement, PERMISSIONS, stricterTwoStep, type Permission } from '@taskflow/shared-types';
-import { MembershipReader, type MembershipGrant } from '../../../core/access/membership-reader.port.js';
+import { MembershipReader, type MembershipGrant, type OrganizationGrant } from '../../../core/access/membership-reader.port.js';
 import { Cached } from '../../../core/cache/cached.decorator.js';
 import { TransactionalManager } from '../../../core/database/transactional-manager.js';
 import { RoleAccessService } from '../../roles/application/role-access.service.js';
@@ -67,6 +67,29 @@ export class TypeOrmMembershipReader extends MembershipReader {
       [userId],
     )) as { strong: boolean }[];
     return row?.strong === true;
+  }
+
+  /**
+   * A5, platform scope (it joins the workspace, its organization and the user's role there).
+   * Asked on every request, so cached like memberships; organization role changes drop it.
+   */
+  @Cached({ entities: ['access'], shared: true, ttlSeconds: 30 })
+  async findOrganizationGrant(workspaceId: string, userId: string): Promise<OrganizationGrant | null> {
+    return this.transactional.runInScope({ kind: 'platform' }, async () => {
+      const [row] = (await this.transactional.manager.query(
+        `SELECT w.organization_id, m.role, w.two_step_required, o.two_step_required AS org_two_step_required
+         FROM workspace w
+         JOIN organization o ON o.id = w.organization_id
+         JOIN organization_member m ON m.organization_id = w.organization_id AND m.user_id = $2 AND m.role IN ('owner', 'admin')
+         WHERE w.id = $1`,
+        [workspaceId, userId],
+      )) as { organization_id: string; role: 'owner' | 'admin'; two_step_required: string; org_two_step_required: string }[];
+      if (!row) return null;
+      // An unreadable or unknown value fails closed to the strictest setting.
+      const own = isTwoStepRequirement(row.two_step_required) ? row.two_step_required : 'everyone';
+      const inherited = isTwoStepRequirement(row.org_two_step_required) ? row.org_two_step_required : 'everyone';
+      return { organizationId: row.organization_id, role: row.role, twoStep: stricterTwoStep(own, inherited) };
+    });
   }
 
   /** Platform scope: AccessService only asks this for super admins, who may enter any workspace. */

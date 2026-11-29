@@ -148,7 +148,7 @@ export class OrganizationsService {
       if (!(await this.organizations.addMember(organizationId, user.id, role))) throw DomainError.conflict(`${user.name} is already in the organization`);
       await this.record(actor, organizationId, 'organization.member.add', { userId: user.id, role });
       return this.organizations.members(organizationId);
-    });
+    }).finally(() => this.dropAccess(organizationId, actor.userId));
   }
 
   async setRole(actor: Actor, organizationId: string, userId: string, role: OrgRole): Promise<OrganizationMemberResponse[]> {
@@ -164,7 +164,7 @@ export class OrganizationsService {
       await this.organizations.setRole(organizationId, userId, role);
       await this.record(actor, organizationId, 'organization.member.role', { userId, from: target.role, to: role });
       return this.organizations.members(organizationId);
-    });
+    }).finally(() => this.dropAccess(organizationId, actor.userId));
   }
 
   /** Owners and admins remove people; anyone can leave. Owners are removed only by owners. */
@@ -181,7 +181,16 @@ export class OrganizationsService {
       await this.record(actor, organizationId, userId === actor.userId ? 'organization.member.leave' : 'organization.member.remove', { userId });
       await this.organizations.removeMember(organizationId, userId);
       return userId === actor.userId ? [] : this.organizations.members(organizationId);
-    });
+    }).finally(() => this.dropAccess(organizationId, actor.userId));
+  }
+
+  /**
+   * A5: owners and admins of an organization run all its workspaces, so a change of who they are
+   * changes access in each of them at once.
+   */
+  async dropAccess(organizationId: string, userId: string): Promise<void> {
+    const workspaces = await this.inOrg(organizationId, userId, () => this.organizations.workspaces(organizationId));
+    await this.cache.invalidateTags(workspaces.map((workspace) => entityTag(workspace.id, 'access')));
   }
 
   /**
@@ -320,6 +329,8 @@ export class OrganizationsService {
       organizationId,
       ...(current ? { metadata: { movedFrom: current.id } } : {}),
     });
+    // Who runs it (the organization's owners and admins) changes with it.
+    await this.cache.invalidateTags([entityTag(access.workspaceId, 'access')]);
     return { id: access.workspaceId, workspaceId: access.workspaceId };
   }
 
@@ -330,11 +341,16 @@ export class OrganizationsService {
 
   /** Your role, from your own membership row; not being a member reads as "not found". */
   private async role(actor: Actor, organizationId: string, needs: 'member' | 'manage' | 'owner' = 'member'): Promise<OrgRole> {
-    const role = await this.organizations.myRole(organizationId, actor.userId);
+    // A5: the platform admin runs every organization, as an owner would (their actions are audited).
+    const role = (await this.organizations.myRole(organizationId, actor.userId)) ?? (actor.platformRole === 'SUPER_ADMIN' && (await this.exists(organizationId)) ? 'owner' : null);
     if (!role) throw DomainError.notFound('Organization');
     if (needs === 'manage' && !canManageOrg(role)) throw DomainError.forbidden('Only owners and admins can do this');
     if (needs === 'owner' && role !== 'owner') throw DomainError.forbidden('Only owners can do this');
     return role;
+  }
+
+  private exists(organizationId: string): Promise<boolean> {
+    return this.transactional.runInScope({ kind: 'platform' }, async () => Boolean(await this.organizations.find(organizationId)));
   }
 
   private inOrg<T>(organizationId: string, userId: string, work: () => Promise<T>): Promise<T> {

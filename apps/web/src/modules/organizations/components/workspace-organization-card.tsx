@@ -46,7 +46,11 @@ export function WorkspaceOrganizationCard({ workspaceId }: { workspaceId: string
         <CardDescription>
           {org ? (
             <>
-              In <span className="font-medium text-foreground">{org.name}</span>. Its security rules apply here too.
+              In{' '}
+              <Link to="/o/$organizationId" params={{ organizationId: org.id }} className="font-medium text-foreground hover:underline">
+                {org.name}
+              </Link>
+              . Its security rules apply here too.
             </>
           ) : (
             'Every workspace belongs to an organization.'

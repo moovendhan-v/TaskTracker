@@ -7,6 +7,7 @@ export interface AdminUser {
   platformRole: PlatformRole;
   suspended: boolean;
   workspaceCount: number;
+  organizationNames: string[];
   createdAt: Date;
 }
 
@@ -16,5 +17,7 @@ export interface AdminWorkspace {
   ownerId: string;
   ownerName: string;
   memberCount: number;
+  organizationId: string;
+  organizationName: string;
   createdAt: Date;
 }

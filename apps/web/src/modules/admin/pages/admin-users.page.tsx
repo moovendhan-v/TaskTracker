@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useCurrentUser } from '@/core/auth/use-current-user';
 import { formatLongDate } from '@/lib/dates';
+import { OrganizationFilter } from '../components/organization-filter';
 import { Pager } from '../components/pager';
 import { SearchBox } from '../components/search-box';
 import { useAdminUsers, useUpdateAdminUser } from '../hooks/use-admin';
@@ -17,8 +18,9 @@ const PAGE_SIZE = 25;
 export function AdminUsersPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [organizationId, setOrganizationId] = useState('');
   const deferredSearch = useDeferredValue(search.trim());
-  const { data } = useAdminUsers({ page, pageSize: PAGE_SIZE, ...(deferredSearch && { search: deferredSearch }) });
+  const { data } = useAdminUsers({ page, pageSize: PAGE_SIZE, ...(deferredSearch && { search: deferredSearch }), ...(organizationId && { organizationId }) });
   const { data: me } = useCurrentUser();
   const update = useUpdateAdminUser();
 
@@ -29,14 +31,23 @@ export function AdminUsersPage() {
         description="Every account on this TaskFlow instance."
         icon={<UsersIcon className="size-5 text-muted-foreground" />}
         actions={
-          <SearchBox
-            label="Search name or email"
-            value={search}
-            onChange={(value) => {
-              setSearch(value);
-              setPage(1);
-            }}
-          />
+          <>
+            <OrganizationFilter
+              value={organizationId}
+              onChange={(value) => {
+                setOrganizationId(value);
+                setPage(1);
+              }}
+            />
+            <SearchBox
+              label="Search name or email"
+              value={search}
+              onChange={(value) => {
+                setSearch(value);
+                setPage(1);
+              }}
+            />
+          </>
         }
       />
       <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-3 p-4 md:p-6">
@@ -54,7 +65,9 @@ export function AdminUsersPage() {
                     {isMe ? <Badge variant="muted">You</Badge> : null}
                   </p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {user.email} · {user.workspaceCount} workspace{user.workspaceCount === 1 ? '' : 's'} · joined {formatLongDate(user.createdAt)}
+                    {user.email}
+                    {user.organizationNames.length ? ` · ${user.organizationNames.join(', ')}` : ' · no organization'} · {user.workspaceCount} workspace{user.workspaceCount === 1 ? '' : 's'} · joined{' '}
+                    {formatLongDate(user.createdAt)}
                   </p>
                 </div>
                 {isMe ? null : (

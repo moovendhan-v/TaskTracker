@@ -42,15 +42,15 @@ export class WorkspaceAccessGuard implements CanActivate {
     if (missing) throw DomainError.missingPermission(missing, null, 'Missing workspace permission');
 
     // Written in its own transaction before the operation runs, so the attempt is kept even if the operation fails.
-    if (access.viaPlatformRole && isWriteOperation(context)) {
+    if ((access.viaPlatformRole || access.viaOrganizationId) && isWriteOperation(context)) {
       const actor = { userId: request.user.id, platformRole: request.user.platformRole, ip: request.ip ?? null };
       await this.unitOfWork.runInScope({ kind: 'workspace', workspaceId, userId: actor.userId }, () =>
         this.auditLogger.record(actor, {
-          action: 'platform_admin.workspace_write',
+          action: access.viaPlatformRole ? 'platform_admin.workspace_write' : 'organization_admin.workspace_write',
           targetType: 'workspace',
           targetId: workspaceId,
           workspaceId,
-          metadata: { operation: describeOperation(context) },
+          metadata: { operation: describeOperation(context), ...(access.viaOrganizationId ? { organizationId: access.viaOrganizationId } : {}) },
         }),
       );
     }

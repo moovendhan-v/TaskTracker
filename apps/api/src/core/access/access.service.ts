@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PERMISSIONS, permissionsWithoutTwoStep, PROTECTED_FIELDS, type Permission } from '@taskflow/shared-types';
 import type { SessionUser, WorkspaceAccess } from '../http/types/authenticated-request.js';
-import { MembershipReader } from './membership-reader.port.js';
+import { MembershipReader, type OrganizationGrant } from './membership-reader.port.js';
 
 /** Single place that decides what a user may do inside a workspace. */
 @Injectable()
@@ -11,6 +11,9 @@ export class AccessService {
   /** Returns null when the user has no access, so callers answer 404 and don't reveal the workspace exists. */
   async resolve(user: SessionUser, workspaceId: string): Promise<WorkspaceAccess | null> {
     const grant = await this.memberships.findGrant(workspaceId, user.id);
+    // A5: an organization's owners and admins run every workspace in it, member or not.
+    const organization = await this.memberships.findOrganizationGrant(workspaceId, user.id);
+    if (organization) return this.viaOrganization(user, workspaceId, organization, grant?.roleId ?? null);
     if (grant) {
       // A4 / E3: a workspace that requires two-step sign-in holds back what the requirement
       // covers until the member sets it up. Checked on every request, so it counts at once.
@@ -38,6 +41,26 @@ export class AccessService {
       };
     }
     return null;
+  }
+
+  /**
+   * Everything in the workspace (like its owner), held back by the two-step rule the same way. Only
+   * marked as "via the organization" (audited writes) when they aren't a member themselves.
+   */
+  private async viaOrganization(user: SessionUser, workspaceId: string, organization: OrganizationGrant, roleId: string | null): Promise<WorkspaceAccess> {
+    const all = [...PERMISSIONS];
+    const permissions = organization.twoStep !== 'off' && !(await this.memberships.hasTwoStep(user.id)) ? permissionsWithoutTwoStep(organization.twoStep, all) : all;
+    return {
+      workspaceId,
+      roleId,
+      permissions: new Set(permissions),
+      readableFields: new Set(PROTECTED_FIELDS.map((field) => field.key)),
+      spaceRules: [],
+      viaPlatformRole: false,
+      viaOrganizationId: roleId ? null : organization.organizationId,
+      organizationRole: organization.role,
+      twoStepMissing: permissions.length < all.length,
+    };
   }
 
   /**

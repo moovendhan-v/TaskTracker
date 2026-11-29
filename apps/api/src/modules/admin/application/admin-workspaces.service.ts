@@ -10,7 +10,7 @@ export class AdminWorkspacesService {
 
   async list(query: AdminWorkspaceQuery): Promise<Paginated<AdminWorkspaceResponse>> {
     const page = toPageRequest(query);
-    const result = await this.workspaces.page(query.search?.trim() || undefined, page);
+    const result = await this.workspaces.page(query.search?.trim() || undefined, page, query.organizationId);
     return { items: result.items.map(AdminMapper.workspace), total: result.total, ...page };
   }
 }

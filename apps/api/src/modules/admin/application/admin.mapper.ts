@@ -10,6 +10,7 @@ export const AdminMapper = {
       platformRole: user.platformRole,
       suspended: user.suspended,
       workspaceCount: user.workspaceCount,
+      organizationNames: user.organizationNames,
       createdAt: user.createdAt.toISOString(),
     };
   },
@@ -21,6 +22,8 @@ export const AdminMapper = {
       ownerId: workspace.ownerId,
       ownerName: workspace.ownerName,
       memberCount: workspace.memberCount,
+      organizationId: workspace.organizationId,
+      organizationName: workspace.organizationName,
       createdAt: workspace.createdAt.toISOString(),
     };
   },

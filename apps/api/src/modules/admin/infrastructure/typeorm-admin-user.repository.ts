@@ -13,12 +13,14 @@ interface UserRow {
   platformRole: PlatformRole;
   suspended: boolean;
   workspace_count: string;
+  organization_names: string[] | null;
   createdAt: Date;
 }
 
 const SELECT_USERS = `
   SELECT u.id, u.name, u.email, u."platformRole", u.suspended, u."createdAt",
-         (SELECT COUNT(*) FROM workspace_member m WHERE m.user_id = u.id) AS workspace_count
+         (SELECT COUNT(*) FROM workspace_member m WHERE m.user_id = u.id) AS workspace_count,
+         (SELECT array_agg(o.name ORDER BY lower(o.name)) FROM organization_member om JOIN organization o ON o.id = om.organization_id WHERE om.user_id = u.id) AS organization_names
   FROM "user" u`;
 
 /** Reads and updates Better Auth's user table with bound parameters only. */
@@ -28,9 +30,15 @@ export class TypeOrmAdminUserRepository extends AdminUserRepository {
     super();
   }
 
-  async page(search: string | undefined, page: PageRequest): Promise<{ items: AdminUser[]; total: number }> {
-    const where = search ? `WHERE u.name ILIKE $1 OR u.email ILIKE $1` : '';
-    const params = search ? [`%${escapeLike(search)}%`] : [];
+  async page(search: string | undefined, page: PageRequest, organizationId?: string): Promise<{ items: AdminUser[]; total: number }> {
+    const params: unknown[] = [];
+    const conditions: string[] = [];
+    if (search) {
+      const index = params.push(`%${escapeLike(search)}%`);
+      conditions.push(`(u.name ILIKE $${index} OR u.email ILIKE $${index})`);
+    }
+    if (organizationId) conditions.push(`EXISTS (SELECT 1 FROM organization_member om WHERE om.user_id = u.id AND om.organization_id = $${params.push(organizationId)})`);
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const offset = (page.page - 1) * page.pageSize;
     // Sequential on purpose: an operation's queries share one transaction connection, which runs one query at a time.
     const rows: UserRow[] = await this.transactional.manager.query(
@@ -78,6 +86,7 @@ function toUser(row: UserRow): AdminUser {
     platformRole: row.platformRole,
     suspended: row.suspended,
     workspaceCount: Number(row.workspace_count),
+    organizationNames: row.organization_names ?? [],
     createdAt: new Date(row.createdAt),
   };
 }

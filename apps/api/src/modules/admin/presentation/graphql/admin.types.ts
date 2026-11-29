@@ -20,6 +20,7 @@ export class AdminUserGql implements AdminUserResponse {
   @Field(() => PlatformRoleEnum) platformRole: PlatformRole;
   @Field() suspended: boolean;
   @Field(() => Int) workspaceCount: number;
+  @Field(() => [String], { description: 'The organizations they belong to' }) organizationNames: string[];
   @Field() createdAt: string;
 }
 
@@ -33,6 +34,8 @@ export class AdminWorkspaceGql implements AdminWorkspaceResponse {
   @Field(() => ID) ownerId: string;
   @Field() ownerName: string;
   @Field(() => Int) memberCount: number;
+  @Field(() => ID) organizationId: string;
+  @Field() organizationName: string;
   @Field() createdAt: string;
 }
 
@@ -46,6 +49,11 @@ export class AdminSearchArgs extends PageArgs {
   @IsString()
   @MaxLength(100)
   search?: string;
+
+  @Field(() => ID, { nullable: true, description: 'A5: only this organization' })
+  @IsOptional()
+  @IsUUID()
+  organizationId?: string;
 }
 
 @ArgsType()
