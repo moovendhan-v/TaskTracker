@@ -97,7 +97,9 @@ services:
     networks: [dev]
 
   minio:
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    # MinIO no longer publishes images on Docker Hub; Chainguard's are maintained and rebuilt for fixes.
+    # Pinned by digest (their free tier only tags "latest"); the -dev variants have the shell the health check uses.
+    image: cgr.dev/chainguard/minio:latest-dev@sha256:96ec578ca1b6769cdcc9f2aa437ed979cb301953165ca94debb8d7aa1164c024
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-taskflow}
@@ -107,7 +109,8 @@ services:
     ports:
       - "127.0.0.1:${DEV_MINIO_CONSOLE_PORT:-9101}:9001"
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      # The server image has no mc; its own liveness endpoint answers once it serves requests.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9000/minio/health/live || curl -fsS -o /dev/null http://127.0.0.1:9000/minio/health/live"]
       interval: 3s
       timeout: 3s
       retries: 30
@@ -115,7 +118,7 @@ services:
 
   # Creates the private uploads bucket once.
   minio-setup:
-    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    image: cgr.dev/chainguard/minio-client:latest-dev@sha256:ba4ced4e2873521c4207479389dedd4bb853bb8045eee79f053a1aeb477a796b
     depends_on:
       minio:
         condition: service_healthy
