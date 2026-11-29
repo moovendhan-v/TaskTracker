@@ -31,7 +31,8 @@ export interface CachedOptions {
  * Caches an async read in the shared cache, keyed by workspace, method and
  * arguments. Entries are dropped when a domain event reports a change to one of
  * `entities` in that workspace (see CacheInvalidator), and expire after the TTL
- * in any case. Mutations always bypass the cache. Use only on methods that return
+ * in any case. Mutations always bypass the cache, and a read that overlaps an
+ * invalidation isn't cached. Use only on methods that return
  * plain JSON (response DTOs), never domain entities.
  */
 export function Cached(options: CachedOptions): MethodDecorator {
@@ -49,9 +50,7 @@ export function Cached(options: CachedOptions): MethodDecorator {
         const key = cacheKey(`user:${userId}`, name, args);
         const hit = await cache.get<unknown>(key);
         if (hit !== undefined) return hit;
-        const value: unknown = await original.apply(this, args);
-        await cache.set(key, value, { ttlSeconds, tags: [userTag(userId)] });
-        return value;
+        return readThrough(cache, key, ttlSeconds, [userTag(userId)], () => original.apply(this, args));
       }
 
       const workspaceId = pickWorkspace(...args);
@@ -72,10 +71,21 @@ export function Cached(options: CachedOptions): MethodDecorator {
       const key = cacheKey(scope, name, args);
       const hit = await cache.get<unknown>(key);
       if (hit !== undefined) return hit;
-
-      const value: unknown = await original.apply(this, args);
-      await cache.set(key, value, { ttlSeconds, tags: options.entities.map((entity) => entityTag(workspaceId, entity)) });
-      return value;
+      const tags = options.entities.map((entity) => entityTag(workspaceId, entity));
+      return readThrough(cache, key, ttlSeconds, tags, () => original.apply(this, args));
     },
   );
+}
+
+/**
+ * Reads from the database and caches the result, unless one of its tags was
+ * invalidated while the read ran: a read that overlaps a change may have seen the
+ * rows from before it commits, and caching that would serve the old data after
+ * the change's own response (the post-commit invalidation having already run).
+ */
+async function readThrough(cache: CacheStore, key: string, ttlSeconds: number, tags: readonly string[], read: () => unknown): Promise<unknown> {
+  const before = cache.generation(tags);
+  const value: unknown = await read();
+  if (cache.generation(tags) === before) await cache.set(key, value, { ttlSeconds, tags });
+  return value;
 }

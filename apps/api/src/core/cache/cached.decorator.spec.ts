@@ -17,10 +17,15 @@ class FakeTransactional {
 
 class Reads {
   calls = 0;
+  /** Runs in the middle of the next read, as a change committing alongside it would. */
+  during: (() => Promise<void>) | null = null;
 
   @Cached({ entities: ['task'], shared: true })
   async shared(workspaceId: string, filter: string): Promise<string[]> {
     this.calls += 1;
+    const during = this.during;
+    this.during = null;
+    if (during) await during();
     return [workspaceId, filter, String(this.calls)];
   }
 
@@ -92,5 +97,24 @@ describe('@Cached', () => {
     await cache.invalidateTags(tagsForChange(WS, 'task'));
     await reads.shared(WS, 'open');
     expect(reads.calls).toBe(2);
+  });
+
+  it("doesn't cache a read that a change overlapped, since it may hold the rows from before it", async () => {
+    const reads = new Reads();
+    reads.during = () => cache.invalidateTags(tagsForChange(WS, 'task'));
+    await reads.shared(WS, 'open');
+    await reads.shared(WS, 'open');
+    expect(reads.calls).toBe(2);
+    // The next clean read is cached as usual.
+    await reads.shared(WS, 'open');
+    expect(reads.calls).toBe(2);
+  });
+
+  it('still caches a read overlapped by a change to something else', async () => {
+    const reads = new Reads();
+    reads.during = () => cache.invalidateTags(tagsForChange(WS, 'comment'));
+    await reads.shared(WS, 'open');
+    await reads.shared(WS, 'open');
+    expect(reads.calls).toBe(1);
   });
 });
