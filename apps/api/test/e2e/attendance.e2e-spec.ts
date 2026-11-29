@@ -95,7 +95,7 @@ describe('attendance: clock in, breaks, clock out', () => {
     expect(rows.updated).toBe(0);
     expect(rows.seen).toBeGreaterThan(0);
     await expect(
-      withScope(db, { workspaceId: w, userId: member.id }, (client) => client.query(`INSERT INTO attendance_shift (workspace_id, user_id, started_at) VALUES ($1, $2, now())`, [w, ws.owner.id])),
+      withScope(db, { workspaceId: w, userId: member.id }, (client) => client.query(`INSERT INTO attendance_shift (organization_id, user_id, started_at) VALUES ($1, $2, now())`, [ws.organizationId, ws.owner.id])),
     ).rejects.toThrow(/row-level security/);
     const other = await createWorkspace('Attendance other');
     const leaked = await withScope(db, { workspaceId: other.workspaceId, userId: other.owner.id }, async (client) => (await client.query(`SELECT count(*)::int AS n FROM attendance_shift`)).rows[0].n);

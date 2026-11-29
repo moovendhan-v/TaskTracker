@@ -7,7 +7,9 @@ import {
   LEAVE_REASON_MAX,
   LEAVE_STATUSES,
   NAME_MAX,
+  type CreateHolidayRequest,
   type CreateLeaveRequestRequest,
+  type HolidayResponse,
   type CreateLeaveTypeRequest,
   type DecideLeaveRequestRequest,
   type LeaveBalanceResponse,
@@ -22,6 +24,26 @@ import { LeaveDecisionEnum, LeaveStatusEnum } from '../../../../../core/graphql/
 import { PageOf, WorkspacePageArgs } from '../../../../../core/graphql/page.type.js';
 import { IsCalendarDate, IsClearable, IsNotBlank, IsNullable, IsOmittable, OnOrAfter } from '../../../../../core/graphql/validation.js';
 import { FormSchema } from '../../../../../core/forms/form-schema.decorators.js';
+
+@ObjectType('Holiday', { description: "A day off for the whole organization; leave doesn't count it" })
+export class HolidayGql implements HolidayResponse {
+  @Field(() => ID) id: string;
+  @Field({ description: 'yyyy-mm-dd' }) day: string;
+  @Field() name: string;
+}
+
+@InputType()
+export class CreateHolidayInput implements CreateHolidayRequest {
+  @Field({ description: 'yyyy-mm-dd' })
+  @IsCalendarDate()
+  day: string;
+
+  @Field()
+  @IsString()
+  @IsNotBlank()
+  @MaxLength(80)
+  name: string;
+}
 
 @ObjectType('LeaveType')
 export class LeaveTypeGql implements LeaveTypeResponse {

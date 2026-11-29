@@ -1,12 +1,18 @@
 import { Column, Entity, Index } from 'typeorm';
 import type { LeaveStatus } from '@taskflow/shared-types';
-import { TenantOrmEntity } from '../../../../core/database/base.orm-entity.js';
+import { BaseOrmEntity } from '../../../../core/database/base.orm-entity.js';
 import type { LeaveRequest } from '../domain/leave-request.js';
 
 @Entity({ name: 'leave_request' })
-@Index(['workspaceId', 'userId', 'startDate'])
-@Index(['workspaceId', 'status', 'createdAt'])
-export class LeaveRequestOrmEntity extends TenantOrmEntity implements LeaveRequest {
+@Index(['organizationId', 'userId', 'startDate'])
+@Index(['organizationId', 'status', 'createdAt'])
+export class LeaveRequestOrmEntity extends BaseOrmEntity implements LeaveRequest {
+  @Column({ type: 'uuid' })
+  organizationId: string;
+
+  @Column({ type: 'uuid', nullable: true })
+  workspaceId: string | null;
+
   @Column({ type: 'text' })
   userId: string;
 

@@ -11,16 +11,16 @@ export class TypeOrmLeaveBalanceRepository extends LeaveBalanceRepository {
 
   async lockUsedDays(key: BalanceKey): Promise<number> {
     if (!this.transactional.inTransaction) throw new Error('lockUsedDays must run inside a transaction');
-    const params = [key.workspaceId, key.userId, key.leaveTypeId, key.year];
+    const params = [key.organizationId, key.userId, key.leaveTypeId, key.year];
     await this.transactional.manager.query(
-      `INSERT INTO leave_balance (workspace_id, user_id, leave_type_id, year, used_days)
+      `INSERT INTO leave_balance (organization_id, user_id, leave_type_id, year, used_days)
        VALUES ($1, $2, $3, $4, 0)
-       ON CONFLICT (workspace_id, user_id, leave_type_id, year) DO NOTHING`,
+       ON CONFLICT (organization_id, user_id, leave_type_id, year) DO NOTHING`,
       params,
     );
     const rows: { used_days: number | string }[] = await this.transactional.manager.query(
       `SELECT used_days FROM leave_balance
-       WHERE workspace_id = $1 AND user_id = $2 AND leave_type_id = $3 AND year = $4
+       WHERE organization_id = $1 AND user_id = $2 AND leave_type_id = $3 AND year = $4
        FOR UPDATE`,
       params,
     );
@@ -30,15 +30,15 @@ export class TypeOrmLeaveBalanceRepository extends LeaveBalanceRepository {
   async addUsedDays(key: BalanceKey, delta: number): Promise<void> {
     await this.transactional.manager.query(
       `UPDATE leave_balance SET used_days = used_days + $5, updated_at = now()
-       WHERE workspace_id = $1 AND user_id = $2 AND leave_type_id = $3 AND year = $4`,
-      [key.workspaceId, key.userId, key.leaveTypeId, key.year, delta],
+       WHERE organization_id = $1 AND user_id = $2 AND leave_type_id = $3 AND year = $4`,
+      [key.organizationId, key.userId, key.leaveTypeId, key.year, delta],
     );
   }
 
-  async usedDaysByType(workspaceId: string, userId: string, year: number): Promise<Map<string, number>> {
+  async usedDaysByType(organizationId: string, userId: string, year: number): Promise<Map<string, number>> {
     const rows: { leave_type_id: string; used_days: number | string }[] = await this.transactional.manager.query(
-      `SELECT leave_type_id, used_days FROM leave_balance WHERE workspace_id = $1 AND user_id = $2 AND year = $3`,
-      [workspaceId, userId, year],
+      `SELECT leave_type_id, used_days FROM leave_balance WHERE organization_id = $1 AND user_id = $2 AND year = $3`,
+      [organizationId, userId, year],
     );
     return new Map(rows.map((row) => [row.leave_type_id, Number(row.used_days)]));
   }

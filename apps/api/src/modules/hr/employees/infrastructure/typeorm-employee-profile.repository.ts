@@ -17,14 +17,14 @@ interface DirectoryRow {
   start_date: string | null;
 }
 
-/** Members are the source of truth for who's in the directory; profiles add HR details. */
+/** Members are the source of truth for who's in the directory; the organization's profiles add HR details (A5). */
 const DIRECTORY_SQL = `
   SELECT member.user_id, account.name, account.email,
          profile.job_title, profile.department_id, department.name AS department_name,
          profile.manager_user_id, profile.employment_type, to_char(profile.start_date, 'YYYY-MM-DD') AS start_date
   FROM workspace_member member
   JOIN "user" account ON account.id = member.user_id
-  LEFT JOIN employee_profile profile ON profile.workspace_id = member.workspace_id AND profile.user_id = member.user_id
+  LEFT JOIN employee_profile profile ON profile.organization_id = $2 AND profile.user_id = member.user_id
   LEFT JOIN department ON department.id = profile.department_id
   WHERE member.workspace_id = $1`;
 
@@ -36,43 +36,37 @@ export class TypeOrmEmployeeProfileRepository extends EmployeeProfileRepository 
     super();
   }
 
-  async directory(workspaceId: string, limit: number): Promise<DirectoryEntry[]> {
-    const rows: DirectoryRow[] = await this.transactional.manager.query(`${DIRECTORY_SQL} ORDER BY account.name LIMIT $2`, [
-      workspaceId,
-      limit,
-    ]);
+  async directory(organizationId: string, workspaceId: string, limit: number): Promise<DirectoryEntry[]> {
+    const rows: DirectoryRow[] = await this.transactional.manager.query(`${DIRECTORY_SQL} ORDER BY account.name LIMIT $3`, [workspaceId, organizationId, limit]);
     return rows.map(toEntry);
   }
 
-  async findEntry(workspaceId: string, userId: string): Promise<DirectoryEntry | null> {
-    const rows: DirectoryRow[] = await this.transactional.manager.query(`${DIRECTORY_SQL} AND member.user_id = $2`, [
-      workspaceId,
-      userId,
-    ]);
+  async findEntry(organizationId: string, workspaceId: string, userId: string): Promise<DirectoryEntry | null> {
+    const rows: DirectoryRow[] = await this.transactional.manager.query(`${DIRECTORY_SQL} AND member.user_id = $3`, [workspaceId, organizationId, userId]);
     return rows[0] ? toEntry(rows[0]) : null;
   }
 
-  findProfile(workspaceId: string, userId: string): Promise<EmployeeProfile | null> {
-    return this.transactional.repository(EmployeeProfileOrmEntity).findOneBy({ workspaceId, userId });
+  findProfile(organizationId: string, userId: string): Promise<EmployeeProfile | null> {
+    return this.transactional.repository(EmployeeProfileOrmEntity).findOneBy({ organizationId, userId });
   }
 
-  async managerChain(workspaceId: string, userId: string): Promise<string[]> {
+  async managerChain(organizationId: string, userId: string): Promise<string[]> {
     const rows: { manager_user_id: string }[] = await this.transactional.manager.query(
       `WITH RECURSIVE chain AS (
-         SELECT manager_user_id, 1 AS depth FROM employee_profile WHERE workspace_id = $1 AND user_id = $2
+         SELECT manager_user_id, 1 AS depth FROM employee_profile WHERE organization_id = $1 AND user_id = $2
          UNION ALL
          SELECT profile.manager_user_id, chain.depth + 1
          FROM employee_profile profile JOIN chain ON profile.user_id = chain.manager_user_id
-         WHERE profile.workspace_id = $1 AND chain.depth < $3
+         WHERE profile.organization_id = $1 AND chain.depth < $3
        )
        SELECT manager_user_id FROM chain WHERE manager_user_id IS NOT NULL ORDER BY depth`,
-      [workspaceId, userId, CHAIN_GUARD],
+      [organizationId, userId, CHAIN_GUARD],
     );
     return rows.map((row) => row.manager_user_id);
   }
 
-  async upsert(workspaceId: string, userId: string, fields: ProfileFields): Promise<void> {
-    await this.transactional.repository(EmployeeProfileOrmEntity).upsert({ workspaceId, userId, ...fields }, ['workspaceId', 'userId']);
+  async upsert(organizationId: string, userId: string, fields: ProfileFields): Promise<void> {
+    await this.transactional.repository(EmployeeProfileOrmEntity).upsert({ organizationId, userId, ...fields }, ['organizationId', 'userId']);
   }
 }
 

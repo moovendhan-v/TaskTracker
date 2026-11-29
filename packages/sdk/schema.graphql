@@ -881,6 +881,12 @@ input CreateFromTemplateInput {
   name: String!
 }
 
+input CreateHolidayInput {
+  """yyyy-mm-dd"""
+  day: String!
+  name: String!
+}
+
 input CreateLeaveTypeInput {
   """null means unlimited"""
   annualAllowanceDays: Int
@@ -1579,6 +1585,14 @@ input GithubSyncInput {
   onOpened: StatusCategory
 }
 
+"""A day off for the whole organization; leave doesn't count it"""
+type Holiday {
+  """yyyy-mm-dd"""
+  day: String!
+  id: ID!
+  name: String!
+}
+
 """Icons for spaces, folders, lists and docs"""
 enum IconKey {
   book
@@ -1999,6 +2013,9 @@ type Mutation {
   Opens a GitHub issue for the task and links them (needs edit rights on the task)
   """
   createGithubIssue(connectionId: ID!, taskId: ID!, workspaceId: ID!): GithubIssueLink!
+
+  """A day off for the whole organization (its owners and admins)"""
+  createHoliday(input: CreateHolidayInput!, workspaceId: ID!): Holiday!
   createLeaveType(input: CreateLeaveTypeInput!, workspaceId: ID!): LeaveType!
   createList(input: TaskListInput!, spaceId: ID!, workspaceId: ID!): TaskList!
   createOrganization(name: String!): Organization!
@@ -2059,6 +2076,7 @@ type Mutation {
 
   """Deletes the folder only; its lists and sub-folders move up a level"""
   deleteFolder(folderId: ID!, workspaceId: ID!): Boolean!
+  deleteHoliday(holidayId: ID!, workspaceId: ID!): Holiday!
   deleteLeaveType(leaveTypeId: ID!, workspaceId: ID!): Boolean!
   deleteList(listId: ID!, workspaceId: ID!): Boolean!
 
@@ -3048,6 +3066,9 @@ type Query {
 
   """What the latest webhook deliveries did, newest first"""
   githubSyncLog(connectionId: ID!, workspaceId: ID!): [GithubSyncEvent!]!
+
+  """The organization's holidays in a year; leave doesn't count them"""
+  holidays(workspaceId: ID!, year: Int!): [Holiday!]!
   invitation(token: String!): InvitationPreview
 
   """

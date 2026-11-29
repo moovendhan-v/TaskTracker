@@ -66,11 +66,18 @@ open sign-up, and each new account starts its own organization.
       a workspace in their organization (picking one if they run several), everyone else waits
 
 ### Phase 3: HR per organization
-- [ ] Migrate `department`, `employee_profile`, `leave_type`, `leave_request`, `leave_balance`,
-      `attendance_shift` from `workspace_id` to `organization_id` (merge same-named departments and
-      leave types across an organization's workspaces), forced RLS on `app_can_access_org`
-- [ ] Holiday calendar per organization; leave days skip holidays
-- [ ] Organization-level HR permissions (owners/admins: HR admin; managers approve their reports)
-- [ ] People pages read the organization's HR from any of its workspaces; dashboards/team layouts
-      keep their department links
-- [ ] RLS start-up check and e2e cover `organization_id` tables
+- [x] Migrate `department`, `employee_profile`, `leave_type`, `leave_request`, `leave_balance`,
+      `attendance_shift` from `workspace_id` to `organization_id`: same-named departments and leave
+      types merge into the oldest (profiles, requests, balances, team dashboards and team layouts
+      follow), a person's duplicate profiles keep the newest, balances add up, one shift stays
+      open. Forced RLS on `app_can_access_hr` (platform, the organization, or one of its
+      workspaces). Leave requests keep the workspace they were asked in. Not reversible: back up
+      first. A trigger keeps team dashboards and layouts on their organization's departments
+- [x] Holiday calendar per organization (Leave types page); leave days skip holidays
+- [x] Organization-level HR permissions: departments, leave types and holidays need hr.manage
+      and an owner/admin of the organization; approvers (leave.approve) decide for the people of
+      their workspace, owners/admins for anyone; HR corrects the shifts of its workspace's people
+- [x] People pages read the organization's HR from any of its workspaces (each lists its own
+      people; a person's time off, balance and profile are the same everywhere); dashboards/team
+      layouts keep their department links
+- [x] RLS start-up check and e2e cover `organization_id` tables

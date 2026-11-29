@@ -5,6 +5,7 @@ import { UuidArg, WorkspaceIdArg } from '../../../../../core/graphql/args.js';
 import { CurrentActor } from '../../../../../core/http/decorators/current-actor.decorator.js';
 import type { Actor, WorkspaceAccess } from '../../../../../core/http/types/authenticated-request.js';
 import { DepartmentsService } from '../../application/departments.service.js';
+import { HrScope } from '../../../hr-scope.js';
 import { CreateDepartmentInput, DepartmentGql, UpdateDepartmentInput } from './department.types.js';
 
 @Resolver(() => DepartmentGql)
@@ -25,6 +26,7 @@ export class DepartmentsResolver {
     @CurrentActor() actor: Actor,
     @CurrentAccess() access: WorkspaceAccess,
   ): Promise<DepartmentGql> {
+    HrScope.assertOrganizationHrAdmin(access);
     return this.departmentsService.create(actor, access.workspaceId, input);
   }
 
@@ -37,6 +39,7 @@ export class DepartmentsResolver {
     @CurrentActor() actor: Actor,
     @CurrentAccess() access: WorkspaceAccess,
   ): Promise<DepartmentGql> {
+    HrScope.assertOrganizationHrAdmin(access);
     return this.departmentsService.update(actor, access.workspaceId, departmentId, input);
   }
 
@@ -48,6 +51,7 @@ export class DepartmentsResolver {
     @CurrentActor() actor: Actor,
     @CurrentAccess() access: WorkspaceAccess,
   ): Promise<boolean> {
+    HrScope.assertOrganizationHrAdmin(access);
     await this.departmentsService.remove(actor, access.workspaceId, departmentId);
     return true;
   }

@@ -55,6 +55,7 @@ import { AutomationFireOnce1730150000000 } from './1730150000000-automation-fire
 import { AiSettingsUsage1730160000000 } from './1730160000000-ai-settings-usage.js';
 import { RevokeRuntimeMigrationsTable1730170000000 } from './1730170000000-revoke-runtime-migrations-table.js';
 import { AgentMarking1730220000000 } from './1730220000000-agent-marking.js';
+import { HrPerOrganization1730240000000 } from './1730240000000-hr-per-organization.js';
 import { OrganizationFirst1730230000000 } from './1730230000000-organization-first.js';
 import { QaTestManagement1730210000000 } from './1730210000000-qa-test-management.js';
 import { BugIntakeShares1730200000000 } from './1730200000000-bug-intake-shares.js';
@@ -141,4 +142,5 @@ export const MIGRATIONS = [
   QaTestManagement1730210000000,
   AgentMarking1730220000000,
   OrganizationFirst1730230000000,
+  HrPerOrganization1730240000000,
 ];

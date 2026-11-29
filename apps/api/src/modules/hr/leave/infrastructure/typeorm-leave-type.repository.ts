@@ -14,12 +14,12 @@ export class TypeOrmLeaveTypeRepository extends LeaveTypeRepository {
     return this.transactional.repository(LeaveTypeOrmEntity);
   }
 
-  list(workspaceId: string): Promise<LeaveType[]> {
-    return this.repository.find({ where: { workspaceId }, order: { name: 'ASC' } });
+  list(organizationId: string): Promise<LeaveType[]> {
+    return this.repository.find({ where: { organizationId }, order: { name: 'ASC' } });
   }
 
-  findInWorkspace(workspaceId: string, leaveTypeId: string): Promise<LeaveType | null> {
-    return this.repository.findOneBy({ id: leaveTypeId, workspaceId });
+  findInOrganization(organizationId: string, leaveTypeId: string): Promise<LeaveType | null> {
+    return this.repository.findOneBy({ id: leaveTypeId, organizationId });
   }
 
   create(leaveType: NewLeaveType): Promise<LeaveType> {
@@ -30,7 +30,7 @@ export class TypeOrmLeaveTypeRepository extends LeaveTypeRepository {
     return this.repository.save(this.repository.create(leaveType));
   }
 
-  async delete(workspaceId: string, leaveTypeId: string): Promise<void> {
-    await this.repository.delete({ id: leaveTypeId, workspaceId });
+  async delete(organizationId: string, leaveTypeId: string): Promise<void> {
+    await this.repository.delete({ id: leaveTypeId, organizationId });
   }
 }

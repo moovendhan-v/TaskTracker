@@ -9,7 +9,8 @@ import { LeaveRequestOrmEntity } from './leave-request.orm-entity.js';
 
 interface ViewRow {
   id: string;
-  workspace_id: string;
+  organization_id: string;
+  workspace_id: string | null;
   user_id: string;
   user_name: string | null;
   leave_type_id: string;
@@ -36,25 +37,25 @@ export class TypeOrmLeaveRequestRepository extends LeaveRequestRepository {
     return this.transactional.repository(LeaveRequestOrmEntity);
   }
 
-  async findInWorkspace(workspaceId: string, requestId: string): Promise<LeaveRequestView | null> {
+  async findInOrganization(organizationId: string, requestId: string): Promise<LeaveRequestView | null> {
     const row = await this.viewQuery()
-      .where('request.workspace_id = :workspaceId AND request.id = :requestId', { workspaceId, requestId })
+      .where('request.organization_id = :organizationId AND request.id = :requestId', { organizationId, requestId })
       .getRawOne<ViewRow>();
     return row ? toView(row) : null;
   }
 
-  async listForUser(workspaceId: string, userId: string, limit: number): Promise<LeaveRequestView[]> {
+  async listForUser(organizationId: string, userId: string, limit: number): Promise<LeaveRequestView[]> {
     const rows = await this.viewQuery()
-      .where('request.workspace_id = :workspaceId AND request.user_id = :userId', { workspaceId, userId })
+      .where('request.organization_id = :organizationId AND request.user_id = :userId', { organizationId, userId })
       .orderBy('request.start_date', 'DESC')
       .limit(limit)
       .getRawMany<ViewRow>();
     return rows.map(toView);
   }
 
-  async page(workspaceId: string, status: LeaveStatus | undefined, page: PageRequest): Promise<{ items: LeaveRequestView[]; total: number }> {
+  async page(organizationId: string, workspaceId: string, status: LeaveStatus | undefined, page: PageRequest): Promise<{ items: LeaveRequestView[]; total: number }> {
     const filtered = (query: SelectQueryBuilder<LeaveRequestOrmEntity>) => {
-      query.where('request.workspace_id = :workspaceId', { workspaceId });
+      query.where('request.organization_id = :organizationId', { organizationId }).andWhere('request.user_id IN (SELECT member.user_id FROM workspace_member member WHERE member.workspace_id = :workspaceId)', { workspaceId });
       if (status) query.andWhere('request.status = :status', { status });
       return query;
     };
@@ -68,22 +69,23 @@ export class TypeOrmLeaveRequestRepository extends LeaveRequestRepository {
     return { items: rows.map(toView), total };
   }
 
-  hasOverlap(workspaceId: string, userId: string, startDate: string, endDate: string): Promise<boolean> {
+  hasOverlap(organizationId: string, userId: string, startDate: string, endDate: string): Promise<boolean> {
     return this.repository
       .createQueryBuilder('request')
-      .where('request.workspace_id = :workspaceId AND request.user_id = :userId', { workspaceId, userId })
+      .where('request.organization_id = :organizationId AND request.user_id = :userId', { organizationId, userId })
       .andWhere('request.status IN (:...active)', { active: ['pending', 'approved'] })
       .andWhere('request.start_date <= :endDate AND request.end_date >= :startDate', { startDate, endDate })
       .getExists();
   }
 
-  async approvedInRange(workspaceId: string, from: string, to: string, limit: number): Promise<{ userId: string; startDate: string; endDate: string }[]> {
+  async approvedInRange(organizationId: string, workspaceId: string, from: string, to: string, limit: number): Promise<{ userId: string; startDate: string; endDate: string }[]> {
     const rows = await this.repository
       .createQueryBuilder('request')
       .select('request.user_id', 'user_id')
       .addSelect("to_char(request.start_date, 'YYYY-MM-DD')", 'start_date')
       .addSelect("to_char(request.end_date, 'YYYY-MM-DD')", 'end_date')
-      .where('request.workspace_id = :workspaceId', { workspaceId })
+      .where('request.organization_id = :organizationId', { organizationId })
+      .andWhere('request.user_id IN (SELECT member.user_id FROM workspace_member member WHERE member.workspace_id = :workspaceId)', { workspaceId })
       .andWhere('request.status = :approved', { approved: 'approved' })
       .andWhere('request.start_date <= :to AND request.end_date >= :from', { from, to })
       .orderBy('request.start_date', 'ASC')
@@ -92,12 +94,12 @@ export class TypeOrmLeaveRequestRepository extends LeaveRequestRepository {
     return rows.map((row) => ({ userId: row.user_id, startDate: row.start_date, endDate: row.end_date }));
   }
 
-  async pendingDaysByType(workspaceId: string, userId: string, year: number): Promise<Map<string, number>> {
+  async pendingDaysByType(organizationId: string, userId: string, year: number): Promise<Map<string, number>> {
     const rows = await this.repository
       .createQueryBuilder('request')
       .select('request.leave_type_id', 'leave_type_id')
       .addSelect('SUM(request.days)', 'days')
-      .where('request.workspace_id = :workspaceId AND request.user_id = :userId', { workspaceId, userId })
+      .where('request.organization_id = :organizationId AND request.user_id = :userId', { organizationId, userId })
       .andWhere("request.status = 'pending' AND EXTRACT(YEAR FROM request.start_date) = :year", { year })
       .groupBy('request.leave_type_id')
       .getRawMany<{ leave_type_id: string; days: string }>();
@@ -119,6 +121,7 @@ export class TypeOrmLeaveRequestRepository extends LeaveRequestRepository {
       .leftJoin('user', 'account', 'account.id = request.user_id')
       .select([
         'request.id AS id',
+        'request.organization_id AS organization_id',
         'request.workspace_id AS workspace_id',
         'request.user_id AS user_id',
         'account.name AS user_name',
@@ -141,6 +144,7 @@ export class TypeOrmLeaveRequestRepository extends LeaveRequestRepository {
 function toView(row: ViewRow): LeaveRequestView {
   return {
     id: row.id,
+    organizationId: row.organization_id,
     workspaceId: row.workspace_id,
     userId: row.user_id,
     userName: row.user_name ?? 'Former member',

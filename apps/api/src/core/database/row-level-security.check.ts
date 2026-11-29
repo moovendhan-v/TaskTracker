@@ -4,7 +4,7 @@ import type { DataSource } from 'typeorm';
 import { ENV } from '../../config/config.module.js';
 import type { Env } from '../../config/env.schema.js';
 
-/** Tables that hold one workspace's rows but don't have row-level security enabled and forced. */
+/** Tables that hold one workspace's (or, A5, one organization's) rows but don't have row-level security enabled and forced. */
 const UNPROTECTED_TENANT_TABLES_SQL = `
   SELECT c.relname AS table_name
   FROM pg_class c
@@ -12,7 +12,7 @@ const UNPROTECTED_TENANT_TABLES_SQL = `
   WHERE n.nspname = current_schema()
     AND c.relkind = 'r'
     AND (c.relname = 'workspace' OR EXISTS (
-      SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'workspace_id' AND NOT a.attisdropped))
+      SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname IN ('workspace_id', 'organization_id') AND NOT a.attisdropped))
     AND NOT (c.relrowsecurity AND c.relforcerowsecurity)
   ORDER BY 1`;
 

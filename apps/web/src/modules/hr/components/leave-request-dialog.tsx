@@ -20,17 +20,19 @@ interface Values {
 
 interface LeaveRequestDialogProps {
   leaveTypes: LeaveTypeResponse[];
+  /** The organization's holidays (yyyy-mm-dd), which don't count as days off. */
+  holidays?: readonly string[];
   onSubmit: (values: Values) => Promise<unknown>;
 }
 
-export function LeaveRequestDialog({ leaveTypes, onSubmit }: LeaveRequestDialogProps) {
+export function LeaveRequestDialog({ leaveTypes, holidays = [], onSubmit }: LeaveRequestDialogProps) {
   const [open, setOpen] = useState(false);
   const { form, applyServerErrors, hints } = useServerForm<Values>('hr.leave.request', {
     defaultValues: { leaveTypeId: leaveTypes[0]?.id ?? '', startDate: '', endDate: '', reason: '' },
   });
   const { errors } = form.formState;
   const [startDate, endDate, leaveTypeId] = useWatch({ control: form.control, name: ['startDate', 'endDate', 'leaveTypeId'] });
-  const days = startDate && endDate ? previewWorkingDays(startDate, endDate) : 0;
+  const days = startDate && endDate ? previewWorkingDays(startDate, endDate, holidays) : 0;
   const selectedType = leaveTypes.find((type) => type.id === leaveTypeId);
 
   const submit = form.handleSubmit(async (values) => {

@@ -12,7 +12,7 @@ import type {
 import { toast } from '@/components/ui/sonner';
 import { getErrorMessage } from '@/lib/errors';
 import { queryKeys } from '@/lib/query-keys';
-import { departmentsApi, employeesApi, leaveRequestsApi, leaveTypesApi } from '../api/hr.api';
+import { departmentsApi, employeesApi, holidaysApi, leaveRequestsApi, leaveTypesApi } from '../api/hr.api';
 
 const onError = (error: unknown) => toast.error(getErrorMessage(error));
 
@@ -28,6 +28,20 @@ export function useDepartments(workspaceId: string) {
 
 export function useEmployees(workspaceId: string) {
   return useQuery({ queryKey: queryKeys.employees(workspaceId), queryFn: () => employeesApi.directory(workspaceId) });
+}
+
+/** A5: the organization's holidays in a year. */
+export function useHolidays(workspaceId: string, year: number) {
+  return useQuery({ queryKey: queryKeys.holidays(workspaceId, year), queryFn: () => holidaysApi.list(workspaceId, year), staleTime: 5 * 60_000 });
+}
+
+export function useHolidayMutations(workspaceId: string) {
+  const queryClient = useQueryClient();
+  const onSuccess = () => queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId, 'hr', 'holidays'] });
+  return {
+    create: useMutation({ mutationFn: ({ day, name }: { day: string; name: string }) => holidaysApi.create(workspaceId, day, name), onSuccess }),
+    remove: useMutation({ mutationFn: (holidayId: string) => holidaysApi.remove(workspaceId, holidayId), onSuccess }),
+  };
 }
 
 export function useLeaveTypes(workspaceId: string) {

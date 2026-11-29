@@ -5,7 +5,7 @@ import type { EmployeeProfile } from '../domain/employee-profile.js';
 @Entity({ name: 'employee_profile' })
 export class EmployeeProfileOrmEntity implements EmployeeProfile {
   @PrimaryColumn({ type: 'uuid' })
-  workspaceId: string;
+  organizationId: string;
 
   @PrimaryColumn({ type: 'text' })
   userId: string;

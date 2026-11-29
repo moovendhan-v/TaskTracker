@@ -223,6 +223,12 @@ export type CreateFromTemplateInput = {
   name: string;
 };
 
+export type CreateHolidayInput = {
+  /** yyyy-mm-dd */
+  day: string;
+  name: string;
+};
+
 export type CreateLeaveTypeInput = {
   /** null means unlimited */
   annualAllowanceDays?: number | null | undefined;
@@ -2338,6 +2344,30 @@ export type CorrectAttendanceShiftMutationVariables = Exact<{
 
 
 export type CorrectAttendanceShiftMutation = { correctAttendanceShift: { id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, correctedAt: string | null, correctedById: string | null, correctionReason: string | null, breaks: Array<{ start: string, end: string | null }> } };
+
+export type HolidaysQueryVariables = Exact<{
+  workspaceId: string;
+  year: number;
+}>;
+
+
+export type HolidaysQuery = { holidays: Array<{ id: string, day: string, name: string }> };
+
+export type CreateHolidayMutationVariables = Exact<{
+  workspaceId: string;
+  input: CreateHolidayInput;
+}>;
+
+
+export type CreateHolidayMutation = { createHoliday: { id: string, day: string, name: string } };
+
+export type DeleteHolidayMutationVariables = Exact<{
+  workspaceId: string;
+  holidayId: string;
+}>;
+
+
+export type DeleteHolidayMutation = { deleteHoliday: { id: string } };
 
 export type GithubConnectionFieldsFragment = { id: string, repo: string, taskPrefix: string, webhookPath: string, createdById: string | null, lastDeliveryAt: string | null, lastDeliveryStatus: string | null, viaApp: boolean, createdAt: string, sync: { onOpened: StatusCategory | null, onMerged: StatusCategory | null, onClosed: StatusCategory | null, labelsFieldId: string | null } };
 
@@ -7725,6 +7755,31 @@ export const CorrectAttendanceShiftDocument = new TypedDocumentString(`
   correctedById
   correctionReason
 }`) as unknown as TypedDocumentString<CorrectAttendanceShiftMutation, CorrectAttendanceShiftMutationVariables>;
+export const HolidaysDocument = new TypedDocumentString(`
+    query Holidays($workspaceId: ID!, $year: Int!) {
+  holidays(workspaceId: $workspaceId, year: $year) {
+    id
+    day
+    name
+  }
+}
+    `) as unknown as TypedDocumentString<HolidaysQuery, HolidaysQueryVariables>;
+export const CreateHolidayDocument = new TypedDocumentString(`
+    mutation CreateHoliday($workspaceId: ID!, $input: CreateHolidayInput!) {
+  createHoliday(workspaceId: $workspaceId, input: $input) {
+    id
+    day
+    name
+  }
+}
+    `) as unknown as TypedDocumentString<CreateHolidayMutation, CreateHolidayMutationVariables>;
+export const DeleteHolidayDocument = new TypedDocumentString(`
+    mutation DeleteHoliday($workspaceId: ID!, $holidayId: ID!) {
+  deleteHoliday(workspaceId: $workspaceId, holidayId: $holidayId) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<DeleteHolidayMutation, DeleteHolidayMutationVariables>;
 export const GithubConnectionsDocument = new TypedDocumentString(`
     query GithubConnections($workspaceId: ID!) {
   githubConnections(workspaceId: $workspaceId) {

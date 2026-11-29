@@ -11,10 +11,12 @@ import {
 import { AuditLogger } from '../../../../core/audit/audit-logger.port.js';
 import { TransactionalManager } from '../../../../core/database/transactional-manager.js';
 import { DomainError } from '../../../../core/domain/domain-error.js';
-import type { Actor } from '../../../../core/http/types/authenticated-request.js';
+import type { Actor, WorkspaceAccess } from '../../../../core/http/types/authenticated-request.js';
 import { Clock } from '../../../../core/time/clock.port.js';
 import { formatAttendanceCsv, isTimeZone } from '../domain/attendance-export.js';
 import { AttendanceRepository, type AttendanceShift } from '../domain/attendance.repository.js';
+import { MembersService } from '../../../members/application/members.service.js';
+import { HrScope } from '../../hr-scope.js';
 
 /** Shifts the team view returns at most (the query complexity cap matches); the page asks for a week at a time. */
 const TEAM_SHIFTS_MAX = 400;
@@ -31,6 +33,8 @@ export class AttendanceService {
     private readonly clock: Clock,
     private readonly transactional: TransactionalManager,
     private readonly auditLogger: AuditLogger,
+    private readonly scope: HrScope,
+    private readonly membersService: MembersService,
   ) {}
 
   toResponse(shift: AttendanceShift): AttendanceShiftResponse {
@@ -52,13 +56,13 @@ export class AttendanceService {
   }
 
   async mine(workspaceId: string, userId: string): Promise<MyAttendanceResponse> {
-    const recent = await this.shifts.recent(workspaceId, userId, ATTENDANCE_LIMITS.recentShifts);
+    const recent = await this.shifts.recent(await this.scope.organizationOf(workspaceId), userId, ATTENDANCE_LIMITS.recentShifts);
     const current = recent.find((shift) => shift.endedAt === null) ?? null;
     return { current: current ? this.toResponse(current) : null, recent: recent.map((shift) => this.toResponse(shift)) };
   }
 
   async clockIn(workspaceId: string, userId: string): Promise<AttendanceShiftResponse> {
-    const shift = await this.shifts.insertOpen(workspaceId, userId, this.clock.now());
+    const shift = await this.shifts.insertOpen(await this.scope.organizationOf(workspaceId), userId, this.clock.now());
     if (!shift) throw DomainError.conflict('You’re already clocked in');
     return this.toResponse(shift);
   }
@@ -85,7 +89,7 @@ export class AttendanceService {
   /** Everyone's shifts overlapping the range (needs hr.manage; the resolver checks). */
   async team(workspaceId: string, from: string, to: string): Promise<AttendanceShiftResponse[]> {
     const range = this.range(from, to);
-    return (await this.shifts.overlapping(workspaceId, range.start, range.end, TEAM_SHIFTS_MAX)).map((shift) => this.toResponse(shift));
+    return (await this.shifts.overlapping(await this.scope.organizationOf(workspaceId), workspaceId, range.start, range.end, TEAM_SHIFTS_MAX)).map((shift) => this.toResponse(shift));
   }
 
   /**
@@ -95,7 +99,7 @@ export class AttendanceService {
   async exportCsv(actor: Actor, workspaceId: string, from: string, to: string, timeZone: string): Promise<AttendanceExportResponse> {
     if (!isTimeZone(timeZone)) throw DomainError.invalid('Unknown time zone');
     const range = this.range(from, to);
-    const found = await this.shifts.overlapping(workspaceId, range.start, range.end, ATTENDANCE_LIMITS.exportShiftsMax + 1);
+    const found = await this.shifts.overlapping(await this.scope.organizationOf(workspaceId), workspaceId, range.start, range.end, ATTENDANCE_LIMITS.exportShiftsMax + 1);
     const truncated = found.length > ATTENDANCE_LIMITS.exportShiftsMax;
     const shifts = found.slice(0, ATTENDANCE_LIMITS.exportShiftsMax);
     const names = await this.shifts.memberNames(workspaceId, [...new Set(shifts.map((shift) => shift.userId))]);
@@ -115,7 +119,8 @@ export class AttendanceService {
    * can't end up with overlapping shifts, and nothing lands in the future. The
    * shift shows it was corrected and why; the audit log keeps before and after.
    */
-  async correct(actor: Actor, workspaceId: string, shiftId: string, input: CorrectAttendanceShiftInput): Promise<AttendanceShiftResponse> {
+  async correct(actor: Actor, access: WorkspaceAccess, shiftId: string, input: CorrectAttendanceShiftInput): Promise<AttendanceShiftResponse> {
+    const workspaceId = access.workspaceId;
     const reason = input.reason.trim();
     if (!reason) throw DomainError.invalid('Say why the shift is being corrected');
     if (reason.length > ATTENDANCE_LIMITS.correctionReasonMax) throw DomainError.invalid(`The reason can be at most ${ATTENDANCE_LIMITS.correctionReasonMax} characters`);
@@ -127,12 +132,14 @@ export class AttendanceService {
     const now = this.clock.now();
     if (endedAt > now) throw DomainError.invalid('A corrected shift can’t end in the future');
 
-    const shift = await this.shifts.find(workspaceId, shiftId);
+    const shift = await this.shifts.find(await this.scope.organizationOf(workspaceId), shiftId);
     if (!shift) throw DomainError.notFound('Shift');
+    // A5: HR here corrects the shifts of this workspace's people; the organization's owners and admins anyone's.
+    if (!access.organizationRole && !access.viaPlatformRole && !(await this.membersService.isMember(workspaceId, shift.userId))) throw DomainError.notFound('Shift');
     if (await this.shifts.overlapsAnother(shift, startedAt, endedAt)) throw DomainError.conflict('That overlaps another of their shifts');
     const breaks = clipBreaks(shift.breaks, startedAt.toISOString(), endedAt.toISOString());
     // RLS lets people write only their own shifts; HR's right was checked above
-    // (hr.manage), so this one update runs in platform scope, still naming the workspace.
+    // (hr.manage), so this one update runs in platform scope, still naming the organization.
     const saved = await this.transactional.runInScope({ kind: 'platform' }, () =>
       this.shifts.correct(shift, { startedAt, endedAt, breaks, byId: actor.userId, at: now, reason }),
     );
@@ -162,7 +169,7 @@ export class AttendanceService {
   }
 
   private async open(workspaceId: string, userId: string): Promise<AttendanceShift> {
-    const shift = await this.shifts.lockOpen(workspaceId, userId);
+    const shift = await this.shifts.lockOpen(await this.scope.organizationOf(workspaceId), userId);
     if (!shift) throw DomainError.conflict('You’re not clocked in');
     return shift;
   }

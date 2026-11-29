@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MembersModule } from '../members/members.module.js';
+import { HrScope } from './hr-scope.js';
 import { AttendanceService } from './attendance/application/attendance.service.js';
 import { AttendanceRepository } from './attendance/domain/attendance.repository.js';
 import { TypeOrmAttendanceRepository } from './attendance/infrastructure/typeorm-attendance.repository.js';
@@ -13,6 +14,9 @@ import { EmployeeProfileRepository } from './employees/domain/employee-profile.r
 import { TypeOrmEmployeeProfileRepository } from './employees/infrastructure/typeorm-employee-profile.repository.js';
 import { EmployeesResolver } from './employees/presentation/graphql/employees.resolver.js';
 import { LeaveRequestsService } from './leave/application/leave-requests.service.js';
+import { HolidaysService } from './leave/application/holidays.service.js';
+import { HolidayRepository } from './leave/domain/holiday.repository.js';
+import { TypeOrmHolidayRepository } from './leave/infrastructure/typeorm-holiday.repository.js';
 import { LeaveTypesService } from './leave/application/leave-types.service.js';
 import { LeaveBalanceRepository } from './leave/domain/leave-balance.repository.js';
 import { LeaveRequestRepository } from './leave/domain/leave-request.repository.js';
@@ -26,10 +30,13 @@ import { LeaveResolver } from './leave/presentation/graphql/leave.resolver.js';
 @Module({
   imports: [MembersModule],
   providers: [
+    HrScope,
     DepartmentsService,
     EmployeesService,
     LeaveTypesService,
     LeaveRequestsService,
+    HolidaysService,
+    { provide: HolidayRepository, useClass: TypeOrmHolidayRepository },
     DepartmentsResolver,
     EmployeesResolver,
     LeaveResolver,

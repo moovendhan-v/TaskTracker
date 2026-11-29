@@ -717,6 +717,11 @@ test('sets up leave types, a department and a profile', async () => {
   await page.getByLabel('Needs approval').click();
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Auto-approved')).toBeVisible();
+  // A5: the organization's holidays (a past day, so the journey's time off later keeps its count).
+  await page.getByLabel('Holiday date').fill(`${new Date().getFullYear()}-01-01`);
+  await page.getByLabel('Holiday', { exact: true }).fill('New Year');
+  await page.getByRole('button', { name: 'Add holiday' }).click();
+  await expect(page.getByRole('list', { name: /Holidays in/ }).getByText('New Year')).toBeVisible();
 
   await page.getByRole('link', { name: 'Departments' }).click();
   await page.getByRole('button', { name: 'New department' }).click();
