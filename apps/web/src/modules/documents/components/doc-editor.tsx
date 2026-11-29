@@ -1,3 +1,7 @@
+import { BlocksIcon, LinkIcon } from 'lucide-react';
+import { docAsDeck, md2slidesViewerUrl, openInMd2Slides } from '../lib/md2slides-share';
+import { Md2SlidesBlockPicker } from './md2slides-block-picker';
+import { AiSummaryButton } from '@/modules/ai';
 import {
   ActivityIcon,
   ArrowLeftIcon,
@@ -46,8 +50,12 @@ import { DocVisualEditor } from './doc-visual-editor';
 import { MarkdownPreview } from './markdown-preview';
 import { TaskMentionTextarea } from './task-embeds';
 import { SlidePresentationModal } from './slide-presentation-modal';
+import { SaveAsTemplateDialog } from './doc-templates';
+import { usePermissions } from '@/modules/workspaces';
 import { UserAvatar } from '@/components/common/user-avatar';
 import { useLiveDoc } from '../live/use-live-doc';
+import { personColor } from '../lib/caret-coordinates';
+import { RemoteCarets } from './remote-carets';
 import type { LivePeerView, LiveStatus } from '../live/live-doc';
 
 const AUTOSAVE_DELAY_MS = 800;
@@ -65,11 +73,13 @@ type EditorMode = 'visual' | 'split' | 'preview';
 
 export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onToggleTree }: DocEditorProps) {
   const { mutate } = useDocumentMutations(workspaceId).update;
-  const [title, setTitle] = useState(document.title);
+  const [localTitle, setLocalTitle] = useState(document.title);
   const [localContent, setLocalContent] = useState(document.content);
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [mode, setMode] = useState<EditorMode>('visual');
   const [fullWidth, setFullWidth] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const canSaveTemplate = usePermissions(workspaceId).can('doc.create') && document.kind === 'page';
   const [presentationOpen, setPresentationOpen] = useState(false);
   const [superView, setSuperView] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -77,29 +87,37 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
   });
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
 
   // Live editing (C5): everyone on the page edits one shared text. Until it connects the page
   // waits; if live editing isn't available it saves on its own as before.
   const live = useLiveDoc(workspaceId, document.id, true);
   const liveOn = live.status === 'live' || live.status === 'offline';
   const editable = canEdit && live.status !== 'connecting' && !(liveOn && live.readOnly);
-  // Live, the shared text is the page; otherwise what you typed here.
+  // Live, the shared text and title are the page; otherwise what you typed here.
   const content = liveOn ? live.text : localContent;
+  const title = liveOn ? live.title : localTitle;
   // Someone else's change moves your caret along with the text, instead of jumping.
   useEffect(
     () =>
-      live.live?.onRemoteChange((map) => {
-        const element = textareaRef.current;
+      live.live?.onRemoteChange((map, field) => {
+        const element = field === 'title' ? titleRef.current : textareaRef.current;
         if (!element || window.document.activeElement !== element) return;
-        const start = map(element.selectionStart);
-        const end = map(element.selectionEnd);
-        requestAnimationFrame(() => element.setSelectionRange(start, end));
+        const start = map(element.selectionStart ?? 0);
+        const end = map(element.selectionEnd ?? 0);
+        const direction = element.selectionDirection ?? undefined;
+        requestAnimationFrame(() => element.setSelectionRange(start, end, direction));
       }),
     [live.live],
   );
-  const shareCursor = () => {
-    const element = textareaRef.current;
-    if (element) live.live?.setCursorLine(element.value.slice(0, element.selectionStart).split('\n').length);
+  /** Shares exactly where your cursor (or selection) is in the text or the title. */
+  const shareCursor = (field: 'markdown' | 'title') => {
+    const element = field === 'title' ? titleRef.current : textareaRef.current;
+    if (!element || !liveOn) return;
+    const start = element.selectionStart ?? 0;
+    const end = element.selectionEnd ?? start;
+    const backward = element.selectionDirection === 'backward';
+    live.live?.setCursor(field, backward ? end : start, backward ? start : end);
   };
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<{ title?: string; content?: string }>({});
@@ -163,16 +181,15 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
   };
 
   // Export to md2slides
-  const exportToMd2Slides = () => {
-    let slideDeck = content;
-    if (!slideDeck.includes('---')) {
-      slideDeck = `# ${title}\n\n${content.replace(/\n(## [^\n]+)/g, '\n---\n\n$1')}`;
-    }
-    void navigator.clipboard.writeText(slideDeck).then(() => {
-      toast.success('Slide deck copied! Opening md2slides studio…');
-      window.open('https://md2slides.cybertechmind.com/app', '_blank', 'noopener,noreferrer');
-    });
-  };
+  const exportToMd2Slides = () => void openInMd2Slides(docAsDeck(title, content), title).catch(() => toast.error("Couldn't open md2slides"));
+  const copyMd2SlidesLink = () =>
+    void md2slidesViewerUrl(docAsDeck(title, content), title)
+      .then((url) => navigator.clipboard.writeText(url))
+      .then(
+        () => toast.success('md2slides link copied: anyone with it can view this deck'),
+        () => toast.error("Couldn't copy the link"),
+      );
+  const [blocksOpen, setBlocksOpen] = useState(false);
 
   const openInNewTab = () => {
     const url = `${window.location.pathname}?view=full`;
@@ -180,6 +197,8 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
   };
 
   return (
+    <>
+    <Md2SlidesBlockPicker workspaceId={workspaceId} open={blocksOpen} onOpenChange={setBlocksOpen} onInsert={insertSnippet} />
     <div
       className={cn(
         'flex flex-col bg-background transition-all',
@@ -329,6 +348,10 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
                     <CodeIcon className="size-4 mr-2 text-critical" />
                     <span>Code Block</span>
                   </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => window.setTimeout(() => setBlocksOpen(true), 0)}>
+                    <BlocksIcon className="size-4 mr-2 text-primary" />
+                    <span>All md2slides blocks…</span>
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => insertSnippet('---\n\n')}>
                     <MinusIcon className="size-4 mr-2 text-muted-foreground" />
                     <span>New Slide Divider (---)</span>
@@ -406,6 +429,8 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
             <Maximize2Icon className="size-3.5" />
           </Button>
 
+          <AiSummaryButton key={document.id} workspaceId={workspaceId} target={{ kind: 'document', documentId: document.id }} what="this page" />
+
           {/* Export Menu */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -430,6 +455,16 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
                 <span>Print / Save as PDF</span>
               </DropdownMenuItem>
 
+              {canSaveTemplate ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-[11px] text-muted-foreground">Templates</DropdownMenuLabel>
+                  <DropdownMenuItem onClick={() => setSavingTemplate(true)} className="cursor-pointer">
+                    <LayoutTemplateIcon className="size-4 mr-2 text-primary" />
+                    <span>Save as template…</span>
+                  </DropdownMenuItem>
+                </>
+              ) : null}
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-[11px] text-muted-foreground">Present Slides</DropdownMenuLabel>
               <DropdownMenuItem onClick={() => setPresentationOpen(true)} className="cursor-pointer">
@@ -440,10 +475,14 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
                 <PresentationIcon className="size-4 mr-2 text-chart-1" />
                 <div className="flex flex-col">
                   <span className="flex items-center gap-1 font-medium">
-                    md2slides Studio <ExternalLinkIcon className="size-3" />
+                    Open in md2slides <ExternalLinkIcon className="size-3" />
                   </span>
-                  <span className="text-[10px] text-muted-foreground">Opens md2slides.cybertechmind.com</span>
+                  <span className="text-[10px] text-muted-foreground">md2slides' own player; nothing is uploaded</span>
                 </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={copyMd2SlidesLink} className="cursor-pointer">
+                <LinkIcon className="size-4 mr-2 text-muted-foreground" />
+                <span>Copy md2slides link</span>
               </DropdownMenuItem>
 
               <DropdownMenuSeparator />
@@ -464,19 +503,28 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
       {/* Editor & Content Workspace */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-8">
         <div className={cn('mx-auto transition-all', fullWidth ? 'max-w-full px-2' : 'max-w-4xl')}>
-          {/* Title Input */}
-          <input
-            value={title}
-            maxLength={DOC_TITLE_MAX}
-            readOnly={!canEdit}
-            onChange={(event) => {
-              setTitle(event.target.value);
-              scheduleSave({ title: event.target.value });
-            }}
-            aria-label="Document title"
-            placeholder="Untitled document"
-            className="mb-4 w-full border-b border-transparent bg-transparent pb-2 text-2xl sm:text-4xl font-bold tracking-tight outline-none placeholder:text-muted-foreground/30 focus:border-border/60 transition-colors"
-          />
+          {/* Title Input: shared live like the text */}
+          <div className="relative mb-4">
+            <input
+              ref={titleRef}
+              value={title}
+              maxLength={DOC_TITLE_MAX}
+              readOnly={!editable}
+              onChange={(event) => {
+                if (liveOn) return live.live?.setTitle(event.target.value);
+                setLocalTitle(event.target.value);
+                scheduleSave({ title: event.target.value });
+              }}
+              onSelect={() => shareCursor('title')}
+              onKeyUp={() => shareCursor('title')}
+              onMouseUp={() => shareCursor('title')}
+              onFocus={() => shareCursor('title')}
+              aria-label="Document title"
+              placeholder="Untitled document"
+              className="w-full border-b border-transparent bg-transparent pb-2 text-2xl sm:text-4xl font-bold tracking-tight outline-none placeholder:text-muted-foreground/30 focus:border-border/60 transition-colors"
+            />
+            {liveOn ? <RemoteCarets fieldRef={titleRef} field="title" peers={live.peers} value={title} /> : null}
+          </div>
 
           {/* Mode 1: ClickUp Visual Block Editor (DEFAULT - no raw markdown codes) */}
           {mode === 'visual' ? (
@@ -495,7 +543,11 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
                 maxLength={DOC_CONTENT_MAX}
                 readOnly={!editable}
                 onValueChange={changeContent}
-                onSelect={shareCursor}
+                onSelect={() => shareCursor('markdown')}
+                onKeyUp={() => shareCursor('markdown')}
+                onMouseUp={() => shareCursor('markdown')}
+                onFocus={() => shareCursor('markdown')}
+                overlay={liveOn ? <RemoteCarets fieldRef={textareaRef} field="markdown" peers={live.peers} value={content} /> : null}
                 aria-label="Page content (markdown)"
                 placeholder="Type raw markdown here… (# to reference a task)"
                 className="size-full min-h-[70vh] resize-none rounded-xl border bg-card/60 p-5 font-mono text-sm leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -520,7 +572,9 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
         documentTitle={title}
         content={content}
       />
+      {savingTemplate ? <SaveAsTemplateDialog workspaceId={workspaceId} title={title} content={content} open onOpenChange={setSavingTemplate} /> : null}
     </div>
+    </>
   );
 }
 
@@ -550,7 +604,12 @@ function LivePeers({ peers }: { peers: readonly LivePeerView[] }) {
   return (
     <ul aria-label="Also on this page" className="flex -space-x-1.5">
       {people.slice(0, 5).map((peer) => (
-        <li key={peer.id} title={`${peer.name}${peer.line ? ` · line ${peer.line}` : ''}${peer.canEdit ? '' : ' · viewing'}`} className="animate-in fade-in-0 zoom-in-95">
+        <li
+          key={peer.id}
+          title={`${peer.name}${peer.field === 'title' ? ' · editing the title' : peer.line ? ` · line ${peer.line}` : ''}${peer.canEdit ? '' : ' · viewing'}`}
+          className="animate-in fade-in-0 zoom-in-95 rounded-full"
+          style={{ boxShadow: `0 0 0 2px ${personColor(peer.id)}` }}
+        >
           <UserAvatar name={peer.name} className="size-6 border-2 border-background text-[10px]" />
           <span className="sr-only">{peer.name}</span>
         </li>

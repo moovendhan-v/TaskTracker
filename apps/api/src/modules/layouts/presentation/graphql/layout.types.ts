@@ -16,6 +16,8 @@ import {
   type LayoutItem,
   type LayoutVersion,
   type WorkspaceLayout,
+  type TeamLayout,
+  type TeamLayoutTarget,
   type BlockAccent,
   type BlockConfig,
   BLOCK_ACCENTS,
@@ -25,6 +27,8 @@ import {
   OPEN_STATUS_CATEGORIES,
   BLOCK_ASSIGNEES_MAX,
   BLOCK_CHARTS,
+  BLOCK_BREAKDOWN_CHARTS,
+  type BlockBreakdownChart,
   type BlockChart,
   type StatusCategory,
   TASK_PRIORITIES,
@@ -46,6 +50,7 @@ export class BlockConfigGql implements BlockConfig {
   @Field(() => [String], { nullable: true, description: 'View: task-list columns, in order' }) fields?: TaskListField[];
   @Field(() => [StatusCategoryEnum], { nullable: true, description: 'Data: only these status meanings' }) categories?: StatusCategory[];
   @Field(() => String, { nullable: true, description: 'View: bar or line' }) chart?: BlockChart;
+  @Field(() => String, { nullable: true, description: 'View: bars, donut or pie (breakdown blocks)' }) breakdownChart?: BlockBreakdownChart;
   @Field(() => [ID], { nullable: true, description: 'Data: only tasks assigned to these people' }) assigneeIds?: string[];
   @Field({ nullable: true, description: 'Data: narrow to the person or project selected on the page' }) followContext?: boolean;
 }
@@ -62,6 +67,7 @@ export class BlockConfigInput implements BlockConfig {
   @Field(() => [String], { nullable: true }) @IsOmittable() @IsArray() @ArrayMaxSize(TASK_LIST_FIELDS.length) @ArrayUnique() @IsIn(TASK_LIST_FIELDS, { each: true }) fields?: TaskListField[];
   @Field(() => [StatusCategoryEnum], { nullable: true }) @IsOmittable() @IsArray() @ArrayMaxSize(OPEN_STATUS_CATEGORIES.length) @ArrayUnique() @IsIn(OPEN_STATUS_CATEGORIES, { each: true }) categories?: StatusCategory[];
   @Field(() => String, { nullable: true }) @IsOmittable() @IsIn(BLOCK_CHARTS) chart?: BlockChart;
+  @Field(() => String, { nullable: true }) @IsOmittable() @IsIn(BLOCK_BREAKDOWN_CHARTS) breakdownChart?: BlockBreakdownChart;
   @Field(() => [ID], { nullable: true }) @IsOmittable() @IsArray() @ArrayMaxSize(BLOCK_ASSIGNEES_MAX) @ArrayUnique() @IsString({ each: true }) @Matches(/^[A-Za-z0-9_-]{1,64}$/, { each: true }) assigneeIds?: string[];
   @Field({ nullable: true }) @IsOmittable() @IsBoolean() followContext?: boolean;
 }
@@ -124,6 +130,7 @@ export class NamedDashboardGql implements NamedDashboardResponse {
   @Field() name: string;
   @Field(() => String) visibility: DashboardVisibility;
   @Field(() => ID) ownerId: string;
+  @Field(() => ID, { nullable: true, description: 'The project it belongs to; null for a Home dashboard' }) spaceId: string | null;
   @Field({ description: 'You own it, so you can edit, share or delete it' }) mine: boolean;
   @Field(() => Int) version: number;
   @Field(() => [LayoutItemGql]) items: LayoutItemGql[];
@@ -143,8 +150,9 @@ export class DashboardTeamGql implements DashboardTeam {
 export class CreateDashboardInput {
   @Field() @IsString() @IsNotBlank() @MaxLength(DASHBOARD_LIMITS.nameMax) name: string;
   @Field(() => String, { defaultValue: 'private' }) @IsIn(DASHBOARD_VISIBILITIES) visibility: DashboardVisibility = 'private';
+  @Field(() => ID, { nullable: true, description: 'A project: the dashboard goes on its page and holds project blocks' }) @IsClearable() @IsUUID('4') spaceId?: string | null;
 
-  @Field(() => [LayoutItemInput], { nullable: true, description: 'Start from these blocks; the default Home layout when omitted' })
+  @Field(() => [LayoutItemInput], { nullable: true, description: 'Start from these blocks; the page’s default layout when omitted' })
   @IsClearable()
   @IsArray()
   @ArrayMaxSize(LAYOUT_LIMITS.items)
@@ -199,4 +207,26 @@ export class SetWorkspaceLayoutInput {
   @ValidateNested({ each: true })
   @Type(() => LayoutItemInput)
   items: LayoutItemInput[];
+}
+
+@ObjectType('TeamLayout', { description: "A team's (HR department's) default for a page: its people start from it, before the workspace default" })
+export class TeamLayoutGql implements TeamLayout {
+  @Field(() => ID) departmentId: string;
+  @Field() departmentName: string;
+  @Field(() => String) pageKey: LayoutPage;
+  @Field(() => [LayoutItemGql]) items: LayoutItemGql[];
+  @Field() updatedAt: string;
+  @Field(() => String, { nullable: true }) updatedByName: string | null;
+}
+
+@ObjectType('TeamLayoutTarget', { description: 'A team whose default you may set' })
+export class TeamLayoutTargetGql implements TeamLayoutTarget {
+  @Field(() => ID) departmentId: string;
+  @Field() name: string;
+  @Field() hasDefault: boolean;
+}
+
+@InputType('SetTeamLayoutInput')
+export class SetTeamLayoutInput extends SetWorkspaceLayoutInput {
+  @Field(() => ID) @IsUUID() departmentId: string;
 }

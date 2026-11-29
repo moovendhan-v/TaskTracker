@@ -146,6 +146,7 @@ export class TasksService {
       sprintId: null,
       position: (await this.tasks.maxPosition(workspaceId, listId)) + TASK_POSITION_STEP,
       estimateMinutes: request.estimateMinutes ?? null,
+      storyPoints: request.storyPoints ?? null,
       progress: null,
       metadata: mergeMetadata({}, request.metadata ?? {}),
       customFields,
@@ -211,6 +212,7 @@ export class TasksService {
     if (request.dueDate !== undefined) task.dueDate = toDate(request.dueDate);
     TaskStructurePolicy.assertDates(task.startDate, task.dueDate);
     if (request.estimateMinutes !== undefined) task.estimateMinutes = request.estimateMinutes;
+    if (request.storyPoints !== undefined) task.storyPoints = request.storyPoints;
     if (request.progress !== undefined) task.progress = request.progress;
     if (request.position !== undefined) task.position = request.position;
     if (request.metadata !== undefined) task.metadata = mergeMetadata(task.metadata, request.metadata);
@@ -227,6 +229,30 @@ export class TasksService {
     if (newAssignees.length > 0) await this.watchers.add(workspaceId, taskId, newAssignees);
     await this.publish('updated', actor, saved, { previousAssigneeId: before.assigneeId, changes, spaceId: list.spaceId, statusCategory });
     return this.respondOne(workspaceId, saved);
+  }
+
+  /**
+   * Moves a task, with its subtasks, to the end of another list in the same space
+   * (statuses, sprints and fields belong to the space, so they all stay valid).
+   * Needs task.update in that space. A subtask moves with its parent, not alone.
+   * Returns the task and whether it moved (false when it was already there).
+   */
+  async moveToList(actor: Actor, access: WorkspaceAccess, taskId: string, listId: string): Promise<{ task: TaskResponse; moved: boolean }> {
+    const { workspaceId } = access;
+    const task = await this.getInWorkspace(workspaceId, taskId);
+    const from = await this.listsService.getInWorkspace(workspaceId, task.listId);
+    SpaceGuard.assert(from.spaceId, 'task.update');
+    if (task.listId === listId) return { task: await this.respondOne(workspaceId, task), moved: false };
+    if (task.parentId) throw DomainError.invalid('A subtask moves with its parent task');
+    const to = await this.listsService.getInWorkspace(workspaceId, listId);
+    if (to.spaceId !== from.spaceId) throw DomainError.invalid('A task can move only to a list in its own space');
+
+    await this.tasks.moveSubtree(workspaceId, taskId, to.id, (await this.tasks.maxPosition(workspaceId, to.id)) + TASK_POSITION_STEP);
+    const saved = await this.getInWorkspace(workspaceId, taskId);
+    const changes: TaskChange[] = [{ field: 'list', from: from.name, to: to.name }];
+    await this.activity.record([{ workspaceId, taskId, actorId: actor.userId, kind: 'changed', field: 'list', fromValue: from.name.slice(0, 300), toValue: to.name.slice(0, 300) }]);
+    await this.publish('updated', actor, saved, { changes, spaceId: to.spaceId });
+    return { task: await this.respondOne(workspaceId, saved), moved: true };
   }
 
   /** Deletes the task and its subtasks. */
@@ -314,6 +340,7 @@ export class TasksService {
       taskId: entry.taskId,
       actorId: entry.actorId,
       actorName: entry.actorName,
+      agent: entry.agent ?? null,
       kind: entry.kind,
       field: entry.field,
       from: entry.fromValue,
@@ -328,6 +355,7 @@ export class TasksService {
       statuses: await this.statusesService.byId(workspaceId),
       spaceOfList: new Map((await this.listsService.listForWorkspace(workspaceId)).map((list) => [list.id, list.spaceId])),
       subtaskCounts: await this.tasks.countSubtasks(workspaceId, tasks.map((task) => task.id)),
+      pullRequests: await this.tasks.pullRequestSummaries(workspaceId, tasks.map((task) => task.id)),
     };
     return tasks.map((task) => TaskMapper.toResponse(task, context));
   }

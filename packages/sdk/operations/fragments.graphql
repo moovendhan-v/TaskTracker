@@ -27,7 +27,7 @@ fragment TaskListFields on TaskList { id spaceId folderId name color icon positi
 
 fragment FolderFields on Folder { id spaceId parentId name color icon position createdAt }
 
-fragment TaskStatusFields on TaskStatus { id spaceId name color category position }
+fragment TaskStatusFields on TaskStatus { id spaceId name color category position wipLimit }
 
 fragment TaskFields on Task {
   id
@@ -48,8 +48,14 @@ fragment TaskFields on Task {
   sprintId
   position
   estimateMinutes
+  storyPoints
   progress
   subtaskCount
+  pullRequests {
+    open
+    merged
+    closed
+  }
   metadata
   customFields
   completedAt
@@ -60,10 +66,10 @@ fragment TaskFields on Task {
 
 fragment CustomFieldFields on CustomField { id spaceId entity name type required position options { id label color } }
 
-fragment CommentFields on Comment { id taskId authorId authorName body createdAt updatedAt }
+fragment CommentFields on Comment { id taskId authorId authorName body agent createdAt updatedAt }
 
 fragment SprintFields on Sprint {
-  id spaceId name goal status startDate endDate completedAt totalTasks doneTasks committedTasks
+  id spaceId name goal status startDate endDate completedAt totalTasks doneTasks committedTasks totalPoints donePoints committedPoints startedAt
 }
 
 fragment DocumentSummaryFields on DocumentSummary { id spaceId parentId kind title icon position createdById updatedAt }
@@ -98,7 +104,7 @@ fragment AdminUserFields on AdminUser { id name email platformRole suspended wor
 fragment AdminWorkspaceFields on AdminWorkspace { id name ownerId ownerName memberCount createdAt }
 
 fragment NotificationFields on Notification {
-  id kind actorId actorName entityType entityId taskId subject excerpt readAt createdAt
+  id kind actorId actorName entityType entityId taskId subject excerpt readAt snoozedUntil createdAt
 }
 
 fragment ResourceSchemaFields on ResourceSchema {

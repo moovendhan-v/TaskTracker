@@ -1,3 +1,4 @@
+import type { TaskPullRequestSummary } from '@taskflow/shared-types';
 import { randomUUID } from 'node:crypto';
 import { evaluateQuery } from '../../../core/query/evaluate-query.js';
 import type { NormalizedQuery } from '../../../core/query/normalize-query.js';
@@ -57,6 +58,11 @@ export class InMemoryTaskRepository extends TaskRepository {
     return next;
   }
 
+  /** Pull requests live in the GitHub integration; unit tests have none. */
+  async pullRequestSummaries(): Promise<Map<string, TaskPullRequestSummary>> {
+    return new Map();
+  }
+
   async countSubtasks(workspaceId: string, taskIds: readonly string[]): Promise<Map<string, number>> {
     const counts = new Map<string, number>();
     for (const task of this.rows.values()) {
@@ -67,6 +73,24 @@ export class InMemoryTaskRepository extends TaskRepository {
 
   async listSubtasks(workspaceId: string, parentId: string, limit: number): Promise<Task[]> {
     return [...this.rows.values()].filter((t) => t.workspaceId === workspaceId && t.parentId === parentId).slice(0, limit);
+  }
+
+  async moveSubtree(workspaceId: string, taskId: string, listId: string, position: number): Promise<number> {
+    const ids = new Set([taskId]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const task of this.rows.values()) {
+        if (task.workspaceId === workspaceId && task.parentId && ids.has(task.parentId) && !ids.has(task.id)) {
+          ids.add(task.id);
+          grew = true;
+        }
+      }
+    }
+    for (const id of ids) {
+      const task = this.rows.get(id)!;
+      this.rows.set(id, { ...task, listId, position: id === taskId ? position : task.position });
+    }
+    return ids.size;
   }
 
   async depthOf(workspaceId: string, taskId: string): Promise<number> {
@@ -154,7 +178,7 @@ export class InMemoryTaskActivityRepository extends TaskActivityRepository {
   readonly rows: TaskActivity[] = [];
 
   async record(entries: readonly NewTaskActivity[]): Promise<void> {
-    for (const entry of entries) this.rows.unshift({ ...entry, id: randomUUID(), actorName: null, createdAt: new Date() });
+    for (const entry of entries) this.rows.unshift({ ...entry, id: randomUUID(), actorName: null, agent: null, createdAt: new Date() });
   }
 
   async list(workspaceId: string, taskId: string, limit: number): Promise<TaskActivity[]> {

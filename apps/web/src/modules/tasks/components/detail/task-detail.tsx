@@ -1,3 +1,5 @@
+import { AgentBadge } from '@/components/common/agent-badge';
+import { AiSummaryButton } from '@/modules/ai';
 import {
   CheckIcon,
   CopyIcon,
@@ -16,6 +18,8 @@ import {
 import { useState, type ReactNode } from 'react';
 import {
   isClosedCategory,
+  STORY_POINT_SCALE,
+  STORY_POINTS_MAX,
   TASK_DESCRIPTION_MAX,
   TASK_RELATION_KINDS,
   TASK_TITLE_MAX,
@@ -32,6 +36,9 @@ import { Modal } from '@/components/kit/modal';
 import { Section } from '@/components/kit/section';
 import { PullRequestsSection } from '@/modules/integrations';
 import { TaskAttachments } from './task-attachments';
+import { TaskChecklist } from './task-checklist';
+import { TaskCustomFields } from './task-custom-fields';
+import { TaskStepper } from './task-stepper';
 import { DateRangeField } from '@/components/kit/range-calendar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
@@ -51,7 +58,7 @@ import { usePermissions } from '@/modules/workspaces';
 import { TaskChat, useTaskChat } from './task-chat';
 import { useSubtasks, useTask, useTaskActivity, useTaskRelations, useTaskWatchers } from '../../hooks/use-tasks';
 import { useTaskMutations } from '../../hooks/use-task-mutations';
-import { TYPE_META } from '../../lib/task-meta';
+import { parseStoryPoints, TYPE_META } from '../../lib/task-meta';
 import { AssigneePicker } from '../shared/assignee-picker';
 import { PriorityPicker } from '../shared/priority-picker';
 import { StatusDot, StatusPicker } from '../shared/status-picker';
@@ -86,6 +93,7 @@ export function TaskDetail({ workspaceId, taskId, onClose, onOpen }: TaskDetailP
       ) : null}
       <span aria-hidden className="text-subtle-foreground">/</span>
       <CopyId task={task} />
+      <TaskStepper taskId={task.id} onOpen={onOpen} />
     </>
   ) : null;
 
@@ -178,6 +186,7 @@ function TaskProperties({ workspaceId, task }: { workspaceId: string; task: Task
   const memberName = useMemberName(workspaceId);
   const [estimate, setEstimate] = useResettableState(task.estimateMinutes === null ? '' : String(task.estimateMinutes / 60));
   const [progress, setProgress] = useResettableState(task.progress === null ? '' : String(task.progress));
+  const [points, setPoints] = useResettableState(task.storyPoints === null ? '' : String(task.storyPoints));
   const save = (body: UpdateTaskRequest) => update.mutate({ taskId: task.id, body });
   const creator = memberName(task.createdById) ?? 'Someone';
 
@@ -216,6 +225,45 @@ function TaskProperties({ workspaceId, task }: { workspaceId: string; task: Task
             <span className="text-muted-foreground">h</span>
           </span>
         </Property>
+        <Property label="Points">
+          <span className="flex items-center gap-1.5">
+            <input
+              type="number"
+              min={0}
+              max={STORY_POINTS_MAX}
+              step={1}
+              list="story-point-scale"
+              value={points}
+              disabled={!canEdit}
+              placeholder="Empty"
+              aria-label="Story points"
+              onChange={(event) => setPoints(event.target.value)}
+              onBlur={() => {
+                const next = parseStoryPoints(points);
+                if (next !== task.storyPoints) save({ storyPoints: next });
+                setPoints(next === null ? '' : String(next));
+              }}
+              className={cn(inputClass, 'w-[4.5rem] font-mono')}
+            />
+            <datalist id="story-point-scale">
+              {STORY_POINT_SCALE.map((value) => (
+                <option key={value} value={value} />
+              ))}
+            </datalist>
+            <span className="text-muted-foreground">pts</span>
+          </span>
+        </Property>
+        <TaskCustomFields
+          workspaceId={workspaceId}
+          task={task}
+          canEdit={canEdit}
+          onSave={(customFields) => save({ customFields })}
+          row={(label, content) => (
+            <Property key={label} label={label}>
+              {content}
+            </Property>
+          )}
+        />
         <Property label="Complete">
           <span className="flex items-center gap-2">
             <input
@@ -310,6 +358,7 @@ function TaskMain({
           </DropdownMenu>
           <StatusPicker variant="pill" workspaceId={workspaceId} value={task.status} disabled={!canEdit} onChange={(status) => update.mutate({ taskId: task.id, body: { statusId: status.id }, status })} />
           <div className="flex-1" />
+          <AiSummaryButton key={task.id} workspaceId={workspaceId} target={{ kind: 'task', taskId: task.id }} what="this task" />
           <TaskTimeControls workspaceId={workspaceId} task={{ id: task.id, number: task.number, title: task.title, spaceId: task.spaceId }} />
           {can('task.delete') ? (
             <DropdownMenu>
@@ -372,8 +421,9 @@ function TaskMain({
       {properties}
       <Subtasks workspaceId={workspaceId} task={task} onOpen={onOpen} />
       <Relations workspaceId={workspaceId} task={task} onOpen={onOpen} />
+      <TaskChecklist workspaceId={workspaceId} task={task} />
       <TaskAttachments workspaceId={workspaceId} task={task} />
-      <PullRequestsSection workspaceId={workspaceId} taskId={task.id} />
+      <PullRequestsSection workspaceId={workspaceId} taskId={task.id} canEdit={canEdit} />
       <ActivityTabs workspaceId={workspaceId} task={task} />
     </div>
   );
@@ -595,14 +645,14 @@ function ago(iso: string): string {
   return relative.format(-Math.round(minutes / 1440), 'day');
 }
 
-function History({ activity }: { activity: readonly { id: string; actorName: string | null; field: string | null; from: string | null; to: string | null; kind: string; createdAt: string }[] }) {
+function History({ activity }: { activity: readonly { id: string; actorName: string | null; agent?: string | null; field: string | null; from: string | null; to: string | null; kind: string; createdAt: string }[] }) {
   return (
     <ol className="grid gap-2.5 text-sm">
       {activity.map((item) => (
         <li key={item.id} className="flex gap-2.5">
           <UserAvatar name={item.actorName ?? '?'} className="mt-0.5 size-5 shrink-0 text-[9px]" />
           <span className="text-muted-foreground">
-            <span className="font-medium text-foreground">{item.actorName ?? 'Someone'}</span>{' '}
+            <span className="font-medium text-foreground">{item.actorName ?? 'Someone'}</span> <AgentBadge agent={item.agent} />{' '}
             {item.field ? (
               <>
                 changed {item.field}

@@ -74,6 +74,12 @@ type AddMemberResult {
   message: String!
 }
 
+input AddQaPlanCasesInput {
+  allReady: Boolean
+  caseIds: [ID!]
+  suiteId: ID
+}
+
 type AdminUser {
   createdAt: String!
   email: String!
@@ -107,6 +113,56 @@ type AdminWorkspacePage {
   total: Int!
 }
 
+"""A provider the server has configured (never its URL or key)"""
+type AiProviderOption {
+  id: String!
+  label: String!
+  models: [String!]!
+}
+
+type AiSettings {
+  """The server has at least one AI provider configured"""
+  available: Boolean!
+
+  """Your AI budget per day in this workspace (tokens)"""
+  dailyTokens: Int!
+  enabled: Boolean!
+  model: String
+  providerId: String
+  providers: [AiProviderOption!]!
+  usedToday: Int!
+}
+
+type AiSummary {
+  dailyTokens: Int!
+  model: String!
+  providerLabel: String!
+
+  """Plain text written by a model: render as text, never HTML"""
+  text: String!
+  tokens: Int!
+  usedToday: Int!
+}
+
+"""
+A connection (browser extension, MCP client) acting as you in this workspace; the token itself is never shown again
+"""
+type ApiToken {
+  client: String!
+  createdAt: String!
+  expiresAt: String!
+  id: ID!
+  lastUsedAt: String
+  name: String!
+
+  """Approved, waiting for the extension to pick it up"""
+  pending: Boolean!
+
+  """The first characters, to tell connections apart"""
+  prefix: String
+  scopes: [String!]!
+}
+
 type AttachedPolicy {
   managed: Boolean!
   name: String!
@@ -119,9 +175,22 @@ type AttendanceBreak {
   start: String!
 }
 
+"""The team’s shifts as a CSV file"""
+type AttendanceExport {
+  content: String!
+  fileName: String!
+  shifts: Int!
+  truncated: Boolean!
+}
+
 """One clocked shift: in, breaks, out. Times are the server’s"""
 type AttendanceShift {
   breaks: [AttendanceBreak!]!
+
+  """When HR corrected the times"""
+  correctedAt: String
+  correctedById: ID
+  correctionReason: String
 
   """Null while clocked in"""
   endedAt: String
@@ -168,9 +237,17 @@ type AutomationAction {
 
   """set_due_date: days from the day it runs; null clears"""
   days: Int
+
+  """move_to_list / create_task: the list (in the rule’s space)"""
+  listId: ID
   message: String
   priority: TaskPriority
   statusId: ID
+
+  """
+  create_task: the title; {{task}}, {{date}} and {{sprint}} are filled in
+  """
+  title: String
   type: AutomationActionType!
 
   """webhook: an https URL on an allowlisted host"""
@@ -183,9 +260,11 @@ input AutomationActionInput {
   audiences: [NotifyAudience!]
   channelId: ID
   days: Int
+  listId: ID
   message: String
   priority: TaskPriority
   statusId: ID
+  title: String
   type: AutomationActionType!
   url: String
   userId: String
@@ -196,6 +275,8 @@ enum AutomationActionType {
   add_watcher
   assign
   comment
+  create_task
+  move_to_list
   notify
   post_chat
   set_due_date
@@ -266,12 +347,47 @@ type AutomationRunStep {
   stepId: String!
 }
 
+"""When an on_schedule rule runs"""
+type AutomationSchedule {
+  """daily, weekdays, weekly or monthly"""
+  frequency: String!
+
+  """monthly: 1–28"""
+  monthDay: Int
+
+  """
+  each_task (default) or once: run once per run day, starting by creating a task
+  """
+  runFor: String
+
+  """24-hour HH:MM"""
+  time: String!
+
+  """IANA time zone, e.g. Europe/Berlin"""
+  timeZone: String!
+
+  """weekly: 0 = Sunday … 6 = Saturday"""
+  weekdays: [Int!]
+}
+
+input AutomationScheduleInput {
+  frequency: String!
+  monthDay: Int
+  runFor: String
+  time: String!
+  timeZone: String!
+  weekdays: [Int!]
+}
+
 type AutomationTrigger {
   categories: [StatusCategory!]
 
   """task_due_soon: days ahead (0 = due today)"""
   days: Int
   priorities: [TaskPriority!]
+
+  """on_schedule: when it runs"""
+  schedule: AutomationSchedule
   statusIds: [ID!]
   type: AutomationTriggerType!
 }
@@ -280,6 +396,7 @@ input AutomationTriggerInput {
   categories: [StatusCategory!]
   days: Int
   priorities: [TaskPriority!]
+  schedule: AutomationScheduleInput
   statusIds: [ID!]
   type: AutomationTriggerType!
 }
@@ -288,6 +405,9 @@ enum AutomationTriggerType {
   github_pull_request_closed
   github_pull_request_merged
   github_pull_request_opened
+  on_schedule
+  sprint_completed
+  sprint_started
   task_assigned
   task_commented
   task_created
@@ -306,6 +426,9 @@ type BlockConfig {
 
   """Data: only tasks assigned to these people"""
   assigneeIds: [ID!]
+
+  """View: bars, donut or pie (breakdown blocks)"""
+  breakdownChart: String
 
   """Data: only these status meanings"""
   categories: [StatusCategory!]
@@ -335,6 +458,7 @@ type BlockConfig {
 input BlockConfigInput {
   accent: String
   assigneeIds: [ID!]
+  breakdownChart: String
   categories: [StatusCategory!]
   chart: String
   fields: [String!]
@@ -345,6 +469,99 @@ input BlockConfigInput {
   priorities: [TaskPriority!]
   spaceId: ID
   title: String
+}
+
+"""
+A visual bug report: a task of type bug with QA details and captured diagnostics
+"""
+type Bug {
+  actual: String!
+  assigneeIds: [ID!]!
+  browser: String
+  consoleErrors: Int!
+  createdAt: String!
+  duplicateOfTaskId: ID
+  environment: String!
+  expected: String!
+  failedRequests: Int!
+  kind: String!
+  listId: ID!
+  module: String
+  number: Int!
+  os: String
+  pageUrl: String
+  priority: String!
+  qaState: String!
+  reporterId: ID
+
+  """For reports from outside the workspace (portal, SDK)"""
+  reporterName: String
+  severity: String!
+  source: String!
+  spaceId: ID!
+  statusCategory: String!
+  statusName: String!
+  steps: [BugStep!]!
+  taskId: ID!
+  title: String!
+  updatedAt: String!
+  viewport: String
+}
+
+input BugContextInput {
+  browser: String
+  os: String
+  pageUrl: String
+  userAgent: String
+  viewport: String
+}
+
+input BugFilterInput {
+  environments: [String!]
+  kinds: [String!]
+  qaStates: [String!]
+  search: String
+  severities: [String!]
+}
+
+"""
+A project’s public feedback: the embeddable widget and the hosted portal
+"""
+type BugIntake {
+  allowedOrigins: [String!]!
+  id: ID!
+  intro: String!
+  portalEnabled: Boolean!
+
+  """Public by design: it goes in the <script> tag and the portal address"""
+  publicKey: String!
+  spaceId: ID!
+  title: String!
+  updatedAt: String!
+  widgetEnabled: Boolean!
+}
+
+"""A read-only link to a report"""
+type BugShare {
+  createdAt: String!
+  createdByName: String
+  expiresAt: String!
+  id: ID!
+  lastViewedAt: String
+
+  """full or status"""
+  scope: String!
+}
+
+type BugStep {
+  """manual or captured"""
+  source: String!
+  text: String!
+}
+
+input BugStepInput {
+  source: String!
+  text: String!
 }
 
 """
@@ -377,6 +594,9 @@ type ChatAttachment {
   isImage: Boolean!
   size: Int!
 
+  """A small WebP preview of an image, signed like url"""
+  thumbnailUrl: String
+
   """
   Short-lived signed link on this origin; read the message again for a fresh one
   """
@@ -407,6 +627,19 @@ type ChatChannel {
 
   """Top-level messages from others since you last read the channel"""
   unreadCount: Int!
+}
+
+"""A channel's history as a file: Markdown to read or JSON to process"""
+type ChatExport {
+  content: String!
+  contentType: String!
+  fileName: String!
+
+  """Messages included, replies counted"""
+  messages: Int!
+
+  """Older messages were left out (an export holds at most 5,000)"""
+  truncated: Boolean!
 }
 
 type ChatMember {
@@ -498,6 +731,18 @@ type ChatUploadTicket {
   uploadUrl: String!
 }
 
+"""One step of a task checklist"""
+type ChecklistItem {
+  createdAt: String!
+  done: Boolean!
+  doneAt: String
+  doneByName: String
+  id: ID!
+  position: Float!
+  taskId: ID!
+  title: String!
+}
+
 type ColumnWidth {
   column: String!
   width: Int!
@@ -509,6 +754,8 @@ input ColumnWidthInput {
 }
 
 type Comment {
+  """The AI agent (MCP connection) that wrote it, or null for a person"""
+  agent: String
   authorId: ID!
   authorName: String!
 
@@ -535,6 +782,24 @@ input ConnectGithubInput {
   taskPrefix: String
 }
 
+input ConnectGithubRepositoryInput {
+  installationId: ID!
+
+  """owner/name, one the installation can reach"""
+  repo: String!
+  sync: GithubSyncInput
+  taskPrefix: String
+}
+
+input CorrectAttendanceShiftInput {
+  """ISO date-time; not in the future"""
+  endedAt: String!
+  reason: String!
+
+  """ISO date-time"""
+  startedAt: String!
+}
+
 input CreateChatChannelInput {
   kind: String! = "public"
   memberIds: [ID!]
@@ -552,9 +817,12 @@ input CreateCustomFieldInput {
 }
 
 input CreateDashboardInput {
-  """Start from these blocks; the default Home layout when omitted"""
+  """Start from these blocks; the page’s default layout when omitted"""
   items: [LayoutItemInput!]
   name: String!
+
+  """A project: the dashboard goes on its page and holds project blocks"""
+  spaceId: ID
   visibility: String! = "private"
 }
 
@@ -657,6 +925,9 @@ input CreateTaskInput {
 
   """One of the space's statuses; defaults to its first not-started status"""
   statusId: ID
+
+  """Story points, 0–100"""
+  storyPoints: Int
   title: String!
   type: TaskType
 }
@@ -665,11 +936,25 @@ input CreateTaskStatusInput {
   category: StatusCategory!
   color: String!
   name: String!
+  wipLimit: Int
 }
 
 input CreateWorkspaceInput {
   color: String
   name: String!
+}
+
+type CreatedApiToken {
+  apiToken: ApiToken!
+
+  """Shown once: only a hash is kept"""
+  token: String!
+}
+
+type CreatedBugShare {
+  """Shown once; only a hash is kept"""
+  path: String!
+  share: BugShare!
 }
 
 type CurrentUser {
@@ -925,6 +1210,21 @@ enum DocKind {
   page
 }
 
+"""A page to start new pages from: built in, or saved in this workspace"""
+type DocTemplate {
+  """Ships with the app and can’t be deleted"""
+  builtIn: Boolean!
+
+  """Markdown; {{date}} becomes the day a page is made from it"""
+  content: String!
+  createdAt: String
+  createdById: ID
+  description: String!
+  icon: IconKey
+  id: ID!
+  name: String!
+}
+
 type Document {
   """Markdown; render without raw HTML"""
   content: String!
@@ -1101,6 +1401,19 @@ type FormSchema {
   name: String!
 }
 
+"""Whether this server has the TaskFlow GitHub App"""
+type GithubAppInfo {
+  """People can install it from TaskFlow (the server has its client secret)"""
+  canInstall: Boolean!
+  enabled: Boolean!
+  slug: String
+
+  """
+  GitHub changes arrive through the app webhook at once (otherwise polled)
+  """
+  webhook: Boolean!
+}
+
 type GithubConflictStatus {
   color: String!
   id: ID!
@@ -1118,6 +1431,9 @@ type GithubConnection {
   repo: String!
   sync: GithubSync!
   taskPrefix: String!
+
+  """Connected through the TaskFlow GitHub App: no webhook of its own"""
+  viaApp: Boolean!
 
   """Prefix with the site origin for the GitHub webhook URL"""
   webhookPath: String!
@@ -1139,6 +1455,42 @@ type GithubInboxPullRequest {
   url: String!
 }
 
+"""
+A GitHub account or organization where the app is installed for this workspace
+"""
+type GithubInstallation {
+  accountLogin: String!
+
+  """User or Organization"""
+  accountType: String!
+  createdAt: String!
+  id: ID!
+}
+
+"""
+A task's GitHub issue: title and open / closed follow each other both ways
+"""
+type GithubIssueLink {
+  closed: Boolean!
+  connectionId: ID!
+  id: ID!
+  lastError: String
+  number: Int!
+
+  """A change in TaskFlow is on its way to GitHub"""
+  pending: Boolean!
+  repo: String!
+  url: String!
+}
+
+"""
+A repository connected through the GitHub App, where issues can be opened for tasks
+"""
+type GithubIssueRepository {
+  connectionId: ID!
+  repo: String!
+}
+
 """Shown once; store it in the GitHub webhook settings"""
 type GithubSecret {
   connection: GithubConnection!
@@ -1146,6 +1498,11 @@ type GithubSecret {
 }
 
 type GithubSync {
+  """
+  GitHub App issues: the task "Labels (many)" field their labels sync with
+  """
+  labelsFieldId: ID
+
   """Move linked tasks here when a pull request is closed without merging"""
   onClosed: StatusCategory
 
@@ -1189,6 +1546,8 @@ type GithubSyncEvent {
 }
 
 input GithubSyncInput {
+  """null stops syncing labels"""
+  labelsFieldId: ID
   onClosed: StatusCategory
   onMerged: StatusCategory
   onOpened: StatusCategory
@@ -1395,6 +1754,47 @@ enum LogicOperator {
   or
 }
 
+type Md2SlidesCatalog {
+  """Most templates first"""
+  contributors: [Md2SlidesContributor!]!
+  snippets: [Md2SlidesSnippet!]!
+
+  """live (read from md2slides today) or snapshot (the bundled copy)"""
+  source: String!
+  templates: [Md2SlidesTemplate!]!
+  updatedAt: String!
+}
+
+type Md2SlidesContributor {
+  github: String!
+  name: String!
+  role: String!
+
+  """Community templates they made"""
+  templates: Int!
+  website: String
+}
+
+type Md2SlidesSnippet {
+  category: String!
+  label: String!
+  md: String!
+}
+
+"""A community template from md2slides, credited to its contributor"""
+type Md2SlidesTemplate {
+  accent: String
+  author: String!
+  authorGithub: String
+  category: String!
+  description: String!
+  id: String!
+
+  """Markdown: render without raw HTML"""
+  md: String!
+  name: String!
+}
+
 type Member {
   """
   Protected (member.email): null unless a policy lets the caller read it.
@@ -1433,12 +1833,24 @@ input MoveTaskListInput {
 
 type Mutation {
   addChatChannelMembers(channelId: ID!, userIds: [ID!]!, workspaceId: ID!): [ChatMember!]!
+
+  """Adds a step at the end of the task checklist"""
+  addChecklistItem(taskId: ID!, title: String!, workspaceId: ID!): ChecklistItem!
   addMember(input: AddMemberInput!, workspaceId: ID!): AddMemberResult!
   addOrganizationMember(email: String!, organizationId: ID!, role: String!): [OrganizationMember!]!
 
+  """Adds cases to a plan; returns how many were new"""
+  addQaPlanCases(input: AddQaPlanCasesInput!, planId: ID!, workspaceId: ID!): Int!
+
   """Needs workspace.manage here and owner or admin in the organization"""
   addWorkspaceToOrganization(organizationId: ID!, workspaceId: ID!): Boolean!
+
+  """
+  Lets the browser extension that opened this page act as you here (it picks up its token within 10 minutes)
+  """
+  approveExtensionConnection(challenge: String!, name: String!, workspaceId: ID!): ApiToken!
   archiveChatChannel(archived: Boolean! = true, channelId: ID!, workspaceId: ID!): ChatChannel!
+  assignQaPlanCase(assigneeId: String, caseId: ID!, planId: ID!, workspaceId: ID!): Boolean!
   attachRolePolicy(
     """managed:<key> or a custom policy id"""
     policy: String!
@@ -1451,6 +1863,11 @@ type Mutation {
   Tells the channel you are typing. A live signal only; nothing is stored
   """
   chatTyping(channelId: ID!, workspaceId: ID!): Boolean!
+
+  """
+  Removes a team's default for a page (layout managers or the team's head; audited)
+  """
+  clearTeamLayout(departmentId: ID!, pageKey: String!, workspaceId: ID!): Boolean!
 
   """
   Back to the built-in default for everyone who has not arranged the page (audited)
@@ -1483,7 +1900,21 @@ type Mutation {
   """
   completeTaskUpload(attachmentId: ID!, workspaceId: ID!): TaskUploadResult!
   connectGithub(input: ConnectGithubInput!, workspaceId: ID!): GithubSecret!
+
+  """Connects a repository through the app; linked tasks are moved as you"""
+  connectGithubRepository(input: ConnectGithubRepositoryInput!, workspaceId: ID!): GithubConnection!
+
+  """HR fixes a shift’s times, saying why. Audited"""
+  correctAttendanceShift(input: CorrectAttendanceShiftInput!, shiftId: ID!, workspaceId: ID!): AttendanceShift!
+
+  """
+  A personal access token for an AI assistant (MCP) or a script, shown once
+  """
+  createApiToken(client: String!, days: Int, name: String!, scopes: [String!]!, workspaceId: ID!): CreatedApiToken!
   createAutomation(input: SaveAutomationInput!, spaceId: ID!, workspaceId: ID!): AutomationRule!
+
+  """A read-only link to a report for someone outside the workspace"""
+  createBugShare(days: Int!, taskId: ID!, workspaceId: ID!): CreatedBugShare!
   createChatChannel(input: CreateChatChannelInput!, workspaceId: ID!): ChatChannel!
   createComment(input: CommentInput!, taskId: ID!, workspaceId: ID!): Comment!
   createCustomField(input: CreateCustomFieldInput!, workspaceId: ID!): CustomField!
@@ -1491,6 +1922,11 @@ type Mutation {
   createDepartment(input: CreateDepartmentInput!, workspaceId: ID!): Department!
   createDocument(input: CreateDocumentInput!, workspaceId: ID!): Document!
   createFolder(input: CreateFolderInput!, spaceId: ID!, workspaceId: ID!): Folder!
+
+  """
+  Opens a GitHub issue for the task and links them (needs edit rights on the task)
+  """
+  createGithubIssue(connectionId: ID!, taskId: ID!, workspaceId: ID!): GithubIssueLink!
   createLeaveType(input: CreateLeaveTypeInput!, workspaceId: ID!): LeaveType!
   createList(input: TaskListInput!, spaceId: ID!, workspaceId: ID!): TaskList!
   createOrganization(name: String!): Organization!
@@ -1528,8 +1964,12 @@ type Mutation {
 
   """Approvers cannot decide on their own requests"""
   decideLeaveRequest(input: DecideLeaveInput!, requestId: ID!, workspaceId: ID!): LeaveRequest!
+
+  """QA sign-off: approve or reject a plan (or reopen it)"""
+  decideQaPlan(decision: String!, note: String, planId: ID!, workspaceId: ID!): QaPlan!
   deleteAutomation(ruleId: ID!, workspaceId: ID!): Boolean!
   deleteChatMessage(messageId: ID!, workspaceId: ID!): Boolean!
+  deleteChecklistItem(itemId: ID!, workspaceId: ID!): Boolean!
 
   """The author, or anyone with task.delete"""
   deleteComment(commentId: ID!, workspaceId: ID!): Boolean!
@@ -1538,6 +1978,9 @@ type Mutation {
   deleteCustomField(fieldId: ID!, workspaceId: ID!): Boolean!
   deleteDashboard(dashboardId: ID!, workspaceId: ID!): Boolean!
   deleteDepartment(departmentId: ID!, workspaceId: ID!): Boolean!
+
+  """Delete a saved template (whoever saved it, or someone with doc.manage)"""
+  deleteDocTemplate(templateId: ID!, workspaceId: ID!): Boolean!
 
   """Sub-pages are deleted too"""
   deleteDocument(documentId: ID!, workspaceId: ID!): Boolean!
@@ -1550,6 +1993,9 @@ type Mutation {
   """Owners only; its workspaces stay, on their own"""
   deleteOrganization(organizationId: ID!): Boolean!
   deletePolicy(policyId: ID!, workspaceId: ID!): Boolean!
+  deleteQaCase(caseId: ID!, workspaceId: ID!): Boolean!
+  deleteQaPlan(planId: ID!, workspaceId: ID!): Boolean!
+  deleteQaSuite(suiteId: ID!, workspaceId: ID!): Boolean!
   deleteRole(roleId: ID!, workspaceId: ID!): Boolean!
   deleteSpace(spaceId: ID!, workspaceId: ID!): Boolean!
   deleteSprint(sprintId: ID!, workspaceId: ID!): Boolean!
@@ -1582,6 +2028,35 @@ type Mutation {
   editChatMessage(body: String!, messageId: ID!, workspaceId: ID!): ChatMessage!
   endBreak(workspaceId: ID!): AttendanceShift!
 
+  """
+  Everyone’s shifts in the range as CSV, in your time zone (at most 31 days). Audited
+  """
+  exportAttendance(
+    """ISO date-time"""
+    from: String!
+
+    """IANA time zone, e.g. Europe/Berlin"""
+    timeZone: String!
+
+    """ISO date-time, exclusive"""
+    to: String!
+    workspaceId: ID!
+  ): AttendanceExport!
+
+  """Downloads a channel's history you can read (Markdown or JSON). Audited"""
+  exportChatChannel(
+    channelId: ID!
+
+    """markdown or json"""
+    format: String! = "markdown"
+    workspaceId: ID!
+  ): ChatExport!
+
+  """
+  Where to send you to install the app on GitHub for this workspace; the link works for ten minutes, for you only
+  """
+  githubAppInstallUrl(workspaceId: ID!): String!
+
   """Adds a template from an exported JSON file"""
   importTemplate(input: ImportTemplateInput!, workspaceId: ID!): ProjectTemplate!
 
@@ -1610,11 +2085,24 @@ type Mutation {
   """Returns how many were unread"""
   markAllNotificationsRead(workspaceId: ID!): Int!
 
+  """Link a report to the one it duplicates and close it as a duplicate"""
+  markBugDuplicate(ofTaskId: ID!, taskId: ID!, workspaceId: ID!): Bug!
+
   """Marks the channel read up to this time (never moves backwards)"""
   markChatChannelRead(at: String!, channelId: ID!, workspaceId: ID!): Boolean!
 
   """Returns how many were unread"""
   markNotificationsRead(ids: [ID!]!, workspaceId: ID!): Int!
+
+  """
+  Moves a step before another (or to the end); returns the checklist in its new order
+  """
+  moveChecklistItem(
+    """The step it goes before; omit for the end"""
+    beforeId: ID
+    itemId: ID!
+    workspaceId: ID!
+  ): [ChecklistItem!]!
 
   """parentId null moves the page to the top level"""
   moveDocument(
@@ -1641,16 +2129,28 @@ type Mutation {
 
   """Finds or starts the direct message between you and these people"""
   openDirectMessage(userIds: [ID!]!, workspaceId: ID!): ChatChannel!
+
+  """Records a result; a failure files a bug, a passing retest verifies it"""
+  recordQaRun(input: RecordQaRunInput!, workspaceId: ID!): QaPlanCase!
   relateTasks(kind: TaskRelationKind!, relatedTaskId: ID!, taskId: ID!, workspaceId: ID!): [TaskRelation!]!
   removeChatChannelMember(channelId: ID!, userId: ID!, workspaceId: ID!): Boolean!
+
+  """
+  Forgets an installation here, with its repositories; it stays installed on GitHub
+  """
+  removeGithubInstallation(installationId: ID!, workspaceId: ID!): Boolean!
   removeMember(userId: ID!, workspaceId: ID!): Boolean!
 
   """Owners and admins remove people; anyone can remove themselves (leave)"""
   removeOrganizationMember(organizationId: ID!, userId: String!): [OrganizationMember!]!
   removeOrganizationSso(organizationId: ID!): Boolean!
+  removeQaPlanCase(caseId: ID!, planId: ID!, workspaceId: ID!): Boolean!
   removeWorkspaceFromOrganization(workspaceId: ID!): Boolean!
   renameOrganization(name: String!, organizationId: ID!): Organization!
   reorderStatuses(spaceId: ID!, statusIds: [ID!]!, workspaceId: ID!): [TaskStatus!]!
+
+  """File a bug report or feedback (creates a task of type bug)"""
+  reportBug(input: ReportBugInput!, workspaceId: ID!): Bug!
 
   """
   Asks the people who manage roles for access; returns how many were asked
@@ -1688,16 +2188,38 @@ type Mutation {
   """Ends a grant early"""
   revokeAccessGrant(grantId: ID!, workspaceId: ID!): Boolean!
 
+  """Disconnects a client at once"""
+  revokeApiToken(tokenId: ID!, workspaceId: ID!): Boolean!
+  revokeBugShare(shareId: ID!, workspaceId: ID!): Boolean!
+
+  """Replaces the public key; the old one stops working"""
+  rotateBugIntakeKey(spaceId: ID!, workspaceId: ID!): BugIntake!
+
   """A new webhook secret; the old one stops working at once"""
   rotateGithubSecret(connectionId: ID!, workspaceId: ID!): GithubSecret!
+
+  """
+  Turns the feedback widget and portal on or off for a project, and sets their sites and texts
+  """
+  saveBugIntake(input: SaveBugIntakeInput!, spaceId: ID!, workspaceId: ID!): BugIntake!
 
   """
   Saves the blocks of one of your dashboards. Fails with CONFLICT if it changed since baseVersion
   """
   saveDashboardLayout(dashboardId: ID!, input: SaveDashboardLayoutInput!, workspaceId: ID!): NamedDashboard!
 
+  """Keep a page as a template for this workspace"""
+  saveDocTemplate(input: SaveDocTemplateInput!, workspaceId: ID!): DocTemplate!
+
   """Saves your layout. Fails with CONFLICT if it changed since baseVersion"""
   saveLayout(input: SaveLayoutInput!, workspaceId: ID!): DashboardLayout!
+
+  """Creates (no caseId) or updates a test case"""
+  saveQaCase(caseId: ID, input: SaveQaCaseInput!, spaceId: ID!, workspaceId: ID!): QaCase!
+
+  """Creates (no planId) or updates a test plan"""
+  saveQaPlan(input: SaveQaPlanInput!, planId: ID, spaceId: ID!, workspaceId: ID!): QaPlan!
+  saveQaSuite(description: String, name: String!, spaceId: ID!, suiteId: ID, workspaceId: ID!): QaSuite!
   saveSpaceAsTemplate(input: SaveAsTemplateInput!, spaceId: ID!, workspaceId: ID!): ProjectTemplate!
 
   """Saves how a table is arranged (columns, widths, paging)"""
@@ -1707,6 +2229,9 @@ type Mutation {
   saveView(input: SaveViewInput!): Preferences!
   sendChatMessage(input: SendChatMessageInput!, workspaceId: ID!): ChatMessage!
   setAutomationEnabled(enabled: Boolean!, ruleId: ID!, workspaceId: ID!): AutomationRule!
+
+  """Confirm, mark fixed, ask for a retest, verify, reopen or close"""
+  setBugQaState(state: String!, taskId: ID!, workspaceId: ID!): Bug!
 
   """Make someone an owner, or a plain member again"""
   setChatChannelMemberRole(channelId: ID!, role: String!, userId: ID!, workspaceId: ID!): [ChatMember!]!
@@ -1730,6 +2255,11 @@ type Mutation {
 
   """Replaces the open tabs of the multi-tab workspace"""
   setTabs(input: SetTabsInput!): Preferences!
+
+  """
+  Makes a layout a team's starting point for a page (layout managers or the team's head; audited)
+  """
+  setTeamLayout(input: SetTeamLayoutInput!, workspaceId: ID!): TeamLayoutTarget!
   setTwoStepRequirement(require: String!, workspaceId: ID!): TwoStepPolicy!
 
   """Makes a layout the workspace default for a page (audited)"""
@@ -1739,12 +2269,34 @@ type Mutation {
   Locks the workspace default: everyone sees it, and only layout managers arrange the page (audited)
   """
   setWorkspaceLayoutLocked(locked: Boolean!, pageKey: String!, workspaceId: ID!): WorkspaceLayout!
+
+  """
+  Snoozes your notifications until a time (they come back unread), or brings them back now without `until`. Returns how many changed
+  """
+  snoozeNotifications(
+    ids: [ID!]!
+
+    """
+    When they come back (ISO time, at most 30 days ahead); omit to unsnooze now
+    """
+    until: String
+    workspaceId: ID!
+  ): Int!
   startBreak(workspaceId: ID!): AttendanceShift!
   startSprint(sprintId: ID!, workspaceId: ID!): Sprint!
 
   """Starts a timer; a timer already running is stopped first"""
   startTimer(input: StartTimerInput!, workspaceId: ID!): TimeEntry!
   stopTimer(workspaceId: ID!): TimeEntry!
+
+  """Summarise a chat channel’s recent messages, or one thread"""
+  summarizeChat(channelId: ID!, threadRootId: ID, workspaceId: ID!): AiSummary!
+
+  """Summarise a doc page"""
+  summarizeDocument(documentId: ID!, workspaceId: ID!): AiSummary!
+
+  """Summarise a task with its comments"""
+  summarizeTask(taskId: ID!, workspaceId: ID!): AiSummary!
 
   """Adds your reaction, or removes it if it is already there"""
   toggleChatReaction(emoji: String!, messageId: ID!, workspaceId: ID!): ChatMessage!
@@ -1755,9 +2307,16 @@ type Mutation {
   """
   updateAdminUser(input: UpdateAdminUserInput!, userId: ID!): AdminUser!
 
+  """Turn AI on or off and pick a configured provider and model"""
+  updateAiSettings(input: UpdateAiSettingsInput!, workspaceId: ID!): AiSettings!
+
   """Saving takes the rule over: it then runs as you"""
   updateAutomation(input: SaveAutomationInput!, ruleId: ID!, workspaceId: ID!): AutomationRule!
+  updateBug(input: UpdateBugInput!, taskId: ID!, workspaceId: ID!): Bug!
   updateChatChannel(channelId: ID!, input: UpdateChatChannelInput!, workspaceId: ID!): ChatChannel!
+
+  """Renames a step, or ticks / unticks it"""
+  updateChecklistItem(input: UpdateChecklistItemInput!, itemId: ID!, workspaceId: ID!): ChecklistItem!
 
   """Only the author can edit"""
   updateComment(commentId: ID!, input: CommentInput!, workspaceId: ID!): Comment!
@@ -1833,6 +2392,9 @@ type NamedDashboard {
   The date range it opens with (this_week, last_30, …); null for the page’s own
   """
   period: String
+
+  """The project it belongs to; null for a Home dashboard"""
+  spaceId: ID
   updatedAt: String!
   version: Int!
   visibility: String!
@@ -1851,6 +2413,9 @@ type Notification {
   kind: NotificationKind!
   readAt: String
 
+  """Hidden until then, when it comes back unread"""
+  snoozedUntil: String
+
   """What it is about, e.g. the task title"""
   subject: String!
 
@@ -1863,6 +2428,7 @@ enum NotificationKind {
   access_requested
   automation
   chat_mention
+  comment_mention
   leave_decided
   leave_requested
   member_added
@@ -2077,6 +2643,158 @@ enum PullRequestState {
   open
 }
 
+"""A test case: preconditions and steps, each with its expected result"""
+type QaCase {
+  coversTaskId: ID
+  coversTaskTitle: String
+  id: ID!
+  lastResult: String
+  lastRunAt: String
+  number: Int!
+  preconditions: String!
+  priority: String!
+  spaceId: ID!
+  status: String!
+  steps: [QaStep!]!
+  suiteId: ID
+  title: String!
+  type: String!
+  updatedAt: String!
+}
+
+type QaCaseRef {
+  caseId: ID!
+  number: Int!
+  title: String!
+}
+
+type QaCoverage {
+  cases: Int!
+  coveredFeatures: Int!
+  features: Int!
+  flaky: [QaCaseRef!]!
+  neverRun: Int!
+  readyCases: Int!
+  uncovered: [QaTaskRef!]!
+}
+
+type QaOpenBug {
+  number: Int!
+  qaState: String!
+  severity: String!
+  taskId: ID!
+  title: String!
+}
+
+"""What to test for a sprint or a release"""
+type QaPlan {
+  counts: QaPlanCounts!
+  createdAt: String!
+  decidedAt: String
+  decidedByName: String
+  decisionNote: String
+  description: String!
+  id: ID!
+  name: String!
+  release: String
+  spaceId: ID!
+  sprintId: ID
+
+  """open, approved or rejected"""
+  status: String!
+}
+
+type QaPlanCase {
+  assigneeId: ID
+  bugNumber: Int
+  bugQaState: String
+  bugTaskId: ID
+  caseId: ID!
+  executedAt: String
+  executedByName: String
+  number: Int!
+  priority: String!
+  result: String
+  runId: ID
+  runs: Int!
+  suiteName: String
+  title: String!
+  type: String!
+}
+
+type QaPlanCounts {
+  blocked: Int!
+  failed: Int!
+  notRun: Int!
+  passed: Int!
+  skipped: Int!
+  total: Int!
+}
+
+type QaReadiness {
+  checks: [QaReadinessCheck!]!
+  openBugs: [QaOpenBug!]!
+  plan: QaPlan!
+  ready: Boolean!
+}
+
+type QaReadinessCheck {
+  detail: String!
+  key: String!
+  ok: Boolean!
+}
+
+type QaRun {
+  actual: String!
+  bugNumber: Int
+  bugTaskId: ID
+  build: String
+  caseId: ID!
+  environment: String
+  executedAt: String!
+  executedByName: String
+  id: ID!
+  planId: ID!
+  planName: String!
+  result: String!
+  retestOf: ID
+  stepResults: [QaStepResult!]!
+}
+
+type QaStep {
+  action: String!
+  expected: String!
+}
+
+input QaStepInput {
+  action: String!
+  expected: String!
+}
+
+type QaStepResult {
+  actual: String!
+  result: String!
+}
+
+input QaStepResultInput {
+  actual: String!
+  result: String!
+}
+
+type QaSuite {
+  caseCount: Int!
+  description: String!
+  id: ID!
+  name: String!
+  spaceId: ID!
+}
+
+type QaTaskRef {
+  number: Int!
+  taskId: ID!
+  title: String!
+}
+
 type Query {
   """Time-limited grants still running, soonest to end first"""
   accessGrants(workspaceId: ID!): [AccessGrant!]!
@@ -2109,6 +2827,12 @@ type Query {
     search: String
   ): AdminWorkspacePage!
 
+  """Whether AI is on here, the configured providers and your usage today"""
+  aiSettings(workspaceId: ID!): AiSettings!
+
+  """Your connected browser extensions and other clients in this workspace"""
+  apiTokens(workspaceId: ID!): [ApiToken!]!
+
   """Recent runs of one automation, newest first"""
   automationRuns(ruleId: ID!, workspaceId: ID!): [AutomationRun!]!
 
@@ -2120,6 +2844,24 @@ type Query {
 
   """Public channels to join"""
   browseChatChannels(first: Int, search: String, workspaceId: ID!): [ChatChannel!]!
+  bug(taskId: ID!, workspaceId: ID!): Bug!
+
+  """
+  The report’s captured console, network and actions as JSON (already redacted)
+  """
+  bugCapture(taskId: ID!, workspaceId: ID!): String!
+
+  """
+  A ready-to-paste brief for an AI assistant to fix this bug: report, steps, errors with stacks, failed requests and recorded actions (redacted)
+  """
+  bugFixContext(taskId: ID!, workspaceId: ID!): String!
+  bugIntake(spaceId: ID!, workspaceId: ID!): BugIntake
+
+  """Active read-only links to a report"""
+  bugShares(taskId: ID!, workspaceId: ID!): [BugShare!]!
+
+  """Bug reports and feedback of a project, most severe first"""
+  bugs(filter: BugFilterInput, spaceId: ID!, workspaceId: ID!): [Bug!]!
   callsOverview(workspaceId: ID!): CallsOverview!
   chatChannel(channelId: ID!, workspaceId: ID!): ChatChannel!
   chatChannelMembers(channelId: ID!, workspaceId: ID!): [ChatMember!]!
@@ -2147,11 +2889,21 @@ type Query {
   """
   dashboardTeams(workspaceId: ID!): [DashboardTeam!]!
 
+  """Recent saves of one of your dashboards, newest first"""
+  dashboardVersions(dashboardId: ID!, workspaceId: ID!): [LayoutVersion!]!
+
   """
-  Your dashboards, and the ones shared with the workspace or with a team you are in
+  Your dashboards, and the ones shared with the workspace or with a team you are in: Home’s, or one project’s
   """
-  dashboards(workspaceId: ID!): [NamedDashboard!]!
+  dashboards(
+    """A project: its dashboards instead of Home’s"""
+    spaceId: ID
+    workspaceId: ID!
+  ): [NamedDashboard!]!
   departments(workspaceId: ID!): [Department!]!
+
+  """The built-in starters, then this workspace’s saved templates"""
+  docTemplates(workspaceId: ID!): [DocTemplate!]!
   document(documentId: ID!, workspaceId: ID!): Document!
 
   """Page tree without content"""
@@ -2178,12 +2930,22 @@ type Query {
 
   """Validation rules for the named forms, or all of them"""
   formSchemas(names: [String!]): [FormSchema!]!
+  githubApp(workspaceId: ID!): GithubAppInfo!
 
   """
   GitHub moves left for a person because the task was changed in TaskFlow
   """
   githubConflicts(taskId: ID!, workspaceId: ID!): [GithubSyncConflict!]!
   githubConnections(workspaceId: ID!): [GithubConnection!]!
+
+  """
+  Repositories (owner/name) the installation can reach, as GitHub says now
+  """
+  githubInstallationRepositories(installationId: ID!, workspaceId: ID!): [String!]!
+  githubInstallations(workspaceId: ID!): [GithubInstallation!]!
+
+  """Repositories where issues can be opened for tasks"""
+  githubIssueRepositories(workspaceId: ID!): [GithubIssueRepository!]!
 
   """Pull requests that mention no task"""
   githubPullRequestInbox(workspaceId: ID!): [GithubInboxPullRequest!]!
@@ -2217,6 +2979,9 @@ type Query {
   """Every list in the workspace"""
   lists(workspaceId: ID!): [TaskList!]!
 
+  """Community templates, contributors and snippets from md2slides"""
+  md2slidesCatalog(workspaceId: ID!): Md2SlidesCatalog!
+
   """The signed-in user"""
   me: CurrentUser!
   members(workspaceId: ID!): [Member!]!
@@ -2247,12 +3012,20 @@ type Query {
   """
   myPreferences: Preferences!
 
+  """Your team's default for a page (your HR department's), if it has one"""
+  myTeamLayout(pageKey: String!, workspaceId: ID!): TeamLayout
+
   """Your notifications in this workspace, newest first"""
   notifications(
+    """Only these kinds"""
+    kinds: [NotificationKind!]
     page: Int
 
     """1 to 100"""
     pageSize: Int
+
+    """The snoozed notifications (soonest back first) instead of the inbox"""
+    snoozed: Boolean
     unreadOnly: Boolean
     workspaceId: ID!
   ): NotificationPage!
@@ -2287,6 +3060,23 @@ type Query {
 
   """Data fields whose visibility policies control"""
   protectedFields(workspaceId: ID!): [FieldDefinition!]!
+  qaCase(caseId: ID!, workspaceId: ID!): QaCase!
+
+  """Every run of a case, newest first"""
+  qaCaseRuns(caseId: ID!, workspaceId: ID!): [QaRun!]!
+  qaCases(search: String, spaceId: ID!, status: String, suiteId: ID, workspaceId: ID!): [QaCase!]!
+
+  """How much of the project the test cases cover"""
+  qaCoverage(spaceId: ID!, workspaceId: ID!): QaCoverage!
+  qaPlan(planId: ID!, workspaceId: ID!): QaPlan!
+
+  """The cases in a plan with their current result"""
+  qaPlanCases(planId: ID!, workspaceId: ID!): [QaPlanCase!]!
+  qaPlans(spaceId: ID!, workspaceId: ID!): [QaPlan!]!
+
+  """Release readiness of a plan"""
+  qaReadiness(planId: ID!, workspaceId: ID!): QaReadiness!
+  qaSuites(spaceId: ID!, workspaceId: ID!): [QaSuite!]!
 
   """Resources the caller can list with resourceSchema"""
   resourceNames(workspaceId: ID!): [String!]!
@@ -2329,10 +3119,18 @@ type Query {
   """Which ways of signing in this server offers"""
   signInOptions: SignInOptions!
 
+  """Reports in the project with a similar title, for spotting duplicates"""
+  similarBugs(excludeTaskId: ID, spaceId: ID!, title: String!, workspaceId: ID!): [SimilarBug!]!
+
   """A space as template content, to export without saving"""
   spaceTemplateContent(includeContent: Boolean! = false, spaceId: ID!, workspaceId: ID!): JSONObject!
   spaces(workspaceId: ID!): [Space!]!
   sprint(sprintId: ID!, workspaceId: ID!): Sprint!
+
+  """
+  Committed vs delivered, with scope added or removed mid-sprint; needs task.view in the sprint’s space
+  """
+  sprintReport(sprintId: ID!, workspaceId: ID!): SprintReport!
   sprintTasks(sprintId: ID!, workspaceId: ID!): [Task!]!
   sprints(spaceId: ID!, workspaceId: ID!): [Sprint!]!
 
@@ -2353,6 +3151,12 @@ type Query {
   """
   taskChatMessages(taskId: ID!, workspaceId: ID!): [ChatSearchHit!]!
 
+  """The task's checklist, in order"""
+  taskChecklist(taskId: ID!, workspaceId: ID!): [ChecklistItem!]!
+
+  """The task's GitHub issues"""
+  taskGithubIssues(taskId: ID!, workspaceId: ID!): [GithubIssueLink!]!
+
   """Pull requests that mention the task"""
   taskPullRequests(taskId: ID!, workspaceId: ID!): [PullRequestLink!]!
   taskRelations(taskId: ID!, workspaceId: ID!): [TaskRelation!]!
@@ -2362,7 +3166,7 @@ type Query {
   taskWatchers(taskId: ID!, workspaceId: ID!): [ID!]!
 
   """
-  Everyone’s shifts that overlap the range (at most 31 days and 500 shifts)
+  Everyone’s shifts that overlap the range (at most 31 days and 400 shifts)
   """
   teamAttendance(
     """ISO date-time"""
@@ -2384,6 +3188,11 @@ type Query {
     to: String!
     workspaceId: ID!
   ): [TeamAbsence!]!
+
+  """
+  Teams whose default you may set for a page (layout managers: all; department heads: theirs)
+  """
+  teamLayoutTargets(pageKey: String!, workspaceId: ID!): [TeamLayoutTarget!]!
 
   """
   Entries started in [from, to), oldest first, at most 1000. Without time.view_all, only your own.
@@ -2452,14 +3261,50 @@ enum RealtimeEntityType {
   status
   task
   task_attachment
+  task_checklist
   time_entry
   workspace
+}
+
+input RecordQaRunInput {
+  actual: String
+  build: String
+  caseId: ID!
+  environment: String
+
+  """File a bug when it fails (default true)"""
+  fileBug: Boolean
+  planId: ID!
+  result: String!
+  stepResults: [QaStepResultInput!]
 }
 
 type RelatedTask {
   id: ID!
   number: Int!
   status: TaskStatus!
+  title: String!
+}
+
+input ReportBugInput {
+  actual: String
+
+  """
+  Captured console, network and actions as JSON ({console, network, actions}); redacted again on the server
+  """
+  captureJson: String
+  context: BugContextInput
+
+  """What happened, in the reporter’s words"""
+  description: String
+  environment: String
+  expected: String
+  kind: String
+  listId: ID
+  module: String
+  severity: String
+  spaceId: ID!
+  steps: [String!]
   title: String!
 }
 
@@ -2577,9 +3422,24 @@ input SaveAutomationInput {
   trigger: AutomationTriggerInput!
 }
 
+input SaveBugIntakeInput {
+  allowedOrigins: [String!]!
+  intro: String
+  portalEnabled: Boolean!
+  title: String!
+  widgetEnabled: Boolean!
+}
+
 input SaveDashboardLayoutInput {
   baseVersion: Int!
   items: [LayoutItemInput!]!
+}
+
+input SaveDocTemplateInput {
+  content: String!
+  description: String
+  icon: IconKey
+  name: String!
 }
 
 input SaveLayoutInput {
@@ -2593,6 +3453,24 @@ input SavePolicyInput {
   description: String
   document: PolicyDocumentInput!
   name: String!
+}
+
+input SaveQaCaseInput {
+  coversTaskId: ID
+  preconditions: String
+  priority: String
+  status: String
+  steps: [QaStepInput!]!
+  suiteId: ID
+  title: String!
+  type: String
+}
+
+input SaveQaPlanInput {
+  description: String
+  name: String!
+  release: String
+  sprintId: ID
 }
 
 input SaveViewInput {
@@ -2642,6 +3520,12 @@ input SetTabsInput {
   tabs: [WorkspaceTabInput!]!
 }
 
+input SetTeamLayoutInput {
+  departmentId: ID!
+  items: [LayoutItemInput!]!
+  pageKey: String!
+}
+
 input SetWorkspaceLayoutInput {
   items: [LayoutItemInput!]!
   pageKey: String!
@@ -2651,6 +3535,16 @@ input SetWorkspaceLayoutInput {
 type SignInOptions {
   """Sign in with GitHub is configured"""
   github: Boolean!
+}
+
+type SimilarBug {
+  number: Int!
+  qaState: String!
+
+  """Title similarity, 0–1"""
+  score: Float!
+  taskId: ID!
+  title: String!
 }
 
 enum SortDirection {
@@ -2706,9 +3600,15 @@ enum SpaceStatus {
 }
 
 type Sprint {
+  """Story points in it when it was completed; null before then"""
+  committedPoints: Int
+
   """Tasks in the sprint when it was completed; null before then"""
   committedTasks: Int
   completedAt: String
+
+  """Story points of its done tasks"""
+  donePoints: Int!
   doneTasks: Int!
 
   """yyyy-mm-dd"""
@@ -2720,8 +3620,66 @@ type Sprint {
 
   """yyyy-mm-dd"""
   startDate: String!
+  startedAt: String
   status: SprintStatus!
+
+  """Story points of the tasks in it now"""
+  totalPoints: Int!
   totalTasks: Int!
+}
+
+"""
+What a sprint committed to and delivered: live while active, fixed once completed
+"""
+type SprintReport {
+  added: SprintReportTotals!
+  cancelled: SprintReportTotals!
+  committed: SprintReportTotals!
+  completed: SprintReportTotals!
+  completedAt: String
+  endDate: String!
+  goal: String!
+
+  """False for sprints started before snapshots were kept"""
+  hasStartSnapshot: Boolean!
+  items: [SprintReportItem!]!
+  name: String!
+  notCompleted: SprintReportTotals!
+  removed: SprintReportTotals!
+  sprintId: ID!
+  startDate: String!
+  startedAt: String
+  status: SprintStatus!
+  unestimated: Int!
+}
+
+type SprintReportItem {
+  """Planned in after the sprint started"""
+  added: Boolean!
+
+  """Where unfinished work went: a sprint name or Backlog"""
+  movedTo: String
+  number: Int!
+  outcome: SprintReportOutcome!
+  points: Int
+
+  """Taken out before the end"""
+  removed: Boolean!
+
+  """Null when the task was deleted since"""
+  taskId: ID
+  title: String!
+}
+
+enum SprintReportOutcome {
+  cancelled
+  done
+  open
+}
+
+type SprintReportTotals {
+  points: Int!
+  tasks: Int!
 }
 
 enum SprintStatus {
@@ -2808,11 +3766,17 @@ type Task {
 
   """0–100"""
   progress: Int
+
+  """Linked GitHub pull requests by state; null when none"""
+  pullRequests: TaskPullRequestSummary
   spaceId: ID!
   sprintId: ID
   startDate: String
   status: TaskStatus!
   statusId: ID!
+
+  """Story points, 0–100"""
+  storyPoints: Int
   subtaskCount: Int!
   title: String!
   type: TaskType!
@@ -2822,6 +3786,11 @@ type Task {
 type TaskActivity {
   actorId: ID
   actorName: String
+
+  """
+  The AI agent (MCP connection) that made the change, or null for a person
+  """
+  agent: String
   createdAt: String!
   field: String
   from: String
@@ -2841,6 +3810,9 @@ type TaskAttachment {
   isImage: Boolean!
   size: Int!
   taskId: ID!
+
+  """A small WebP preview of an image, signed like url"""
+  thumbnailUrl: String
   uploaderId: ID
   uploaderName: String
 
@@ -2885,6 +3857,12 @@ enum TaskPriority {
   urgent
 }
 
+type TaskPullRequestSummary {
+  closed: Int!
+  merged: Int!
+  open: Int!
+}
+
 type TaskRelation {
   id: ID!
   kind: TaskRelationKind!
@@ -2912,6 +3890,9 @@ type TaskStatus {
   name: String!
   position: Int!
   spaceId: ID!
+
+  """Work-in-progress limit for its board column; null for none"""
+  wipLimit: Int
 }
 
 type TaskTimeSummary {
@@ -2953,6 +3934,25 @@ type TeamAbsence {
   """yyyy-mm-dd"""
   startDate: String!
   userId: ID!
+}
+
+"""
+A team's (HR department's) default for a page: its people start from it, before the workspace default
+"""
+type TeamLayout {
+  departmentId: ID!
+  departmentName: String!
+  items: [LayoutItem!]!
+  pageKey: String!
+  updatedAt: String!
+  updatedByName: String
+}
+
+"""A team whose default you may set"""
+type TeamLayoutTarget {
+  departmentId: ID!
+  hasDefault: Boolean!
+  name: String!
 }
 
 enum TemplateCategory {
@@ -3032,9 +4032,30 @@ input UpdateAdminUserInput {
   suspended: Boolean
 }
 
+input UpdateAiSettingsInput {
+  enabled: Boolean!
+  model: String
+  providerId: String
+}
+
+input UpdateBugInput {
+  actual: String
+  environment: String
+  expected: String
+  kind: String
+  module: String
+  severity: String
+  steps: [BugStepInput!]
+}
+
 input UpdateChatChannelInput {
   name: String
   topic: String
+}
+
+input UpdateChecklistItemInput {
+  done: Boolean
+  title: String
 }
 
 input UpdateCustomFieldInput {
@@ -3152,6 +4173,9 @@ input UpdateTaskInput {
   sprintId: ID
   startDate: String
   statusId: ID
+
+  """Story points, 0–100"""
+  storyPoints: Int
   title: String
   type: TaskType
 }
@@ -3166,6 +4190,9 @@ input UpdateTaskStatusInput {
   category: StatusCategory
   color: String
   name: String
+
+  """null removes the limit"""
+  wipLimit: Int
 }
 
 input UpdateTimeEntryInput {

@@ -1,13 +1,24 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { AppConfigModule } from './config/config.module.js';
+import { AppConfigModule, ENV } from './config/config.module.js';
+import type { Env } from './config/env.schema.js';
+import { rateLimitRedis, RedisThrottlerStorage } from './core/rate-limit/redis-rate-limit.js';
+import { AiModule } from './core/ai/ai.module.js';
+import { AiFeaturesModule } from './modules/ai/ai.module.js';
+import { ApiTokensModule } from './modules/api-tokens/api-tokens.module.js';
+import { BugIntakeModule } from './modules/bug-intake/bug-intake.module.js';
+import { QaModule } from './modules/qa/qa.module.js';
+import { AgentApiModule } from './modules/agent-api/agent-api.module.js';
+import { BugsModule } from './modules/bugs/bugs.module.js';
 import { AccessModule } from './core/access/access.module.js';
 import { DataScopeInterceptor } from './core/access/data-scope.interceptor.js';
 import { AuditModule } from './core/audit/audit.module.js';
 import { AuthModule } from './core/auth/auth.module.js';
 import { CacheModule } from './core/cache/cache.module.js';
 import { CryptoModule } from './core/crypto/crypto.module.js';
+import { GithubAppModule } from './core/github-app/github-app.module.js';
+import { ScanningModule } from './core/scanning/scanning.module.js';
 import { QueryModule } from './core/query/query.module.js';
 import { SessionGuard } from './core/auth/session.guard.js';
 import { DatabaseModule } from './core/database/database.module.js';
@@ -39,6 +50,7 @@ import { FormsModule } from './modules/forms/forms.module.js';
 import { LayoutsModule } from './modules/layouts/layouts.module.js';
 import { ChatModule } from './modules/chat/chat.module.js';
 import { AttachmentsModule } from './modules/attachments/attachments.module.js';
+import { ChecklistsModule } from './modules/checklists/checklists.module.js';
 import { StorageModule } from './core/storage/storage.module.js';
 import { PreferencesModule } from './modules/preferences/preferences.module.js';
 import { StatusesModule } from './modules/statuses/statuses.module.js';
@@ -62,9 +74,18 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module.js';
     RealtimeModule,
     CacheModule,
     CryptoModule,
+    GithubAppModule,
+    ScanningModule,
     QueryModule,
     GraphqlApiModule,
-    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
+    // Limits hold across API instances: counted in Redis when it's set (required in production).
+    ThrottlerModule.forRootAsync({
+      inject: [ENV],
+      useFactory: (env: Env) => ({
+        throttlers: [{ name: 'default', ttl: 60_000, limit: 120 }],
+        ...(env.REDIS_URL ? { storage: new RedisThrottlerStorage(rateLimitRedis(env.REDIS_URL)) } : {}),
+      }),
+    }),
     AuthModule,
     AuditModule,
     AccessModule.forRoot({ imports: [MembersModule], membershipReader: TypeOrmMembershipReader }),
@@ -95,8 +116,16 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module.js';
     PreferencesModule,
     LayoutsModule,
     StorageModule,
+    AiModule,
+    AiFeaturesModule,
+    BugsModule,
+    ApiTokensModule,
+    BugIntakeModule,
+    QaModule,
+    AgentApiModule,
     ChatModule,
     AttachmentsModule,
+    ChecklistsModule,
     StatusesModule,
     CustomFieldsModule,
     TimeTrackingModule,

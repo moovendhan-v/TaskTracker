@@ -9,10 +9,11 @@ export { useStatuses, useTask, useTasks, useTaskSearch } from './hooks/use-tasks
 export { useTaskMutations } from './hooks/use-task-mutations';
 export { useOpenTask } from './hooks/use-open-task';
 export { tasksApi } from './api/tasks.api';
+export { attachmentsApi } from './api/attachments.api';
 export { StatusLabel, StatusDot } from './components/shared/status-picker';
 export { PriorityIcon } from './components/shared/priority-picker';
 export { TypeBadge } from './components/shared/type-badge';
-export { isClosed, PRIORITY_META } from './lib/task-meta';
+export { formatPoints, isClosed, PRIORITY_META } from './lib/task-meta';
 export { GROUP_BY, type GroupBy } from './lib/group-tasks';
 export { exportTasks } from './lib/export-tasks';
 export { NewTaskDialog } from './components/new-task-dialog';

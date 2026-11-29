@@ -6,6 +6,10 @@ import {
   AUTOMATION_LIMITS,
   AUTOMATION_TRIGGERS,
   NOTIFY_AUDIENCES,
+  SCHEDULE_FREQUENCIES,
+  SCHEDULE_RUN_FOR,
+  TASK_TITLE_MAX,
+  type ScheduleRunFor,
   STATUS_CATEGORIES,
   TASK_PRIORITIES,
   TASK_TYPES,
@@ -15,6 +19,8 @@ import {
   type AutomationRuleResponse,
   type AutomationRunResponse,
   type AutomationRunStatus,
+  type AutomationSchedule,
+  type ScheduleFrequency,
   type AutomationTrigger,
   type AutomationTriggerType,
   type NotifyAudience,
@@ -41,6 +47,26 @@ import { IsNotBlank, IsOmittable } from '../../../../core/graphql/validation.js'
 
 const IDS = AUTOMATION_LIMITS.idsMax;
 
+@ObjectType('AutomationSchedule', { description: 'When an on_schedule rule runs' })
+export class AutomationScheduleGql implements AutomationSchedule {
+  @Field(() => String, { description: 'daily, weekdays, weekly or monthly' }) frequency: ScheduleFrequency;
+  @Field({ description: '24-hour HH:MM' }) time: string;
+  @Field({ description: 'IANA time zone, e.g. Europe/Berlin' }) timeZone: string;
+  @Field(() => [Int], { nullable: true, description: 'weekly: 0 = Sunday … 6 = Saturday' }) weekdays?: number[] | null;
+  @Field(() => Int, { nullable: true, description: 'monthly: 1–28' }) monthDay?: number | null;
+  @Field(() => String, { nullable: true, description: 'each_task (default) or once: run once per run day, starting by creating a task' }) runFor?: ScheduleRunFor | null;
+}
+
+@InputType('AutomationScheduleInput')
+export class AutomationScheduleInput implements AutomationSchedule {
+  @Field(() => String) @IsIn(SCHEDULE_FREQUENCIES) frequency: ScheduleFrequency;
+  @Field() @IsString() @MaxLength(5) time: string;
+  @Field() @IsString() @MaxLength(64) timeZone: string;
+  @Field(() => [Int], { nullable: true }) @IsOptional() @IsArray() @ArrayMaxSize(7) @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true }) weekdays?: number[] | null;
+  @Field(() => Int, { nullable: true }) @IsOptional() @IsInt() @Min(1) @Max(28) monthDay?: number | null;
+  @Field(() => String, { nullable: true }) @IsOptional() @IsIn(SCHEDULE_RUN_FOR) runFor?: ScheduleRunFor | null;
+}
+
 @ObjectType('AutomationTrigger')
 export class AutomationTriggerGql implements AutomationTrigger {
   @Field(() => AutomationTriggerEnum) type: AutomationTriggerType;
@@ -48,6 +74,7 @@ export class AutomationTriggerGql implements AutomationTrigger {
   @Field(() => [StatusCategoryEnum], { nullable: true }) categories?: StatusCategory[] | null;
   @Field(() => [TaskPriorityEnum], { nullable: true }) priorities?: TaskPriority[] | null;
   @Field(() => Int, { nullable: true, description: 'task_due_soon: days ahead (0 = due today)' }) days?: number | null;
+  @Field(() => AutomationScheduleGql, { nullable: true, description: 'on_schedule: when it runs' }) schedule?: AutomationScheduleGql | null;
 }
 
 @ObjectType('AutomationConditions')
@@ -68,6 +95,8 @@ export class AutomationActionGql implements AutomationAction {
   @Field(() => String, { nullable: true }) message?: string | null;
   @Field(() => Int, { nullable: true, description: 'set_due_date: days from the day it runs; null clears' }) days?: number | null;
   @Field(() => ID, { nullable: true, description: 'post_chat: the channel' }) channelId?: string | null;
+  @Field(() => ID, { nullable: true, description: 'move_to_list / create_task: the list (in the rule’s space)' }) listId?: string | null;
+  @Field(() => String, { nullable: true, description: 'create_task: the title; {{task}}, {{date}} and {{sprint}} are filled in' }) title?: string | null;
   @Field(() => String, { nullable: true, description: 'webhook: an https URL on an allowlisted host' }) url?: string | null;
 }
 
@@ -114,6 +143,7 @@ export class AutomationTriggerInput implements AutomationTrigger {
   @Field(() => [StatusCategoryEnum], { nullable: true }) @IsOptional() @IsArray() @ArrayMaxSize(IDS) @IsIn(STATUS_CATEGORIES, { each: true }) categories?: StatusCategory[] | null;
   @Field(() => [TaskPriorityEnum], { nullable: true }) @IsOptional() @IsArray() @ArrayMaxSize(IDS) @IsIn(TASK_PRIORITIES, { each: true }) priorities?: TaskPriority[] | null;
   @Field(() => Int, { nullable: true }) @IsOptional() @IsInt() @Min(0) @Max(AUTOMATION_LIMITS.dueSoonDaysMax) days?: number | null;
+  @Field(() => AutomationScheduleInput, { nullable: true }) @IsOptional() @ValidateNested() @Type(() => AutomationScheduleInput) schedule?: AutomationScheduleInput | null;
 }
 
 @InputType('AutomationConditionsInput')
@@ -134,6 +164,8 @@ export class AutomationActionInput implements AutomationAction {
   @Field(() => String, { nullable: true }) @IsOptional() @IsString() @MaxLength(AUTOMATION_LIMITS.messageMax) message?: string | null;
   @Field(() => Int, { nullable: true }) @IsOptional() @IsInt() @Min(0) @Max(FLOW_LIMITS.daysMax) days?: number | null;
   @Field(() => ID, { nullable: true }) @IsOptional() @IsUUID('4') channelId?: string | null;
+  @Field(() => ID, { nullable: true }) @IsOptional() @IsUUID('4') listId?: string | null;
+  @Field(() => String, { nullable: true }) @IsOptional() @IsString() @MaxLength(TASK_TITLE_MAX) title?: string | null;
   @Field(() => String, { nullable: true }) @IsOptional() @IsString() @MaxLength(AUTOMATION_LIMITS.urlMax) url?: string | null;
 }
 

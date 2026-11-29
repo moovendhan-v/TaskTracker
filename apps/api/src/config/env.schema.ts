@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { readGithubAppPrivateKey } from '../core/github-app/github-app-credentials.js';
 
 const csv = z
   .string()
@@ -31,9 +32,51 @@ const envSchema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   // An empty value (as in .env.example) means unset.
   TURNSTILE_SECRET_KEY: optionalString(z.string().trim().min(1)),
+  /** The public Turnstile site key, handed to the embeddable feedback widget and the feedback portal (E6.3). */
+  TURNSTILE_SITE_KEY: optionalString(z.string().trim().min(1).max(100)),
   /** "Sign in with GitHub" (A4): a GitHub OAuth app's client id and secret; both or neither. */
   GITHUB_CLIENT_ID: optionalString(z.string().trim().min(1).max(100)),
   GITHUB_CLIENT_SECRET: optionalString(z.string().trim().min(1).max(200)),
+  /**
+   * Two-way GitHub sync (E2): a GitHub App. Its numeric App ID, its slug (the name in
+   * github.com/apps/<slug>), its OAuth client id and private key (base64 of the .pem, or the
+   * PEM itself): all four, or none (sync off). The client secret is optional: it's needed only
+   * to confirm who installs the app from TaskFlow.
+   */
+  GITHUB_APP_ID: optionalString(z.string().trim().regex(/^\d{1,12}$/, 'GITHUB_APP_ID is the numeric App ID')),
+  GITHUB_APP_SLUG: optionalString(z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,99}$/, 'GITHUB_APP_SLUG is the app name in github.com/apps/<slug>')),
+  GITHUB_APP_CLIENT_ID: optionalString(z.string().trim().min(1).max(100)),
+  GITHUB_APP_CLIENT_SECRET: optionalString(z.string().trim().min(1).max(200)),
+  GITHUB_APP_PRIVATE_KEY: optionalString(
+    z
+      .string()
+      .min(1)
+      .max(20_000)
+      .refine((value) => {
+        try {
+          readGithubAppPrivateKey(value);
+          return true;
+        } catch {
+          return false;
+        }
+      }, 'GITHUB_APP_PRIVATE_KEY must be the private key GitHub generated (base64 of the .pem file, or the PEM itself)'),
+  ),
+  /** GitHub's API. Only changed for GitHub Enterprise Server or tests. */
+  GITHUB_API_URL: z
+    .string()
+    .url()
+    .default('https://api.github.com')
+    .refine((url) => /^https?:\/\//.test(url), 'GITHUB_API_URL must start with https://'),
+  /** Where GitHub's sign-in (OAuth) lives. Only changed for GitHub Enterprise Server or tests. */
+  GITHUB_OAUTH_URL: z
+    .string()
+    .url()
+    .default('https://github.com')
+    .refine((url) => /^https?:\/\//.test(url), 'GITHUB_OAUTH_URL must start with https://'),
+  /** How often the GitHub App poller asks GitHub for changes, in seconds (0 turns it off). */
+  GITHUB_SYNC_POLL_SECONDS: z.coerce.number().int().min(0).max(3600).default(60),
+  /** Signs the app's webhooks. Optional: without it (webhook off) TaskFlow checks GitHub on a timer instead. */
+  GITHUB_APP_WEBHOOK_SECRET: optionalString(z.string().trim().min(16, 'GITHUB_APP_WEBHOOK_SECRET must be at least 16 characters').max(200)),
   /**
    * Calls (D2): a LiveKit server. The URL browsers connect to (wss://… in production), and the
    * API key and secret that sign join tokens and webhooks. All three, or none (calls off).
@@ -62,6 +105,14 @@ const envSchema = z.object({
   REDIS_URL: optionalString(z.string().url().refine((url) => /^rediss?:\/\//.test(url), 'REDIS_URL must start with redis:// or rediss://')),
   /** Where uploads go: `local` (disk, one instance only) or `s3` (AWS S3, Cloudflare R2, MinIO). */
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  /**
+   * Malware scanning of uploads: `clamav` (CLAMAV_HOST / CLAMAV_PORT, a clamd server), `mock`
+   * (development and tests: flags only the EICAR test file) or `none`. Production must choose
+   * clamav or none; the mock isn't allowed there.
+   */
+  FILE_SCANNER: z.enum(['clamav', 'mock', 'none']).default('mock'),
+  CLAMAV_HOST: optionalString(z.string().trim().min(1).max(253)),
+  CLAMAV_PORT: z.coerce.number().int().min(1).max(65_535).default(3310),
   /** For `local`: a directory the API can write to. */
   STORAGE_LOCAL_DIR: z.string().min(1).default('.data/uploads'),
   /** How often the automation scheduler wakes (waits, due soon, overdue). 0 turns it off in this process. */
@@ -81,6 +132,22 @@ const envSchema = z.object({
   /** Leave both unset to use the AWS default credential chain (e.g. an instance role). */
   S3_ACCESS_KEY_ID: optionalString(z.string().trim().min(1)),
   S3_SECRET_ACCESS_KEY: optionalString(z.string().trim().min(1)),
+  /**
+   * AI (E5): comma-separated provider ids; each id has AI_<ID>_BASE_URL, AI_<ID>_API_KEY and
+   * AI_<ID>_MODELS (read by core/ai/ai-providers.config.ts). Empty turns AI off.
+   */
+  AI_PROVIDERS: optionalString(z.string().trim().max(200)),
+  /**
+   * Where TaskFlow reads md2slides' community templates, contributors, snippets and syntax guide
+   * (raw files of the md2slides repository). Empty uses only the bundled snapshot.
+   */
+  MD2SLIDES_SOURCE_URL: z.preprocess((value) => (value === undefined ? 'https://raw.githubusercontent.com/moovendhan-v/md2-slides/main' : value === '' ? undefined : value), z.string().url().refine((url) => url.startsWith('https://') || url.startsWith('http://localhost') || url.startsWith('http://127.0.0.1'), 'MD2SLIDES_SOURCE_URL must use https://').optional()),
+  /** Platform admins need two-step sign-in for the admin console. Defaults on in production. */
+  PLATFORM_ADMIN_REQUIRE_TWO_STEP: z.enum(['true', 'false']).optional().transform((value) => (value === undefined ? undefined : value === 'true')),
+  /** How long one AI request may take. */
+  AI_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(120).default(30),
+  /** Each person's AI budget per workspace and day (input + output tokens). */
+  AI_DAILY_TOKENS_PER_USER: z.coerce.number().int().min(1000).max(10_000_000).default(200_000),
 })
   .refine((env) => [env.LIVEKIT_URL, env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET].every((value) => value === undefined) || [env.LIVEKIT_URL, env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET].every((value) => value !== undefined), {
     path: ['LIVEKIT_API_SECRET'],
@@ -97,6 +164,28 @@ const envSchema = z.object({
   .refine((env) => (env.GITHUB_CLIENT_ID === undefined) === (env.GITHUB_CLIENT_SECRET === undefined), {
     path: ['GITHUB_CLIENT_SECRET'],
     message: 'Set both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET for GitHub sign-in, or neither',
+  })
+  .refine(
+    (env) => {
+      const set = [env.GITHUB_APP_ID, env.GITHUB_APP_SLUG, env.GITHUB_APP_CLIENT_ID, env.GITHUB_APP_PRIVATE_KEY].filter((value) => value !== undefined).length;
+      return set === 0 || set === 4;
+    },
+    {
+      path: ['GITHUB_APP_ID'],
+      message: 'Set all of GITHUB_APP_ID, GITHUB_APP_SLUG, GITHUB_APP_CLIENT_ID and GITHUB_APP_PRIVATE_KEY for GitHub sync, or none',
+    },
+  )
+  .refine((env) => env.GITHUB_APP_CLIENT_SECRET === undefined || env.GITHUB_APP_ID !== undefined, {
+    path: ['GITHUB_APP_CLIENT_SECRET'],
+    message: 'GITHUB_APP_CLIENT_SECRET needs the GitHub App settings (GITHUB_APP_ID and the rest)',
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || (env.GITHUB_API_URL.startsWith('https://') && env.GITHUB_OAUTH_URL.startsWith('https://')), {
+    path: ['GITHUB_API_URL'],
+    message: 'GITHUB_API_URL and GITHUB_OAUTH_URL must use https:// in production',
+  })
+  .refine((env) => env.GITHUB_APP_WEBHOOK_SECRET === undefined || env.GITHUB_APP_ID !== undefined, {
+    path: ['GITHUB_APP_WEBHOOK_SECRET'],
+    message: 'GITHUB_APP_WEBHOOK_SECRET needs the GitHub App settings (GITHUB_APP_ID and the rest)',
   })
   // Public forms need a CAPTCHA in production (AGENTS.md rule 11), so a missing secret fails startup.
   .refine((env) => env.NODE_ENV !== 'production' || env.TURNSTILE_SECRET_KEY !== undefined, {
@@ -122,12 +211,20 @@ const envSchema = z.object({
     path: ['AUTOMATION_WEBHOOK_INSECURE_FOR_TESTS'],
     message: 'AUTOMATION_WEBHOOK_INSECURE_FOR_TESTS is only allowed when NODE_ENV=test',
   })
+  .refine((env) => env.FILE_SCANNER !== 'clamav' || env.CLAMAV_HOST !== undefined, {
+    path: ['CLAMAV_HOST'],
+    message: 'CLAMAV_HOST is required when FILE_SCANNER=clamav',
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || env.FILE_SCANNER !== 'mock', {
+    path: ['FILE_SCANNER'],
+    message: 'FILE_SCANNER must be clamav (recommended) or none in production; the mock only flags a test file',
+  })
   .refine((env) => env.NODE_ENV !== 'production' || env.REDIS_URL !== undefined, {
     path: ['REDIS_URL'],
     message: 'REDIS_URL is required when NODE_ENV=production',
   });
 
-export type Env = z.infer<typeof envSchema>;
+export type Env = Omit<z.infer<typeof envSchema>, 'PLATFORM_ADMIN_REQUIRE_TWO_STEP'> & { PLATFORM_ADMIN_REQUIRE_TWO_STEP: boolean };
 
 /** Parses process.env once at startup and fails fast on missing or invalid values. */
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
@@ -136,5 +233,6 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     const issues = result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
     throw new Error(`Invalid environment configuration:\n${issues.join('\n')}`);
   }
-  return result.data;
+  // Secure default: on in production unless explicitly turned off.
+  return { ...result.data, PLATFORM_ADMIN_REQUIRE_TWO_STEP: result.data.PLATFORM_ADMIN_REQUIRE_TWO_STEP ?? result.data.NODE_ENV === 'production' };
 }

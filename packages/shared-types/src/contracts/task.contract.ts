@@ -7,13 +7,19 @@ export interface TaskStatusResponse {
   color: string;
   category: StatusCategory;
   position: number;
+  /** Work-in-progress limit for its board column (1–999); null for none. The board warns, nothing is blocked. */
+  wipLimit: number | null;
 }
 
 export interface SaveTaskStatusRequest {
   name: string;
   color: string;
   category: StatusCategory;
+  wipLimit?: number | null;
 }
+
+/** Highest column limit a status can have. */
+export const WIP_LIMIT_MAX = 999;
 
 export interface TaskResponse {
   id: string;
@@ -36,9 +42,13 @@ export interface TaskResponse {
   sprintId: string | null;
   position: number;
   estimateMinutes: number | null;
+  /** Story points (0–100); null when not estimated. */
+  storyPoints: number | null;
   /** 0–100. */
   progress: number | null;
   subtaskCount: number;
+  /** Linked GitHub pull requests by state; null when none are linked. */
+  pullRequests?: TaskPullRequestSummary | null;
   /** Null unless a policy lets the caller read `task.metadata`. */
   metadata: TaskMetadata | null;
   customFields: CustomFieldValues;
@@ -46,6 +56,12 @@ export interface TaskResponse {
   createdById: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface TaskPullRequestSummary {
+  open: number;
+  merged: number;
+  closed: number;
 }
 
 export interface CreateTaskRequest {
@@ -60,6 +76,7 @@ export interface CreateTaskRequest {
   assigneeIds?: string[];
   parentId?: string | null;
   estimateMinutes?: number | null;
+  storyPoints?: number | null;
   metadata?: TaskMetadata;
   customFields?: CustomFieldValues;
 }
@@ -85,6 +102,8 @@ export interface TaskActivityResponse {
   taskId: string;
   actorId: string | null;
   actorName: string | null;
+  /** The AI agent (an MCP connection) that made the change for the actor, or null for the person themselves. */
+  agent: string | null;
   kind: string;
   /** Human-readable change, e.g. { field: 'status', from: 'To do', to: 'Done' }. */
   field: string | null;
@@ -102,6 +121,8 @@ export interface TaskAttachmentResponse {
   isImage: boolean;
   /** A short-lived signed link (minutes); read the list again for fresh ones. */
   url: string;
+  /** A small preview of an image (WebP, at most 480 px), when one was made; signed like `url`. */
+  thumbnailUrl: string | null;
   uploaderId: string | null;
   uploaderName: string | null;
   createdAt: string;

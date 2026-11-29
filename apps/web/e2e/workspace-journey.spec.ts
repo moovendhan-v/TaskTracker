@@ -17,17 +17,61 @@ const email = `dana+${run}@example.com`;
 let context: BrowserContext;
 let page: Page;
 const consoleErrors: string[] = [];
+const SANDBOX_REFUSAL = /^Blocked script execution in '[^']*' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$/;
+/** The GitHub webhook the journey connects, for playing GitHub later on. */
+const github = { url: '', secret: '' };
 
 test.beforeAll(async ({ browser }) => {
   context = await browser.newContext();
   page = await context.newPage();
-  page.on('console', (message) => message.type() === 'error' && consoleErrors.push(message.text()));
+  page.on('console', (message) => {
+    // The session replay plays in a frame sandboxed without allow-scripts, and Chrome reports each
+    // script it refuses there (the test's own probes into the frame included): the sandbox working,
+    // not a page error. Exactly that message; every other error still fails the run.
+    if (message.type() === 'error' && !SANDBOX_REFUSAL.test(message.text())) consoleErrors.push(message.text());
+  });
   page.on('pageerror', (error) => consoleErrors.push(error.message));
 });
 
 test.afterAll(async () => {
   await context.close();
 });
+
+/** Saves a screenshot for the docs when E2E_SCREENSHOTS is set (docs/screenshots/v2/<name>.png). */
+async function shot(name: string, locator?: Locator): Promise<void> {
+  if (!process.env['E2E_SCREENSHOTS']) return;
+  await page.waitForTimeout(300);
+  const path = `../../docs/screenshots/v2/${name}.png`;
+  if (locator) await locator.screenshot({ path });
+  else await page.screenshot({ path });
+}
+
+/**
+ * Puts two inbox items in Dana's inbox from a teammate, straight into the test database (the
+ * journey has one person, and nobody is notified about their own actions).
+ */
+function seedInbox(): void {
+  const script = `
+    const { Client } = require('pg');
+    (async () => {
+      const db = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL });
+      await db.connect();
+      await db.query('BEGIN');
+      await db.query("SELECT set_config('app.scope', 'platform', true)");
+      const { rows: [dana] } = await db.query('SELECT id FROM "user" WHERE email = $1', [process.argv[1]]);
+      const { rows: [jordan] } = await db.query(
+        'INSERT INTO "user" (id, name, email, "emailVerified") VALUES (gen_random_uuid()::text, $1, $2, true) RETURNING id',
+        ['Jordan Patel', 'jordan+' + Date.now() + '@example.com'],
+      );
+      const { rows: [task] } = await db.query("SELECT t.id, t.workspace_id FROM task t WHERE t.title = 'Write release notes' ORDER BY t.created_at DESC LIMIT 1");
+      const insert = 'INSERT INTO notification (workspace_id, recipient_id, actor_id, kind, entity_type, entity_id, task_id, subject, excerpt) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)';
+      await db.query(insert, [task.workspace_id, dana.id, jordan.id, 'task_commented', 'comment', task.id, task.id, 'Write release notes', 'The changelog draft is in the doc']);
+      await db.query(insert, [task.workspace_id, dana.id, jordan.id, 'comment_mention', 'comment', task.id, task.id, 'Write release notes', '@Dana Reyes can you check the numbers before Friday?']);
+      await db.query('COMMIT');
+      await db.end();
+    })().catch((error) => { console.error(error.message); process.exit(1); });`;
+  execFileSync('node', ['-e', script, email], { cwd: API_DIR, env: apiEnv() });
+}
 
 test('redirects to sign-in when signed out', async () => {
   await page.goto('/');
@@ -116,6 +160,71 @@ test('shows changes made in another tab without reloading', async () => {
   await expect(page.getByRole('button', { name: 'Book the launch venue' })).toBeVisible();
 });
 
+test('steps through the list from the task preview with j / k and the arrows', async () => {
+  await page.getByRole('button', { name: 'Write release notes', exact: true }).click();
+  const first = page.getByRole('dialog', { name: 'Write release notes' });
+  await expect(first).toBeVisible();
+  const position = first.getByText(/^\d+ of 4$/);
+  await expect(position).toBeVisible();
+  const where = Number((await position.textContent())!.split(' ')[0]);
+  await shot('c2-task-stepper', first.locator('header'));
+
+  // Next from the keyboard opens the next row's task; previous comes back.
+  const step = where < 4 ? { key: 'j', button: 'Next task', back: 'k' } : { key: 'k', button: 'Previous task', back: 'j' };
+  const url = page.url();
+  await page.keyboard.press(step.key);
+  await expect(page).not.toHaveURL(url);
+  await expect(page.getByRole('dialog', { name: 'Write release notes' })).toHaveCount(0);
+  await expect(page.getByRole('dialog').getByText(new RegExp(`^${where + (step.key === 'j' ? 1 : -1)} of 4$`))).toBeVisible();
+  await page.keyboard.press(step.back === 'k' ? 'ArrowUp' : 'ArrowDown');
+  await expect(page.getByRole('dialog', { name: 'Write release notes' })).toBeVisible();
+  // And with the buttons.
+  await page.getByRole('dialog').getByRole('button', { name: step.button }).click();
+  await expect(page.getByRole('dialog', { name: 'Write release notes' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/task=/);
+});
+
+test('adds custom fields to the project and fills them in on a task', async () => {
+  await page.getByRole('navigation', { name: 'Project views' }).getByRole('button', { name: 'More views and tools' }).click();
+  await page.getByRole('menuitem', { name: /^Settings/ }).click();
+  const addField = async (name: string, type?: string, options: string[] = []) => {
+    await page.getByRole('button', { name: 'Add field' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New field' });
+    await dialog.getByLabel('Name').fill(name);
+    if (type) {
+      await dialog.getByLabel('Type').click();
+      await page.getByRole('option', { name: type, exact: true }).click();
+    }
+    for (const option of options) {
+      await dialog.getByLabel('New option').fill(option);
+      await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    }
+    await dialog.getByRole('button', { name: 'Create field' }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await addField('Customer');
+  await addField('Effort', 'Dropdown', ['Small', 'Large']);
+
+  await page.getByRole('navigation', { name: 'Project views' }).getByRole('link', { name: 'List', exact: true }).click();
+  await page.getByRole('button', { name: 'Write release notes', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Write release notes' });
+  await panel.getByLabel('Customer', { exact: true }).fill('Acme Corp');
+  await panel.getByLabel('Customer', { exact: true }).press('Enter');
+  await panel.getByLabel('Effort', { exact: true }).click();
+  await page.getByRole('option', { name: 'Large' }).click();
+  await expect(panel.getByLabel('Effort', { exact: true })).toHaveText('Large');
+  await shot('c2-custom-fields', panel.locator('dl').first());
+
+  // Saved: they're still there after a reload.
+  await page.reload();
+  const reopened = page.getByRole('dialog', { name: 'Write release notes' });
+  await expect(reopened.getByLabel('Customer', { exact: true })).toHaveValue('Acme Corp');
+  await expect(reopened.getByLabel('Effort', { exact: true })).toHaveText('Large');
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/task=/);
+});
+
 test('edits a task and renders comments as text, never HTML', async () => {
   await page.getByRole('button', { name: 'Write release notes', exact: true }).click();
   await expect(page).toHaveURL(/task=/);
@@ -133,12 +242,37 @@ test('edits a task and renders comments as text, never HTML', async () => {
   await expect(panel.getByLabel('New comment')).toHaveValue('');
   expect(await page.locator('ol script').count()).toBe(0);
 
+  // @mentions: typing @ suggests teammates, and the comment shows the name.
+  const box = panel.getByLabel('New comment');
+  await box.click();
+  await box.pressSequentially('Thanks @Dan');
+  await expect(panel.getByRole('listbox', { name: 'People' })).toBeVisible();
+  await shot('c6-mention-suggestions', panel);
+  await panel.getByRole('listbox', { name: 'People' }).getByRole('option', { name: 'Dana Reyes' }).click();
+  await box.pressSequentially('for checking');
+  await panel.getByRole('button', { name: 'Comment', exact: true }).click();
+  await expect(panel.getByRole('listitem').filter({ hasText: 'Thanks @Dana Reyes for checking' })).toBeVisible();
+  await shot('c6-comment-mention', panel.getByRole('listitem').filter({ hasText: 'Thanks @Dana Reyes for checking' }));
+
   // Attach an image: it's uploaded, checked, and shown on the task.
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   await panel.getByLabel('Attach files to this task').setInputFiles({ name: 'release.png', mimeType: 'image/png', buffer: png });
   const thumbnail = panel.getByRole('img', { name: 'release.png' });
   await expect(thumbnail).toBeVisible();
   await expect.poll(() => thumbnail.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBe(1);
+
+  // A checklist: steps added in order, ticked off, and the progress shown.
+  const newStep = panel.getByLabel('New step');
+  for (const step of ['Draft the notes', 'Get a review', 'Publish']) {
+    await newStep.fill(step);
+    await newStep.press('Enter');
+    await expect(panel.getByRole('list', { name: 'Steps' }).getByText(step)).toBeVisible();
+  }
+  await panel.getByRole('checkbox', { name: 'Tick “Draft the notes”' }).click();
+  await expect(panel.getByLabel('1 of 3 steps done')).toBeVisible();
+  await panel.getByRole('button', { name: 'Move “Publish” up' }).click();
+  await expect(panel.getByRole('list', { name: 'Steps' }).getByRole('listitem').nth(1)).toContainText('Publish');
+  await shot('c2-checklist', panel.getByRole('list', { name: 'Steps' }).locator('xpath=ancestor::section[1]'));
 
   await page.keyboard.press('Escape');
   await expect(page).not.toHaveURL(/task=/);
@@ -159,6 +293,113 @@ test('drags a card to Done on the board, and it stays there after reload', async
   await page.getByRole('button', { name: 'Show closed' }).click();
 });
 
+test('limits work in progress per column, and splits the board into swimlanes', async () => {
+  // A limit of 1 on "In progress", set in the project's status settings.
+  await page.getByRole('navigation', { name: 'Project views' }).getByRole('button', { name: 'More views and tools' }).click();
+  await page.getByRole('menuitem', { name: /^Settings/ }).click();
+  const limit = page.getByLabel('Board limit for In progress');
+  await limit.fill('1');
+  await limit.press('Enter');
+  await expect(limit).toHaveValue('1');
+
+  await page.getByRole('navigation', { name: 'Project views' }).getByRole('link', { name: 'Board', exact: true }).click();
+  const inProgress = page.getByRole('region', { name: 'In progress', exact: true });
+  await expect(inProgress.getByLabel(/^1 of a limit of 1, at the limit$/)).toBeVisible();
+
+  // Swimlanes by priority: one row per priority in use, collapsible.
+  await page.getByLabel('Swimlanes').click();
+  await page.getByRole('option', { name: 'Priority' }).click();
+  const lane = page.getByRole('region', { name: 'Swimlane No priority' });
+  await expect(lane).toBeVisible();
+  await expect(lane.getByRole('region', { name: 'In progress, No priority' })).toContainText('Fix sign-in bug');
+  await shot('c1-board-swimlanes');
+  await lane.getByRole('button', { name: /^No priority/ }).click();
+  await expect(lane.getByRole('button', { name: /^No priority/ })).toHaveAttribute('aria-expanded', 'false');
+  await expect(lane.getByRole('region', { name: 'In progress, No priority' })).toHaveCount(0);
+  await lane.getByRole('button', { name: /^No priority/ }).click();
+
+  // Remembered for this project; back to one row for the rest of the journey.
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Swimlane No priority' })).toBeVisible();
+  await page.getByLabel('Swimlanes').click();
+  await page.getByRole('option', { name: 'None' }).click();
+  await expect(page.getByRole('region', { name: 'Swimlane No priority' })).toHaveCount(0);
+});
+
+test('shows the project as a table and a month calendar', async () => {
+  // Due dates for a few tasks, set through the API as the signed-in user (dates later this month or next; none overdue,
+  // so the overdue automations later in the journey have nothing to act on).
+  const workspaceId = /\/w\/([0-9a-f-]+)/.exec(page.url())![1];
+  const gql = async <T,>(query: string, variables: Record<string, unknown>): Promise<T> => {
+    const response = await page.request.post('/api/graphql', { data: { query, variables }, headers: { origin: new URL(page.url()).origin } });
+    const body = (await response.json()) as { data: T; errors?: unknown[] };
+    expect(body.errors).toBeUndefined();
+    return body.data;
+  };
+  const { searchTasks } = await gql<{ searchTasks: { items: { id: string; title: string }[] } }>('query($w: ID!) { searchTasks(workspaceId: $w, query: { pageSize: 50 }) { items { id title } } }', { w: workspaceId });
+  const inDays = (days: number) => new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + days)).toISOString();
+  for (const [title, days] of [['Write release notes', 2], ['Design onboarding emails', 2], ['Book the launch venue', 5]] as const) {
+    const task = searchTasks.items.find((item) => item.title === title)!;
+    await gql('mutation($w: ID!, $t: ID!, $input: UpdateTaskInput!) { updateTask(workspaceId: $w, taskId: $t, input: $input) { id } }', { w: workspaceId, t: task.id, input: { dueDate: inDays(days) } });
+  }
+  // Changed behind the page's back: load afresh rather than wait on live updates.
+  await page.reload();
+
+  const views = page.getByRole('navigation', { name: 'Project views' });
+  await views.getByRole('link', { name: 'Table', exact: true }).click();
+  await expect(page.getByRole('columnheader', { name: /Due date/ })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'Write release notes' })).toBeVisible();
+  await shot('c1-table');
+
+  await views.getByRole('link', { name: 'Calendar', exact: true }).click();
+  const month = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date());
+  await expect(page.getByRole('heading', { name: month })).toBeVisible();
+  // Days near the end of the month may land in the next one.
+  if (new Date(inDays(5)).getUTCMonth() !== new Date().getMonth()) await page.getByRole('button', { name: 'Next month' }).click();
+  await expect(page.getByRole('button', { name: /Book the launch venue/ })).toBeVisible();
+  // Tasks without a date can't sit on a day, so the calendar says how many there are.
+  await expect(page.getByText(/\d+ tasks? (has|have) no date/)).toBeVisible();
+  await shot('c1-calendar');
+  await views.getByRole('link', { name: 'Board', exact: true }).click();
+});
+
+test('adds a named dashboard to the project page', async () => {
+  await page.getByRole('navigation', { name: 'Project views' }).getByRole('button', { name: 'More views and tools' }).click();
+  await page.getByRole('menuitem', { name: /^Dashboard/ }).click();
+  const tabs = page.getByRole('navigation', { name: 'Dashboards' });
+  await expect(tabs.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
+  // Projects have no My work tab; that's Home's.
+  await expect(tabs.getByRole('button', { name: 'My work' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'New dashboard' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New dashboard' });
+  await dialog.getByLabel('Dashboard name').fill('Delivery health');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(tabs.getByText('Delivery health')).toBeVisible();
+  await expect(page.getByText('Private: only you can see this dashboard.')).toBeVisible();
+  await shot('c4-project-dashboard');
+  // Its range is saved with it (the owner's choice), and the overview remembers its own.
+  const period = page.getByRole('radiogroup', { name: 'Period' });
+  await period.getByRole('radio', { name: 'Last 30 days' }).click();
+  await expect(page.getByText(/saved with this dashboard/)).toBeVisible();
+  await tabs.getByRole('button', { name: 'Overview' }).click();
+  await period.getByRole('radio', { name: 'This year' }).click();
+
+  // It belongs to this project: it's back after a reload, and Home doesn't list it.
+  await page.reload();
+  await expect(page.getByRole('navigation', { name: 'Dashboards' }).getByText('Delivery health')).toBeVisible();
+  await expect(period.getByRole('radio', { name: 'This year' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('navigation', { name: 'Dashboards' }).getByText('Delivery health').click();
+  await expect(period.getByRole('radio', { name: 'Last 30 days' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('navigation', { name: 'Dashboards' }).getByRole('button', { name: 'Overview' }).click();
+  const projectUrl = page.url();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
+  await expect(page.getByRole('navigation', { name: 'Dashboards' }).getByRole('button', { name: 'My work' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Dashboards' }).getByText('Delivery health')).toHaveCount(0);
+  await page.goto(projectUrl);
+  await expect(page.getByRole('navigation', { name: 'Dashboards' })).toBeVisible();
+});
+
 test('plans, starts and completes a sprint', async () => {
   // Sprints lives in the "More views" menu next to the core views.
   await page.getByRole('navigation', { name: 'Project views' }).getByRole('button', { name: 'More views and tools' }).click();
@@ -177,9 +418,29 @@ test('plans, starts and completes a sprint', async () => {
   await backlog.getByRole('button', { name: 'Move 1 to…' }).click();
   await page.getByRole('menuitem', { name: /Sprint 1/ }).click();
   await expect(lane.getByRole('button', { name: 'Write release notes', exact: true })).toBeVisible();
+
+  // Estimate it in story points from the task panel; the lane adds them up.
+  await lane.getByRole('button', { name: 'Write release notes', exact: true }).click();
+  const points = page.getByLabel('Story points');
+  await points.fill('5');
+  await points.press('Tab');
+  await expect(points).toHaveValue('5');
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/task=/);
+  await expect(lane).toContainText('5 pts');
+
   await lane.getByRole('button', { name: 'Start' }).click();
   const activePanel = page.getByRole('region', { name: 'Active sprint: Sprint 1' });
   await expect(activePanel).toBeVisible();
+  await expect(activePanel.getByText('0 / 5')).toBeVisible();
+
+  // The report is live while the sprint runs.
+  await activePanel.getByRole('button', { name: 'Report' }).click();
+  const liveReport = page.getByRole('dialog', { name: 'Sprint 1 report' });
+  await expect(liveReport.getByText('Live: updates as the sprint goes', { exact: false })).toBeVisible();
+  await expect(liveReport.getByRole('meter', { name: 'Commitment delivered' })).toHaveAttribute('aria-valuenow', '0');
+  await expect(liveReport.getByRole('table', { name: 'Tasks in the sprint' })).toContainText('Write release notes');
+  await liveReport.getByRole('button', { name: 'Close' }).click();
 
   await lane.getByRole('link', { name: 'Board' }).click();
   await expect(page).toHaveURL(/\/sprints\/[0-9a-f-]+/);
@@ -197,6 +458,17 @@ test('plans, starts and completes a sprint', async () => {
   await expect(page.getByText('Completed sprints')).toBeVisible();
   // The unfinished task went back to the backlog.
   await expect(page.getByRole('region', { name: 'Backlog' }).getByRole('button', { name: 'Write release notes', exact: true })).toBeVisible();
+
+  // The completed sprint's report: committed 5 points, none done, and where the work went.
+  await page.getByText('Completed sprints').click();
+  await page.getByRole('button', { name: 'Sprint 1 report' }).click();
+  const report = page.getByRole('dialog', { name: 'Sprint 1 report' });
+  await expect(report.getByText('Completed', { exact: false }).first()).toBeVisible();
+  const row = report.getByRole('row').filter({ hasText: 'Write release notes' });
+  await expect(row).toContainText('Not done');
+  await expect(row).toContainText('Moved to Backlog');
+  await shot('c3-sprint-report', report);
+  await report.getByRole('button', { name: 'Close' }).click();
 });
 
 test('writes a doc with autosave and a preview that drops unsafe markup', async () => {
@@ -239,11 +511,145 @@ test('edits a page together, live, in two tabs', async () => {
   // The first tab shows it without a reload, in its Preview.
   await expect(page.getByRole('article', { name: 'Preview' }).getByText('Written in the other tab.')).toBeVisible();
   await expect(other.getByText('Live · saved')).toBeVisible({ timeout: 10_000 });
+
+  // The other tab's cursor shows exactly where it is, with a name, in this tab's markdown.
+  await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Markdown' }).click();
+  await source.press('ControlOrMeta+Home');
+  const caret = page.getByTestId('remote-carets-markdown').locator('[data-name="Dana Reyes"]');
+  await expect(caret).toBeVisible();
+  const field = (await page.getByLabel('Page content (markdown)').boundingBox())!;
+  const caretTop = async () => (await caret.boundingBox())?.y ?? -1;
+  await expect.poll(caretTop).toBeLessThan(field.y + 60);
+  await source.press('ControlOrMeta+End');
+  await expect.poll(caretTop).toBeGreaterThan(field.y + 200);
+
+  // The title is shared too: typed in one tab, it changes in the other (and its cursor shows there).
+  const otherTitle = other.getByLabel('Document title');
+  await otherTitle.click();
+  await otherTitle.press('End');
+  await otherTitle.pressSequentially(' v2');
+  await expect(page.getByLabel('Document title')).toHaveValue('Team handbook v2');
+  await expect(page.getByTestId('remote-carets-title').locator('[data-name="Dana Reyes"]')).toBeVisible();
+  await expect(other.getByText('Live · saved')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('treeitem', { name: /Team handbook v2/ })).toBeVisible({ timeout: 10_000 });
+  await otherTitle.press('Backspace');
+  await otherTitle.press('Backspace');
+  await otherTitle.press('Backspace');
+  await expect(page.getByLabel('Document title')).toHaveValue('Team handbook');
+  await expect(other.getByText('Live · saved')).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Preview' }).click();
+
   await other.close();
   await expect(page.getByRole('list', { name: 'Also on this page' })).toHaveCount(0);
   await page.reload();
   await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Preview' }).click();
   await expect(page.getByRole('article', { name: 'Preview' }).getByText('Written in the other tab.')).toBeVisible();
+});
+
+test('starts a page from a template, and saves a page as one', async () => {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const now = new Date();
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  // Back to this page at the end, so the rest of the journey carries on where it was.
+  const handbook = page.url();
+  const handbookTitle = await page.getByLabel('Document title').inputValue();
+  await page.getByRole('button', { name: 'New page from a template' }).click();
+  const gallery = page.getByRole('dialog', { name: 'New page from a template' });
+  await gallery.getByRole('button', { name: /^Retrospective/ }).click();
+  await expect(gallery.getByLabel('Preview of Retrospective')).toContainText('What went well');
+  await gallery.getByRole('button', { name: 'Use “Retrospective”' }).click();
+  await expect(gallery).toBeHidden();
+  await expect(page.getByLabel('Document title')).toHaveValue('Retrospective');
+  await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Markdown' }).click();
+  await expect(page.getByLabel('Page content (markdown)')).toHaveValue(new RegExp(`^# Retrospective, ${today}`));
+
+  // Keep it as the team's own template.
+  await page.getByRole('button', { name: 'Export' }).click();
+  await page.getByRole('menuitem', { name: 'Save as template…' }).click();
+  const save = page.getByRole('dialog', { name: 'Save as template' });
+  await save.getByLabel('Name').fill('Team retro');
+  await save.getByLabel('Description').fill('Our retro, with this sprint’s date');
+  await save.getByRole('button', { name: 'Save template' }).click();
+  await expect(save).toBeHidden();
+
+  await page.getByRole('button', { name: 'New page from a template' }).click();
+  await gallery.getByRole('button', { name: /^Team retro/ }).click();
+  await expect(gallery.getByLabel('Preview of Team retro')).toContainText(`Retrospective, ${today}`);
+  await shot('b5-doc-templates', gallery);
+  await gallery.getByRole('button', { name: 'Delete template' }).click();
+  await expect(gallery.getByRole('button', { name: /^Team retro/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(gallery).toBeHidden();
+  await page.goto(handbook);
+  await expect(page.getByLabel('Document title')).toHaveValue(handbookTitle);
+});
+
+test('starts a slide page from an md2slides community template, adds md2slides blocks and opens it in md2slides', async () => {
+  const handbook = page.url();
+  const handbookTitle = await page.getByLabel('Document title').inputValue();
+  await page.getByRole('button', { name: 'New page from a template' }).click();
+  const gallery = page.getByRole('dialog', { name: 'New page from a template' });
+  await gallery.getByRole('tab', { name: 'md2slides community' }).click();
+  // Templates from the md2slides project, each credited, and the contributors ranked by what they made.
+  const credits = gallery.getByRole('region', { name: 'md2slides contributors' });
+  await expect(credits).toContainText(/\d+ templates by \d+ contributors?/);
+  await expect(credits.getByRole('link').first()).toHaveAttribute('href', /^https:\/\/github\.com\//);
+  const first = gallery.getByRole('list', { name: 'md2slides templates' }).getByRole('button').first();
+  const name = (await first.locator('span').first().textContent())!.trim();
+  await first.click();
+  await expect(gallery.getByText(/^Made by/)).toBeVisible();
+  await shot('b5-md2slides-community', gallery);
+  await gallery.getByRole('button', { name: 'Use template' }).click();
+  await expect(gallery).toBeHidden();
+  await expect(page.getByLabel('Document title')).toHaveValue(name);
+
+  // Every md2slides block, from md2slides' own list.
+  // The toolbar's Add block (the visual editor has one per block too).
+  await page.getByRole('button', { name: 'Add block' }).first().click();
+  await page.getByRole('menuitem', { name: 'All md2slides blocks…' }).click();
+  const blocks = page.getByRole('dialog', { name: 'md2slides blocks' });
+  await blocks.getByLabel('Search md2slides blocks').fill('chart');
+  await expect(blocks.getByRole('button', { name: /Donut chart/ })).toBeVisible();
+  await shot('c5-md2slides-blocks', blocks);
+  await blocks.getByRole('button', { name: /Donut chart/ }).click();
+  await expect(blocks).toBeHidden();
+  await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Markdown' }).click();
+  await expect(page.getByLabel('Page content (markdown)')).toHaveValue(/:::chart/);
+
+  // Opens in md2slides' own player, with the deck in the link's # fragment (the site is stubbed here).
+  await context.route('https://md2slides.cybertechmind.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>md2slides</title>' }));
+  const opened = context.waitForEvent('page');
+  await page.getByRole('button', { name: 'Export' }).click();
+  await page.getByRole('menuitem', { name: /Open in md2slides/ }).click();
+  const viewer = await opened;
+  await viewer.waitForURL(/^https:\/\/md2slides\.cybertechmind\.com\/v#[A-Za-z0-9_-]{20,}$/);
+  await viewer.close();
+  await context.unroute('https://md2slides.cybertechmind.com/**');
+  await page.goto(handbook);
+  await expect(page.getByLabel('Document title')).toHaveValue(handbookTitle);
+});
+
+test('presents a page with speaker notes that show tasks', async () => {
+  await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Markdown' }).click();
+  const source = page.getByLabel('Page content (markdown)');
+  await source.click();
+  await source.press('ControlOrMeta+End');
+  await source.pressSequentially('\n\n---\n\n## Release plan\n\nShip on Friday\n\nNote: check #1 before saying a date');
+  await expect(page.getByText('Live · saved')).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Present Slides' }).click();
+  const show = page.getByRole('dialog', { name: 'Presentation' });
+  await show.getByRole('button', { name: 'Go to slide 2' }).click();
+  // The audience doesn't see the notes…
+  await expect(show.getByRole('heading', { name: 'Release plan' })).toBeVisible();
+  await expect(show.getByText('before saying a date')).toBeHidden();
+  // …the presenter does (N), with the task reference shown as the task.
+  await page.keyboard.press('n');
+  const notes = show.getByRole('region', { name: 'Speaker notes' });
+  await expect(notes.getByText('before saying a date')).toBeVisible();
+  await expect(notes.getByRole('button', { name: /#1\s*Write release notes/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(show).toBeHidden();
+  await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Preview' }).click();
 });
 
 test('adds a sub-page that survives a reload', async () => {
@@ -380,6 +786,35 @@ test('clocks in, takes a break, clocks out, and shows on the team week', async (
   await expect(team.getByText('In now')).toHaveCount(0);
 });
 
+test('corrects a shift as HR, with a reason, and exports the week as CSV', async () => {
+  await page.getByText(/^Shifts this week/).click();
+  await page.getByRole('button', { name: /^Correct .+’s shift on / }).click();
+  const dialog = page.getByRole('dialog', { name: /^Correct .+’s shift$/ });
+  // Two hours before the clock-out, in the browser's own time zone.
+  const end = await dialog.getByLabel('Clocked out').inputValue();
+  const start = new Date(new Date(end).getTime() - 2 * 3_600_000);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  await dialog.getByLabel('Clocked in').fill(`${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}T${pad(start.getHours())}:${pad(start.getMinutes())}`);
+  await expect(dialog.getByRole('button', { name: 'Save correction' })).toBeDisabled();
+  await dialog.getByLabel('Reason').fill('Clocked in late from the train');
+  await shot('e4-attendance-correct', dialog);
+  await dialog.getByRole('button', { name: 'Save correction' }).click();
+  await expect(dialog).toBeHidden();
+  const shifts = page.getByRole('list', { name: 'Shifts this week' });
+  await expect(shifts.getByText('Corrected')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Your recent shifts' }).getByText('Corrected')).toBeVisible();
+  await expect(shifts).toContainText(/2h|1h 59m/);
+  await shot('e4-attendance-team', page.locator('section[aria-labelledby="team-week"]'));
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^attendance-.+\.csv$/);
+  const csv = (await import('node:fs')).readFileSync((await file.path())!, 'utf8');
+  expect(csv).toContain('"Person","Date","Clock in","Clock out"');
+  expect(csv).toContain('"Clocked in late from the train"');
+});
+
 test('creates a custom role and lists members', async () => {
   await page.getByRole('link', { name: 'Roles' }).click();
   await page.getByRole('button', { name: 'New role' }).click();
@@ -402,6 +837,11 @@ test('checks access and says which policy decides', async () => {
   await page.getByLabel('Permission').selectOption('workspace.manage');
   await expect(result).toContainText('role Owner');
   await expect(result.getByText('Allowed', { exact: true })).toBeVisible();
+  // "Why?" on a refusal opens this checker on the permission the server named.
+  await page.goto(page.url().replace(/\/access.*$/, '/access?permission=task.delete'));
+  await expect(page.getByLabel('Permission')).toHaveValue('task.delete');
+  await expect(result.getByText('Allowed', { exact: true })).toBeVisible();
+  await shot('e3-access-why', page.locator('main'));
 });
 
 test('shows the workspace audit log without IP addresses', async () => {
@@ -420,6 +860,9 @@ test('connects GitHub with a status mapping, a sync log and a pull request inbox
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
   const secret = page.getByRole('dialog', { name: 'Add the webhook to acme/web' });
   await expect(secret).toBeVisible();
+  // Kept for the next step, which plays GitHub sending a pull request.
+  github.url = await secret.getByRole('textbox').nth(0).inputValue();
+  github.secret = await secret.getByRole('textbox').nth(1).inputValue();
   await page.keyboard.press('Escape');
 
   const mapping = page.getByRole('table', { name: 'Status mapping' });
@@ -428,6 +871,152 @@ test('connects GitHub with a status mapping, a sync log and a pull request inbox
   await expect(page.getByRole('dialog', { name: 'acme/web: sync log' }).getByText('Nothing received yet.')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('region', { name: 'Pull requests without a task' })).toContainText('Every pull request mentions a task');
+});
+
+test('shows a linked pull request in the task table', async () => {
+  // A task of its own, so the status sync on "opened" moves nothing other steps rely on.
+  const workspaceId = /\/w\/([0-9a-f-]+)/.exec(page.url())![1];
+  const gql = async <T,>(query: string, variables: Record<string, unknown>): Promise<T> => {
+    const response = await page.request.post('/api/graphql', { data: { query, variables }, headers: { origin: new URL(page.url()).origin } });
+    const body = (await response.json()) as { data: T; errors?: unknown[] };
+    expect(body.errors).toBeUndefined();
+    return body.data;
+  };
+  // In the same list as the Product tasks the table shows.
+  const { searchTasks } = await gql<{ searchTasks: { items: { listId: string }[] } }>('query($w: ID!) { searchTasks(workspaceId: $w, query: { search: "Write release notes", pageSize: 1 }) { items { listId } } }', { w: workspaceId });
+  const { createTask } = await gql<{ createTask: { number: number } }>('mutation($w: ID!, $l: ID!) { createTask(workspaceId: $w, listId: $l, input: { title: "Wire up the GitHub app" }) { number } }', {
+    w: workspaceId,
+    l: searchTasks.items[0]!.listId,
+  });
+  const prefix = /Tasks are mentioned as ([A-Za-z]+)-42/.exec((await page.getByText(/Tasks are mentioned as/).first().textContent()) ?? '')![1];
+  const body = JSON.stringify({
+    action: 'opened',
+    repository: { full_name: 'acme/web' },
+    pull_request: { number: 7, title: `${prefix}-${createTask.number}: wire up the app`, body: '', html_url: 'https://github.com/acme/web/pull/7', state: 'open', merged: false, head: { ref: 'app' }, user: { login: 'dana' } },
+  });
+  const delivered = await fetch(github.url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request', 'x-github-delivery': randomUUID(), 'x-hub-signature-256': `sha256=${createHmac('sha256', github.secret).update(body).digest('hex')}` },
+    body,
+  });
+  expect(await delivered.json()).toEqual({ result: 'ok' });
+
+  await page.getByRole('complementary', { name: 'Workspace navigation' }).getByText('Product').click();
+  await page.getByRole('navigation', { name: 'Project views' }).getByRole('link', { name: 'Table', exact: true }).click();
+  // The task and its link came in through the API, behind the page's back: load the table afresh.
+  await page.reload();
+  const row = page.getByRole('row').filter({ hasText: 'Wire up the GitHub app' });
+  await expect(row).toContainText('Open');
+  await expect(page.getByRole('columnheader', { name: /Pull request/ })).toBeVisible();
+  await shot('c1-table-pull-requests');
+});
+
+test('turns on AI and summarises a task', async () => {
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  const card = page.getByRole('region', { name: 'AI settings' });
+  await card.getByLabel('Turn on AI for this workspace').click();
+  await card.getByLabel('AI model').click();
+  await page.getByRole('option', { name: 'fake-large' }).click();
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('AI is on, using Fake AI')).toBeVisible();
+  await shot('e5-ai-settings', card);
+
+  await page.getByRole('complementary', { name: 'Workspace navigation' }).getByText('Product').click();
+  await page.getByRole('navigation', { name: 'Project views' }).getByRole('link', { name: 'Table', exact: true }).click();
+  await page.getByRole('row').filter({ hasText: 'Write release notes' }).click();
+  await page.getByRole('button', { name: 'Summarise this task with AI' }).click();
+  const summary = page.getByRole('dialog', { name: 'AI summary of this task' });
+  // The fake model says what it was asked: the task's title came through, as plain text.
+  await expect(summary.getByTestId('ai-summary')).toContainText('summarize_task');
+  await expect(summary.getByTestId('ai-summary')).toContainText('Write release notes');
+  await expect(summary).toContainText('Fake AI · fake-large');
+  await shot('e5-ai-summary');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+});
+
+test('files a bug report with redacted diagnostics, spots a duplicate and moves it through QA', async () => {
+  await page.getByRole('complementary', { name: 'Workspace navigation' }).getByText('Product').click();
+  await page.getByRole('navigation', { name: 'Project views' }).getByRole('button', { name: /More views/ }).click();
+  await page.getByRole('menuitem', { name: 'Bugs' }).click();
+  await expect(page.getByText('No open reports')).toBeVisible();
+
+  // Something goes wrong on the page: an error with a secret in it, and a failed request.
+  await page.evaluate(async () => {
+    console.error('Checkout failed: token=abcdef1234567890');
+    await fetch('/api/definitely-missing?access_token=leaky').catch(() => undefined);
+  });
+  // Those were on purpose: keep them out of the "no browser errors" check at the end.
+  await expect.poll(() => consoleErrors.some((text) => text.includes('Checkout failed'))).toBe(true);
+  for (let index = consoleErrors.length - 1; index >= 0; index -= 1) {
+    if (/Checkout failed|definitely-missing|404 \(Not Found\)/.test(consoleErrors[index]!)) consoleErrors.splice(index, 1);
+  }
+
+  await page.getByRole('button', { name: 'Report a bug' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Report a bug or give feedback' });
+  await dialog.getByLabel('Title').fill('Checkout button does nothing');
+  await dialog.getByLabel('Severity').click();
+  await page.getByRole('option', { name: 'P1 · Critical' }).click();
+  await dialog.getByLabel('Expected result').fill('The order is placed');
+  await dialog.getByLabel('Actual result').fill('Nothing happens and the console shows an error');
+  await dialog.getByLabel(/Steps to reproduce/).fill('Add an item to the cart\nClick “Checkout”');
+  await expect(dialog).toContainText(/console lines? \(\d+ errors?\)/);
+  await shot('e6-report-bug', dialog);
+  await dialog.getByRole('button', { name: 'File report' }).click();
+
+  // The report opens: steps, environment and the redacted console and network.
+  const detail = page.getByRole('dialog').filter({ hasText: 'Steps to reproduce' });
+  await expect(detail.getByRole('heading', { name: 'Checkout button does nothing' })).toBeVisible();
+  await expect(detail).toContainText('Click “Checkout”');
+  const consoleLog = detail.getByRole('list', { name: 'Console' });
+  await expect(consoleLog).toContainText('Checkout failed');
+  await expect(consoleLog).not.toContainText('abcdef1234567890');
+  await detail.getByRole('tab', { name: /Network/ }).click();
+  const network = detail.getByRole('list', { name: 'Network' });
+  await expect(network).toContainText('404');
+  await expect(network).not.toContainText('leaky');
+  // The session replay of the page plays in rrweb's sandboxed frame (no scripts).
+  const replay = detail.getByTestId('session-replay');
+  await expect(replay.locator('iframe')).toHaveCount(1, { timeout: 15_000 });
+  await expect(replay.locator('iframe')).toHaveAttribute('sandbox', 'allow-same-origin');
+  // The recorded page is on screen before playing: the app as the reporter saw it.
+  await expect(replay.frameLocator('iframe').locator('body')).toContainText('Product', { timeout: 15_000 });
+  await replay.getByRole('button', { name: 'Play replay' }).click();
+  await expect(replay.getByRole('button', { name: 'Pause replay' })).toBeVisible();
+  await replay.getByRole('button', { name: 'Pause replay' }).click();
+  await shot('e6-bug-detail', detail);
+  await shot('e6-session-replay', replay);
+  // Fix with AI: the report as a brief for an assistant (the same as the bugFixContext agent tool).
+  const ai = detail.getByRole('region', { name: 'Fix with AI' });
+  await ai.getByText(/^Preview/).click();
+  await expect(ai.getByTestId('ai-fix-prompt')).toContainText('# Fix bug #');
+  await expect(ai.getByTestId('ai-fix-prompt')).toContainText('## What to do');
+  await shot('e6-fix-with-ai', ai);
+
+  // QA: confirm, fix, ask for a retest, verify.
+  await detail.getByRole('button', { name: 'Confirm' }).click();
+  await detail.getByRole('button', { name: 'Mark fixed' }).click();
+  await detail.getByRole('button', { name: 'Ask for a retest' }).click();
+  await detail.getByRole('button', { name: 'Verify' }).click();
+  await expect(detail).toContainText('Verified');
+  await page.keyboard.press('Escape');
+
+  // A second, similar report: the dialog points at the first one, and it can be linked as a duplicate.
+  await page.getByRole('button', { name: 'Report a bug' }).first().click();
+  await dialog.getByLabel('Title').fill('Checkout button does nothing at all');
+  await expect(dialog.getByRole('status')).toContainText('Checkout button does nothing');
+  await dialog.getByRole('button', { name: 'File report' }).click();
+  await expect(detail.getByRole('heading', { name: 'Checkout button does nothing at all' })).toBeVisible();
+  await detail.getByRole('button', { name: 'Duplicate of this' }).first().click();
+  await expect(detail).toContainText('Duplicate of');
+  await page.keyboard.press('Escape');
+
+  // The list: open reports only by default; any state shows both.
+  const list = page.getByRole('list', { name: 'Bug reports' });
+  await page.getByLabel('QA state').click();
+  await page.getByRole('option', { name: 'Any state' }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await shot('e6-bugs-list');
 });
 
 test('opens the platform admin console after promotion by the operator CLI', async () => {
@@ -505,6 +1094,27 @@ test('draws Hours per day as a line instead of bars', async () => {
   await expect(block.getByText('8 h day')).toBeVisible();
 });
 
+test('draws a breakdown as a donut, with the numbers beside it', async () => {
+  const block = page.locator('section', { has: page.getByRole('heading', { name: 'Team status', exact: true }) }).last();
+  await block.hover();
+  await block.getByRole('button', { name: 'Block options' }).click();
+  await page.getByRole('menuitem', { name: 'Configure…' }).click();
+  const drawer = page.getByRole('dialog', { name: /Configure/ });
+  await drawer.getByRole('radiogroup', { name: 'Chart' }).getByRole('radio', { name: 'Donut' }).click();
+  await drawer.getByRole('button', { name: 'Done' }).click();
+  // The chart names every slice with its number and share; the legend carries the same.
+  await expect(block.getByRole('img', { name: /^Tasks by status: .*\(\d+%\)/ })).toBeVisible();
+  const legend = block.getByRole('list', { name: 'Tasks by status' });
+  await expect(legend.getByRole('listitem').first()).toContainText('%');
+  // Back to bars.
+  await block.hover();
+  await block.getByRole('button', { name: 'Block options' }).click();
+  await page.getByRole('menuitem', { name: 'Configure…' }).click();
+  await page.getByRole('dialog', { name: /Configure/ }).getByRole('radiogroup', { name: 'Chart' }).getByRole('radio', { name: 'Bars' }).click();
+  await page.getByRole('dialog', { name: /Configure/ }).getByRole('button', { name: 'Done' }).click();
+  await expect(block.getByRole('img', { name: /^Tasks by status/ })).toHaveCount(0);
+});
+
 test('a block follows the person picked on the page, and another narrows to chosen people', async () => {
   const blockNamed = (title: string) => page.locator('section', { has: page.getByRole('heading', { name: title, exact: true }) }).last();
   const configure = async (title: string) => {
@@ -535,6 +1145,7 @@ test('a block follows the person picked on the page, and another narrows to chos
 });
 
 test('a named dashboard remembers its date range, and tiles show trends', async () => {
+  test.setTimeout(60_000);
   await expect(page.getByRole('img', { name: /^Tasks created per week, last 8 weeks: Week of/ })).toBeVisible();
   await page.getByRole('button', { name: 'New dashboard' }).click();
   const dialog = page.getByRole('dialog', { name: 'New dashboard' });
@@ -576,6 +1187,20 @@ test('a named dashboard remembers its date range, and tiles show trends', async 
   await page.getByRole('button', { name: 'Monthly review options' }).click();
   await expect(page.getByRole('menuitemradio', { name: 'Team: Product' })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
+
+  // Its owner can go back to an earlier arrangement.
+  await page.getByRole('button', { name: /Arrange/ }).click();
+  await page.getByRole('group', { name: /block, column/ }).first().focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await page.waitForTimeout(1_500);
+  await page.getByRole('button', { name: 'Version history' }).click();
+  const history = page.getByRole('dialog', { name: 'Version history' });
+  await expect(history.getByText(/only for you/)).toBeVisible();
+  await expect(history.getByRole('listitem').first()).toContainText('current');
+  await history.getByRole('button', { name: 'Close' }).click();
+  await expect(history).toBeHidden();
+  const done = page.getByRole('button', { name: /^Done/ });
+  if (await done.isVisible()) await done.click();
   await page.getByRole('navigation', { name: 'Dashboards' }).getByText('Overview').click();
 });
 
@@ -595,6 +1220,13 @@ test('goes back through layout versions and publishes the workspace default', as
   await page.getByRole('button', { name: 'Layout' }).click();
   await page.getByRole('menuitem', { name: 'Make this the workspace default' }).click();
   await expect(page.getByText('This is now the workspace default')).toBeVisible();
+  // A team (the Product department) can have its own starting point too.
+  await page.getByRole('button', { name: 'Layout' }).click();
+  await page.getByRole('menuitem', { name: 'Make this the Product default' }).click();
+  await expect(page.getByText('This is now the Product team’s default')).toBeVisible();
+  await page.getByRole('button', { name: 'Layout' }).click();
+  await page.getByRole('menuitem', { name: 'Remove the Product default' }).click();
+  await expect(page.getByText('Removed the Product team’s default')).toBeVisible();
   await page.getByRole('button', { name: /^Done/ }).click();
 });
 
@@ -704,15 +1336,20 @@ test('drags widgets in from the tray while arranging, and the others make room',
   await expect(sections).toHaveCount(before + 1);
   // Drag: onto the empty rows under the blocks.
   // (The hint itself lets the pointer through to the grid behind it, so drag by coordinates.)
-  await page.getByText('Drag a widget here').evaluate((element) => element.scrollIntoView({ block: 'center' }));
-  const target = (await page.getByText('Drag a widget here').boundingBox())!;
-  await tray.getByRole('button', { name: 'Place Section' }).hover();
-  await page.mouse.down();
-  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 });
-  // The others move aside under a still pointer; a real browser keeps sending dragover, headless needs a nudge.
-  await page.mouse.move(target.x + target.width / 2 + 2, target.y + target.height / 2 + 1, { steps: 2 });
-  await page.mouse.up();
-  await expect(sections).toHaveCount(before + 2);
+  // A simulated drag in a headless browser now and then loses its drop: try again until it lands,
+  // never once it has (so it can't add a third).
+  await expect(async () => {
+    if ((await sections.count()) === before + 2) return;
+    await page.getByText('Drag a widget here').evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    const target = (await page.getByText('Drag a widget here').boundingBox())!;
+    await tray.getByRole('button', { name: 'Place Section' }).hover();
+    await page.mouse.down();
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 });
+    // The others move aside under a still pointer; a real browser keeps sending dragover, headless needs a nudge.
+    await page.mouse.move(target.x + target.width / 2 + 2, target.y + target.height / 2 + 1, { steps: 2 });
+    await page.mouse.up();
+    await expect(sections).toHaveCount(before + 2, { timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(page.getByRole('status').filter({ hasText: 'Section added' })).toHaveCount(1);
   // Done hides the tray; undo the two new sections so the rest of the journey is unchanged.
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -792,6 +1429,85 @@ test('starts an automation from a template and test-runs it on a task without ch
   await expect(page.getByText('Nudge, then escalate overdue work', { exact: true })).toBeVisible();
 });
 
+test('builds a move-to-list automation, then turns it off', async () => {
+  await page.getByRole('button', { name: 'New automation' }).click();
+  const builder = page.getByRole('dialog', { name: 'New automation' });
+  await builder.getByLabel('Automation name').fill('File finished work');
+  await builder.getByLabel('Trigger').click();
+  await page.getByRole('option', { name: 'Status changes' }).click();
+  // Turn the starter step into "Move to a list".
+  await builder.getByRole('treeitem').filter({ hasText: /notify/i }).first().click();
+  await builder.getByLabel('Action type').click();
+  await page.getByRole('option', { name: 'Move to a list' }).click();
+  await expect(builder.getByRole('button', { name: 'Create automation' })).toBeEnabled();
+  await builder.getByLabel('List to move to').click();
+  const target = (await page.getByRole('option').first().textContent())!.trim();
+  await page.getByRole('option').first().click();
+  await expect(page.getByText(new RegExp(`When status changes, then move it to ${target}`))).toBeVisible();
+  await expect(builder.getByText(/goes to the end of the list, with its subtasks/)).toBeVisible();
+  await shot('e1-automation-move-to-list', builder);
+  await builder.getByRole('button', { name: 'Create automation' }).click();
+  await expect(builder).toBeHidden();
+  await expect(page.getByText(`When status changes, then move it to ${target}.`)).toBeVisible();
+  // Off, so the rest of the journey's status changes leave tasks where they are.
+  await page.getByRole('switch', { name: 'File finished work is on' }).click({ force: true });
+  await expect(page.getByRole('switch', { name: 'File finished work is off' })).not.toBeChecked();
+});
+
+test('builds a repeating schedule and a sprint automation', async () => {
+  await page.getByRole('button', { name: 'New automation' }).click();
+  const builder = page.getByRole('dialog', { name: 'New automation' });
+  await builder.getByLabel('Automation name').fill('Monday and Thursday stand-up nudge');
+  await builder.getByLabel('Trigger').click();
+  await page.getByRole('option', { name: 'On a schedule' }).click();
+  await builder.getByLabel('How often').click();
+  await page.getByRole('option', { name: 'Certain days of the week' }).click();
+  await builder.getByRole('button', { name: 'Thu', exact: true }).click();
+  await builder.getByLabel('Time of day').fill('09:30');
+  await builder.getByLabel('Time zone').fill('Europe/Berlin');
+  await expect(page.getByText(/When it's 09:30 every Monday and Thursday \(Europe\/Berlin\), for each open task, then notify/)).toBeVisible();
+  await shot('e1-automation-schedule', builder);
+  await builder.getByRole('button', { name: 'Create automation' }).click();
+  await expect(builder).toBeHidden();
+  await page.getByRole('switch', { name: 'Monday and Thursday stand-up nudge is on' }).click({ force: true });
+  await expect(page.getByRole('switch', { name: 'Monday and Thursday stand-up nudge is off' })).not.toBeChecked();
+
+  // Sprint triggers run for each task in the sprint.
+  await page.getByRole('button', { name: 'New automation' }).click();
+  const sprintRule = page.getByRole('dialog', { name: 'New automation' });
+  await sprintRule.getByLabel('Trigger').click();
+  await page.getByRole('option', { name: 'A sprint is completed' }).click();
+  await expect(sprintRule.getByText(/the tasks it held when it was completed/)).toBeVisible();
+  await expect(page.getByText(/When a sprint is completed, for each task in it, then/)).toBeVisible();
+  await sprintRule.getByRole('button', { name: 'Cancel' }).click();
+  await expect(sprintRule).toBeHidden();
+});
+
+test('builds a weekly recurring task from a template', async () => {
+  await page.getByRole('button', { name: 'New automation' }).click();
+  const builder = page.getByRole('dialog', { name: 'New automation' });
+  await builder.getByLabel('Start from a template').click();
+  await page.getByRole('option', { name: /Weekly recurring task/ }).click();
+  await expect(builder.getByLabel('Automation name')).toHaveValue('Weekly recurring task');
+  // It runs once (not per task), so its first step makes the task.
+  await expect(builder.getByLabel('Runs for')).toContainText('Once (it creates a task)');
+  await builder.getByRole('treeitem').filter({ hasText: /create/i }).first().click();
+  await expect(builder.getByLabel('New task title')).toHaveValue('Weekly check-in {{date}}');
+  await builder.getByLabel('List to create it in').click();
+  const list = (await page.getByRole('option').first().textContent())!.trim();
+  await page.getByRole('option').first().click();
+  await builder.getByLabel('Assign the new task to').click();
+  await page.getByRole('option', { name: 'Nobody' }).click();
+  await expect(page.getByText(new RegExp(`When it's 09:00 every Monday \\([^)]+\\), then create “Weekly check-in \\{\\{date\\}\\}” in ${list}`))).toBeVisible();
+  await expect(builder.getByText(/The steps after this one act on the new task/)).toBeVisible();
+  await shot('e1-automation-create-task', builder);
+  await builder.getByRole('button', { name: 'Create automation' }).click();
+  await expect(builder).toBeHidden();
+  // The newest card is at the bottom, where the "created" toast can cover its switch: click the switch itself.
+  await page.getByRole('switch', { name: 'Weekly recurring task is on' }).dispatchEvent('click');
+  await expect(page.getByRole('switch', { name: 'Weekly recurring task is off' })).not.toBeChecked();
+});
+
 test('opens an empty inbox', async () => {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Inbox' }).click();
   await expect(page).toHaveURL(/\/inbox$/);
@@ -807,6 +1523,66 @@ test('docks the inbox as a side panel from the rail', async () => {
   await panel.getByRole('radio', { name: 'All' }).click();
   await panel.getByRole('button', { name: 'Close inbox' }).click();
   await expect(panel).toBeHidden();
+});
+
+test('filters the inbox and snoozes an item until later', async () => {
+  seedInbox();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Inbox' }).click();
+  // Written straight to the database, so no live event announced them: load the page afresh.
+  await page.reload();
+  const list = page.getByRole('list', { name: 'Notifications' });
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await expect(list.getByText('Jordan Patel mentioned you on Write release notes')).toBeVisible();
+  await shot('c6-inbox-filters');
+
+  // Only mentions.
+  const show = page.getByRole('group', { name: 'Show' });
+  await show.getByRole('button', { name: 'Mentions' }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await show.getByRole('button', { name: 'Everything' }).click();
+
+  // Snooze the comment until tomorrow morning: it leaves the inbox and waits under Snoozed.
+  const comment = list.getByRole('listitem').filter({ hasText: 'commented' });
+  await comment.hover();
+  await comment.getByRole('button', { name: /^Snooze/ }).click();
+  await expect(page.getByRole('menuitem', { name: /Tomorrow morning/ })).toBeVisible();
+  await shot('c6-inbox-snooze-menu');
+  await page.getByRole('menuitem', { name: /Tomorrow morning/ }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await page.getByRole('tab', { name: 'Snoozed' }).click();
+  const snoozed = list.getByRole('listitem');
+  await expect(snoozed).toHaveCount(1);
+  await snoozed.hover();
+  await expect(snoozed.getByText(/^Back /)).toBeVisible();
+  await shot('c6-inbox-snoozed');
+  await snoozed.getByRole('button', { name: 'Unsnooze' }).click();
+  await expect(page.getByText('Nothing snoozed')).toBeVisible();
+  await page.getByRole('tab', { name: 'All' }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+
+  // From the keyboard: j / k (or ↓ / ↑) move, e marks read, s opens the snooze menu.
+  // Rows are found by what they say; the newest-first order is the server's.
+  const items = list.getByRole('listitem');
+  const mention = items.filter({ hasText: 'mentioned you' }).getByRole('link');
+  const commented = items.filter({ hasText: 'commented' });
+  await expect(commented.getByLabel('Unread')).toBeVisible();
+  const firstIsComment = (await items.nth(0).textContent())!.includes('commented');
+  await page.keyboard.press('j');
+  await expect(items.nth(0).getByRole('link')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(items.nth(1).getByRole('link')).toBeFocused();
+  await page.keyboard.press('k');
+  await expect(items.nth(0).getByRole('link')).toBeFocused();
+  if (!firstIsComment) await page.keyboard.press('j');
+  await expect(commented.getByRole('link')).toBeFocused();
+  await page.keyboard.press('e');
+  await expect(commented.getByLabel('Unread')).toHaveCount(0);
+  await page.keyboard.press('s');
+  await expect(page.getByRole('menuitem', { name: /Tomorrow morning/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(mention).toBeVisible();
+  await expect(page.getByText(/to move · .*Enter.* to open/)).toBeVisible();
 });
 
 test('chats in a channel, replies in a thread and turns a message into a task', async () => {
@@ -900,6 +1676,14 @@ test('chats in a channel, replies in a thread and turns a message into a task', 
   await expect(edit).toBeHidden();
   await expect(page.getByRole('heading', { name: 'release-crew', level: 2 })).toBeVisible();
   await expect(page.getByText('· Ship notes every Friday')).toBeVisible();
+
+  // Anyone who can read it can take the history with them.
+  await page.getByRole('button', { name: 'Channel options' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Export history' }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^release-crew-\d{4}-\d{2}-\d{2}\.md$/);
+  const exported = readFileSync((await download.path())!, 'utf8');
+  expect(exported).toContain('# #release-crew');
+  expect(exported).toContain('📎 diagram.png');
 });
 
 test('starts a huddle from a channel, keeps it in a dock across pages, and leaves', async () => {
@@ -974,8 +1758,11 @@ test('switches the sidebar to the Minimal and Manager layouts', async () => {
   await expect(sidebar.getByRole('link', { name: 'Members' })).toHaveCount(0);
   await expect(sidebar.getByRole('link', { name: 'Timesheets' })).toHaveCount(0);
   await expect(sidebar.getByRole('link', { name: 'My tasks' })).toBeVisible();
-  // Manager: the people section comes before the projects.
+  // Manager: the people section comes before the projects. The save goes to the server in the
+  // background; wait for it, or the reload below can come first.
+  const saved = page.waitForResponse((response) => response.request().postData()?.includes('"sidebarPreset":"manager"') === true && response.ok());
   await presets.getByRole('radio', { name: 'Manager' }).click();
+  await saved;
   await expect(sidebar.getByRole('link', { name: 'Members' })).toBeVisible();
   const order = await sidebar.locator('h3, [role="heading"], button, a').allInnerTexts();
   expect(order.findIndex((text) => /Directory|Time off/.test(text))).toBeLessThan(order.findIndex((text) => /Members/.test(text)));

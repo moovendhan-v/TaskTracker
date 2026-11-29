@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { cleanLayoutItem, validateLayoutItems, type LayoutItem, type LayoutPage } from '@taskflow/shared-types';
-import { BuildingIcon, ChevronDownIcon, DownloadIcon, HistoryIcon, LockIcon, LockOpenIcon, Undo2Icon, UploadIcon } from 'lucide-react';
+import { cleanLayoutItem, validateLayoutItems, type LayoutItem, type LayoutPage, type LayoutVersion } from '@taskflow/shared-types';
+import { BuildingIcon, ChevronDownIcon, DownloadIcon, HistoryIcon, LockIcon, LockOpenIcon, Undo2Icon, UploadIcon, UsersIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { downloadTflow, readTflow, TFLOW_ACCEPT } from '@/lib/tflow';
 import { notify } from '@/components/kit/notify';
@@ -35,6 +35,31 @@ export function LayoutMenu({ workspaceId, layout }: { workspaceId: string; layou
   const pageKey = layout.pageKey as LayoutPage;
   const manage = can('layout.manage');
   const workspace = useQuery({ queryKey: ['workspaces', workspaceId, 'layouts', 'workspace-default', pageKey], queryFn: () => layoutsApi.workspaceDefault(workspaceId, pageKey), enabled: manage });
+  // Teams whose starting layout you may set (all with layout.manage; the ones you head otherwise).
+  const teams = useQuery({ queryKey: ['workspaces', workspaceId, 'layouts', 'team-targets', pageKey], queryFn: () => layoutsApi.teamTargets(workspaceId, pageKey) });
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId, 'layouts'] });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.layout(workspaceId, pageKey) });
+  };
+  const publishForTeam = async (team: { departmentId: string; name: string }) => {
+    if (!layout.items) return;
+    try {
+      await layoutsApi.setTeamDefault(workspaceId, team.departmentId, pageKey, layout.items);
+      notify.success(`This is now the ${team.name} team’s default`);
+      refresh();
+    } catch (error) {
+      notify.error(error);
+    }
+  };
+  const clearForTeam = async (team: { departmentId: string; name: string }) => {
+    try {
+      await layoutsApi.clearTeamDefault(workspaceId, team.departmentId, pageKey);
+      notify.success(`Removed the ${team.name} team’s default`);
+      refresh();
+    } catch (error) {
+      notify.error(error);
+    }
+  };
 
   const publish = async () => {
     if (!layout.items) return;
@@ -125,6 +150,24 @@ export function LayoutMenu({ workspaceId, layout }: { workspaceId: string; layou
               ) : null}
             </>
           ) : null}
+          {teams.data?.length ? (
+            <>
+              <DropdownMenuSeparator />
+              {teams.data.slice(0, 12).map((team) => (
+                <DropdownMenuItem key={team.departmentId} onSelect={() => void publishForTeam(team)} disabled={!layout.items}>
+                  <UsersIcon /> Make this the {team.name} default
+                </DropdownMenuItem>
+              ))}
+              {teams.data
+                .filter((team) => team.hasDefault)
+                .slice(0, 12)
+                .map((team) => (
+                  <DropdownMenuItem key={`clear-${team.departmentId}`} onSelect={() => void clearForTeam(team)}>
+                    <Undo2Icon /> Remove the {team.name} default
+                  </DropdownMenuItem>
+                ))}
+            </>
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
       <input
@@ -139,19 +182,40 @@ export function LayoutMenu({ workspaceId, layout }: { workspaceId: string; layou
           if (file) void importLayout(file);
         }}
       />
-      {history ? <VersionHistory workspaceId={workspaceId} layout={layout} pageKey={pageKey} onClose={() => setHistory(false)} /> : null}
+      {history ? (
+        <VersionHistory
+          layout={layout}
+          queryKey={['workspaces', workspaceId, 'layouts', 'versions', pageKey]}
+          load={() => layoutsApi.versions(workspaceId, pageKey)}
+          description="Your last 20 saves of this page. Restoring one saves it as a new version, so you can undo it."
+          onClose={() => setHistory(false)}
+        />
+      ) : null}
     </>
   );
 }
 
-function VersionHistory({ workspaceId, layout, pageKey, onClose }: { workspaceId: string; layout: ArrangeableLayout; pageKey: LayoutPage; onClose: () => void }) {
-  const versions = useQuery({ queryKey: ['workspaces', workspaceId, 'layouts', 'versions', pageKey], queryFn: () => layoutsApi.versions(workspaceId, pageKey), staleTime: 0 });
+/** Recent saves of a layout (a page's, or a named dashboard's); restoring one puts its blocks back, saved as a new version. */
+export function VersionHistory({
+  layout,
+  queryKey,
+  load,
+  description,
+  onClose,
+}: {
+  layout: ArrangeableLayout;
+  queryKey: readonly unknown[];
+  load: () => Promise<LayoutVersion[]>;
+  description: string;
+  onClose: () => void;
+}) {
+  const versions = useQuery({ queryKey, queryFn: load, staleTime: 0 });
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Version history</DialogTitle>
-          <DialogDescription>Your last 20 saves of this page. Restoring one saves it as a new version, so you can undo it.</DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <ul aria-label="Versions" className="max-h-80 divide-y overflow-y-auto rounded-lg border">
           {(versions.data ?? []).map((version, index) => (

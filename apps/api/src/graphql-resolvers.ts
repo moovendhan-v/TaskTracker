@@ -6,6 +6,13 @@ import { AdminResolver } from './modules/admin/presentation/graphql/admin.resolv
 import { WorkspaceAuditLogResolver } from './modules/audit-log/presentation/graphql/workspace-audit-log.resolver.js';
 import { CommentsResolver } from './modules/comments/presentation/graphql/comments.resolver.js';
 import { DocumentsResolver } from './modules/documents/presentation/graphql/documents.resolver.js';
+import { DocTemplatesResolver } from './modules/documents/presentation/graphql/doc-templates.resolver.js';
+import { AiResolver } from './modules/ai/presentation/graphql/ai.resolver.js';
+import { Md2SlidesResolver } from './modules/documents/presentation/graphql/md2slides.resolver.js';
+import { ApiTokensResolver } from './modules/api-tokens/presentation/graphql/api-tokens.resolver.js';
+import { BugIntakeResolver } from './modules/bug-intake/presentation/graphql/bug-intake.resolver.js';
+import { QaResolver } from './modules/qa/presentation/graphql/qa.resolver.js';
+import { BugsResolver } from './modules/bugs/presentation/graphql/bugs.resolver.js';
 import { OrganizationsResolver } from './modules/organizations/presentation/graphql/organizations.resolver.js';
 import { OfficeResolver } from './modules/office/presentation/graphql/office.resolver.js';
 import { DepartmentsResolver } from './modules/hr/departments/presentation/graphql/departments.resolver.js';
@@ -14,6 +21,8 @@ import { LeaveResolver } from './modules/hr/leave/presentation/graphql/leave.res
 import { AccessReviewResolver } from './modules/access-review/presentation/graphql/access-review.resolver.js';
 import { AttendanceResolver } from './modules/hr/attendance/presentation/graphql/attendance.resolver.js';
 import { FoldersResolver } from './modules/lists/presentation/graphql/folders.resolver.js';
+import { ChecklistsResolver } from './modules/checklists/presentation/graphql/checklists.resolver.js';
+import { GithubAppResolver } from './modules/integrations/presentation/graphql/github-app.resolver.js';
 import { GithubResolver } from './modules/integrations/presentation/graphql/github.resolver.js';
 import { AutomationsResolver } from './modules/automations/presentation/graphql/automations.resolver.js';
 import { TemplatesResolver } from './modules/templates/presentation/graphql/templates.resolver.js';
@@ -54,11 +63,20 @@ export const RESOLVERS = [
   FoldersResolver,
   TemplatesResolver,
   AutomationsResolver,
+  ChecklistsResolver,
+  GithubAppResolver,
   GithubResolver,
   TasksResolver,
   CommentsResolver,
   SprintsResolver,
   DocumentsResolver,
+  DocTemplatesResolver,
+  AiResolver,
+  Md2SlidesResolver,
+  BugsResolver,
+  ApiTokensResolver,
+  BugIntakeResolver,
+  QaResolver,
   OrganizationsResolver,
   OfficeResolver,
   DepartmentsResolver,

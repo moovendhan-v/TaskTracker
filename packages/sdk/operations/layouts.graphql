@@ -2,7 +2,7 @@ fragment LayoutFields on DashboardLayout {
   pageKey
   version
   updatedAt
-  items { id type x y w h tabs pinned config { title accent spaceId limit includeClosed mine priorities fields categories chart assigneeIds followContext } }
+  items { id type x y w h tabs pinned config { title accent spaceId limit includeClosed mine priorities fields categories chart breakdownChart assigneeIds followContext } }
 }
 
 query MyLayout($workspaceId: ID!, $pageKey: String!) { myLayout(workspaceId: $workspaceId, pageKey: $pageKey) { ...LayoutFields } }
@@ -16,16 +16,17 @@ fragment NamedDashboardFields on NamedDashboard {
   name
   visibility
   ownerId
+  spaceId
   mine
   version
   period
   departmentId
   departmentName
   updatedAt
-  items { id type x y w h tabs pinned config { title accent spaceId limit includeClosed mine priorities fields categories chart assigneeIds followContext } }
+  items { id type x y w h tabs pinned config { title accent spaceId limit includeClosed mine priorities fields categories chart breakdownChart assigneeIds followContext } }
 }
 
-query Dashboards($workspaceId: ID!) { dashboards(workspaceId: $workspaceId) { ...NamedDashboardFields } }
+query Dashboards($workspaceId: ID!, $spaceId: ID) { dashboards(workspaceId: $workspaceId, spaceId: $spaceId) { ...NamedDashboardFields } }
 
 query DashboardTeams($workspaceId: ID!) { dashboardTeams(workspaceId: $workspaceId) { id name } }
 
@@ -42,11 +43,11 @@ mutation SaveDashboardLayout($workspaceId: ID!, $dashboardId: ID!, $input: SaveD
 mutation DeleteDashboard($workspaceId: ID!, $dashboardId: ID!) { deleteDashboard(workspaceId: $workspaceId, dashboardId: $dashboardId) }
 
 query MyLayoutVersions($workspaceId: ID!, $pageKey: String!) {
-  myLayoutVersions(workspaceId: $workspaceId, pageKey: $pageKey) { version savedAt items { id type x y w h tabs pinned config { title accent spaceId limit includeClosed mine priorities fields categories chart assigneeIds followContext } } }
+  myLayoutVersions(workspaceId: $workspaceId, pageKey: $pageKey) { version savedAt items { id type x y w h tabs pinned config { title accent spaceId limit includeClosed mine priorities fields categories chart breakdownChart assigneeIds followContext } } }
 }
 
 query WorkspaceLayout($workspaceId: ID!, $pageKey: String!) {
-  workspaceLayout(workspaceId: $workspaceId, pageKey: $pageKey) { pageKey updatedAt updatedByName locked items { id type x y w h tabs pinned config { title accent spaceId limit includeClosed mine priorities fields categories chart assigneeIds followContext } } }
+  workspaceLayout(workspaceId: $workspaceId, pageKey: $pageKey) { pageKey updatedAt updatedByName locked items { id type x y w h tabs pinned config { title accent spaceId limit includeClosed mine priorities fields categories chart breakdownChart assigneeIds followContext } } }
 }
 
 mutation SetWorkspaceLayout($workspaceId: ID!, $input: SetWorkspaceLayoutInput!) {
@@ -57,4 +58,24 @@ mutation ClearWorkspaceLayout($workspaceId: ID!, $pageKey: String!) { clearWorks
 
 mutation SetWorkspaceLayoutLocked($workspaceId: ID!, $pageKey: String!, $locked: Boolean!) {
   setWorkspaceLayoutLocked(workspaceId: $workspaceId, pageKey: $pageKey, locked: $locked) { pageKey locked }
+}
+
+query MyTeamLayout($workspaceId: ID!, $pageKey: String!) {
+  myTeamLayout(workspaceId: $workspaceId, pageKey: $pageKey) { departmentId departmentName pageKey updatedAt updatedByName items { id type x y w h tabs pinned config { title accent spaceId limit includeClosed mine priorities fields categories chart breakdownChart assigneeIds followContext } } }
+}
+
+query TeamLayoutTargets($workspaceId: ID!, $pageKey: String!) {
+  teamLayoutTargets(workspaceId: $workspaceId, pageKey: $pageKey) { departmentId name hasDefault }
+}
+
+mutation SetTeamLayout($workspaceId: ID!, $input: SetTeamLayoutInput!) {
+  setTeamLayout(workspaceId: $workspaceId, input: $input) { departmentId name hasDefault }
+}
+
+mutation ClearTeamLayout($workspaceId: ID!, $departmentId: ID!, $pageKey: String!) {
+  clearTeamLayout(workspaceId: $workspaceId, departmentId: $departmentId, pageKey: $pageKey)
+}
+
+query DashboardVersions($workspaceId: ID!, $dashboardId: ID!) {
+  dashboardVersions(workspaceId: $workspaceId, dashboardId: $dashboardId) { version savedAt items { id type x y w h tabs pinned config { title accent spaceId limit includeClosed mine priorities fields categories chart breakdownChart assigneeIds followContext } } }
 }

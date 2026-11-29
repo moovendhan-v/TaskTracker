@@ -180,12 +180,23 @@ export function TaskMentionTextarea({
   onValueChange,
   onKeyDown,
   onBlur,
+  onFocus,
   ref: forwardedRef,
   suggestionsAbove = false,
+  overlay,
   ...props
-}: Omit<ComponentProps<'textarea'>, 'value' | 'onChange'> & { value: string; onValueChange: (value: string) => void; suggestionsAbove?: boolean }) {
+}: Omit<ComponentProps<'textarea'>, 'value' | 'onChange'> & {
+  value: string;
+  onValueChange: (value: string) => void;
+  suggestionsAbove?: boolean;
+  /** Drawn over the field (e.g. other people's cursors); it doesn't take clicks. */
+  overlay?: ReactNode;
+}) {
   const workspaceId = useDocWorkspace();
   const ref = useRef<HTMLTextAreaElement | null>(null);
+  // Closes suggestions a moment after blur; cancelled when focus comes back, so a quick
+  // click away and back doesn't close suggestions that were just opened.
+  const closeTimer = useRef<number | undefined>(undefined);
   const setRef = (element: HTMLTextAreaElement | null) => {
     ref.current = element;
     if (typeof forwardedRef === 'function') forwardedRef(element);
@@ -249,11 +260,16 @@ export function TaskMentionTextarea({
         }}
         onKeyDown={keys}
         onClick={(event) => track(event.currentTarget)}
+        onFocus={(event) => {
+          window.clearTimeout(closeTimer.current);
+          onFocus?.(event);
+        }}
         onBlur={(event) => {
           onBlur?.(event);
-          setTimeout(() => setMention(null), 150);
+          closeTimer.current = window.setTimeout(() => setMention(null), 150);
         }}
       />
+      {overlay}
       {options.length ? (
         <ul role="listbox" aria-label="Tasks" className={cn('absolute left-0 z-30 w-80 overflow-hidden rounded-lg border bg-popover p-1 text-sm shadow-popover', suggestionsAbove ? 'bottom-full mb-1' : 'top-full mt-1')}>
           {options.map((task, position) => (

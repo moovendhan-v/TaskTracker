@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { TaskPullRequestSummary } from '@taskflow/shared-types';
 import { In } from 'typeorm';
 import { TransactionalManager } from '../../../core/database/transactional-manager.js';
 import { applyResourceQuery } from '../../../core/query/apply-resource-query.js';
@@ -92,6 +93,21 @@ export class TypeOrmTaskRepository extends TaskRepository {
     return Number(row.number);
   }
 
+  async pullRequestSummaries(workspaceId: string, taskIds: readonly string[]): Promise<Map<string, TaskPullRequestSummary>> {
+    if (taskIds.length === 0) return new Map();
+    const rows: { task_id: string; open: string; merged: string; closed: string }[] = await this.transactional.manager.query(
+      `SELECT task_id,
+              COUNT(*) FILTER (WHERE state = 'open') AS open,
+              COUNT(*) FILTER (WHERE state = 'merged') AS merged,
+              COUNT(*) FILTER (WHERE state = 'closed') AS closed
+         FROM github_pull_request
+        WHERE workspace_id = $1 AND task_id = ANY($2::uuid[])
+        GROUP BY task_id`,
+      [workspaceId, [...taskIds]],
+    );
+    return new Map(rows.map((row) => [row.task_id, { open: Number(row.open), merged: Number(row.merged), closed: Number(row.closed) }]));
+  }
+
   async countSubtasks(workspaceId: string, taskIds: readonly string[]): Promise<Map<string, number>> {
     if (taskIds.length === 0) return new Map();
     const rows = await this.repository
@@ -106,6 +122,23 @@ export class TypeOrmTaskRepository extends TaskRepository {
 
   listSubtasks(workspaceId: string, parentId: string, limit: number): Promise<Task[]> {
     return this.repository.find({ where: { workspaceId, parentId }, order: { position: 'ASC', createdAt: 'ASC' }, take: limit });
+  }
+
+  async moveSubtree(workspaceId: string, taskId: string, listId: string, position: number): Promise<number> {
+    const result: unknown = await this.transactional.manager.query(
+      `WITH RECURSIVE tree AS (
+         SELECT id, 0 AS depth FROM task WHERE workspace_id = $1 AND id = $2
+         UNION ALL
+         SELECT t.id, tree.depth + 1 FROM task t JOIN tree ON t.parent_id = tree.id
+         WHERE t.workspace_id = $1 AND tree.depth < 10
+       )
+       UPDATE task SET list_id = $3, position = CASE WHEN task.id = $2 THEN $4 ELSE task.position END, updated_at = now()
+         FROM tree WHERE task.workspace_id = $1 AND task.id = tree.id
+       RETURNING task.id`,
+      [workspaceId, taskId, listId, position],
+    );
+    // UPDATE … RETURNING comes back as [rows, count].
+    return Array.isArray(result) && Array.isArray(result[0]) ? result[0].length : 0;
   }
 
   async depthOf(workspaceId: string, taskId: string): Promise<number> {

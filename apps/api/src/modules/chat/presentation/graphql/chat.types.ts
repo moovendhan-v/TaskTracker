@@ -68,6 +68,7 @@ export class ChatAttachmentGql implements ChatAttachmentResponse {
   @Field(() => Int) size: number;
   @Field() isImage: boolean;
   @Field({ description: 'Short-lived signed link on this origin; read the message again for a fresh one' }) url: string;
+  @Field(() => String, { nullable: true, description: 'A small WebP preview of an image, signed like url' }) thumbnailUrl: string | null;
 }
 
 @ObjectType('ChatUploadTicket')
@@ -154,4 +155,13 @@ export class ChatSearchHitGql implements ChatSearchHit {
   @Field(() => ChatMessageGql) message: ChatMessageGql;
   @Field(() => String) channelKind: ChatChannelKind;
   @Field(() => String, { nullable: true }) channelName: string | null;
+}
+
+@ObjectType('ChatExport', { description: "A channel's history as a file: Markdown to read or JSON to process" })
+export class ChatExportGql {
+  @Field() fileName: string;
+  @Field() contentType: string;
+  @Field() content: string;
+  @Field(() => Int, { description: 'Messages included, replies counted' }) messages: number;
+  @Field({ description: 'Older messages were left out (an export holds at most 5,000)' }) truncated: boolean;
 }

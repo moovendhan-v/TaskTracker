@@ -10,7 +10,7 @@ import { MarkdownPreview, useDocWorkspace } from '@/modules/documents';
 import { useMemberName } from '@/modules/members';
 import { timeAgo } from '@/lib/relative-time';
 import { timeOfDay } from '../lib/chat-display';
-import { tokensToNames } from '../lib/chat-mentions';
+import { tokensToNames } from '@/lib/mentions';
 import { formatBytes } from '@/lib/upload';
 import { Composer } from './composer';
 
@@ -246,7 +246,7 @@ function Attachments({ files }: { files: ChatAttachmentResponse[] }) {
           {images.map((file) => (
             <li key={file.id}>
               <a href={file.url} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-lg border bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-                <img src={file.url} alt={file.fileName} loading="lazy" className="max-h-60 max-w-80 object-contain" />
+                <img src={file.thumbnailUrl ?? file.url} alt={file.fileName} loading="lazy" className="max-h-60 max-w-80 object-contain" />
               </a>
             </li>
           ))}

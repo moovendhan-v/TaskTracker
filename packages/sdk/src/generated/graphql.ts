@@ -13,13 +13,21 @@ export type AddMemberInput = {
   roleId: string;
 };
 
+export type AddQaPlanCasesInput = {
+  allReady?: boolean | null | undefined;
+  caseIds?: Array<string> | null | undefined;
+  suiteId?: string | null | undefined;
+};
+
 export type AutomationActionInput = {
   audiences?: Array<NotifyAudience> | null | undefined;
   channelId?: string | null | undefined;
   days?: number | null | undefined;
+  listId?: string | null | undefined;
   message?: string | null | undefined;
   priority?: TaskPriority | null | undefined;
   statusId?: string | null | undefined;
+  title?: string | null | undefined;
   type: AutomationActionType;
   url?: string | null | undefined;
   userId?: string | null | undefined;
@@ -30,6 +38,8 @@ export type AutomationActionType =
   | 'add_watcher'
   | 'assign'
   | 'comment'
+  | 'create_task'
+  | 'move_to_list'
   | 'notify'
   | 'post_chat'
   | 'set_due_date'
@@ -50,10 +60,20 @@ export type AutomationRunStatus =
   | 'succeeded'
   | 'waiting';
 
+export type AutomationScheduleInput = {
+  frequency: string;
+  monthDay?: number | null | undefined;
+  runFor?: string | null | undefined;
+  time: string;
+  timeZone: string;
+  weekdays?: Array<number> | null | undefined;
+};
+
 export type AutomationTriggerInput = {
   categories?: Array<StatusCategory> | null | undefined;
   days?: number | null | undefined;
   priorities?: Array<TaskPriority> | null | undefined;
+  schedule?: AutomationScheduleInput | null | undefined;
   statusIds?: Array<string> | null | undefined;
   type: AutomationTriggerType;
 };
@@ -62,6 +82,9 @@ export type AutomationTriggerType =
   | 'github_pull_request_closed'
   | 'github_pull_request_merged'
   | 'github_pull_request_opened'
+  | 'on_schedule'
+  | 'sprint_completed'
+  | 'sprint_started'
   | 'task_assigned'
   | 'task_commented'
   | 'task_created'
@@ -74,6 +97,7 @@ export type AutomationTriggerType =
 export type BlockConfigInput = {
   accent?: string | null | undefined;
   assigneeIds?: Array<string> | null | undefined;
+  breakdownChart?: string | null | undefined;
   categories?: Array<StatusCategory> | null | undefined;
   chart?: string | null | undefined;
   fields?: Array<string> | null | undefined;
@@ -84,6 +108,27 @@ export type BlockConfigInput = {
   priorities?: Array<TaskPriority> | null | undefined;
   spaceId?: string | null | undefined;
   title?: string | null | undefined;
+};
+
+export type BugContextInput = {
+  browser?: string | null | undefined;
+  os?: string | null | undefined;
+  pageUrl?: string | null | undefined;
+  userAgent?: string | null | undefined;
+  viewport?: string | null | undefined;
+};
+
+export type BugFilterInput = {
+  environments?: Array<string> | null | undefined;
+  kinds?: Array<string> | null | undefined;
+  qaStates?: Array<string> | null | undefined;
+  search?: string | null | undefined;
+  severities?: Array<string> | null | undefined;
+};
+
+export type BugStepInput = {
+  source: string;
+  text: string;
 };
 
 export type ColumnWidthInput = {
@@ -106,6 +151,22 @@ export type ConnectGithubInput = {
   taskPrefix?: string | null | undefined;
 };
 
+export type ConnectGithubRepositoryInput = {
+  installationId: string;
+  /** owner/name, one the installation can reach */
+  repo: string;
+  sync?: GithubSyncInput | null | undefined;
+  taskPrefix?: string | null | undefined;
+};
+
+export type CorrectAttendanceShiftInput = {
+  /** ISO date-time; not in the future */
+  endedAt: string;
+  reason: string;
+  /** ISO date-time */
+  startedAt: string;
+};
+
 export type CreateChatChannelInput = {
   kind?: string;
   memberIds?: Array<string> | null | undefined;
@@ -123,9 +184,11 @@ export type CreateCustomFieldInput = {
 };
 
 export type CreateDashboardInput = {
-  /** Start from these blocks; the default Home layout when omitted */
+  /** Start from these blocks; the page’s default layout when omitted */
   items?: Array<LayoutItemInput> | null | undefined;
   name: string;
+  /** A project: the dashboard goes on its page and holds project blocks */
+  spaceId?: string | null | undefined;
   visibility?: string;
 };
 
@@ -215,6 +278,8 @@ export type CreateTaskInput = {
   startDate?: string | null | undefined;
   /** One of the space's statuses; defaults to its first not-started status */
   statusId?: string | null | undefined;
+  /** Story points, 0–100 */
+  storyPoints?: number | null | undefined;
   title: string;
   type?: TaskType | null | undefined;
 };
@@ -223,6 +288,7 @@ export type CreateTaskStatusInput = {
   category: StatusCategory;
   color: string;
   name: string;
+  wipLimit?: number | null | undefined;
 };
 
 export type CreateWorkspaceInput = {
@@ -338,6 +404,8 @@ export type ForecastKind =
   | 'week';
 
 export type GithubSyncInput = {
+  /** null stops syncing labels */
+  labelsFieldId?: string | null | undefined;
   onClosed?: StatusCategory | null | undefined;
   onMerged?: StatusCategory | null | undefined;
   onOpened?: StatusCategory | null | undefined;
@@ -473,6 +541,7 @@ export type NotificationKind =
   | 'access_requested'
   | 'automation'
   | 'chat_mention'
+  | 'comment_mention'
   | 'leave_decided'
   | 'leave_requested'
   | 'member_added'
@@ -519,6 +588,16 @@ export type PullRequestState =
   | 'merged'
   | 'open';
 
+export type QaStepInput = {
+  action: string;
+  expected: string;
+};
+
+export type QaStepResultInput = {
+  actual: string;
+  result: string;
+};
+
 export type RealtimeEntityType =
   | 'automation'
   | 'chat_channel'
@@ -544,8 +623,39 @@ export type RealtimeEntityType =
   | 'status'
   | 'task'
   | 'task_attachment'
+  | 'task_checklist'
   | 'time_entry'
   | 'workspace';
+
+export type RecordQaRunInput = {
+  actual?: string | null | undefined;
+  build?: string | null | undefined;
+  caseId: string;
+  environment?: string | null | undefined;
+  /** File a bug when it fails (default true) */
+  fileBug?: boolean | null | undefined;
+  planId: string;
+  result: string;
+  stepResults?: Array<QaStepResultInput> | null | undefined;
+};
+
+export type ReportBugInput = {
+  actual?: string | null | undefined;
+  /** Captured console, network and actions as JSON ({console, network, actions}); redacted again on the server */
+  captureJson?: string | null | undefined;
+  context?: BugContextInput | null | undefined;
+  /** What happened, in the reporter’s words */
+  description?: string | null | undefined;
+  environment?: string | null | undefined;
+  expected?: string | null | undefined;
+  kind?: string | null | undefined;
+  listId?: string | null | undefined;
+  module?: string | null | undefined;
+  severity?: string | null | undefined;
+  spaceId: string;
+  steps?: Array<string> | null | undefined;
+  title: string;
+};
 
 export type RequestAccessInput = {
   note?: string | null | undefined;
@@ -602,9 +712,24 @@ export type SaveAutomationInput = {
   trigger: AutomationTriggerInput;
 };
 
+export type SaveBugIntakeInput = {
+  allowedOrigins: Array<string>;
+  intro?: string | null | undefined;
+  portalEnabled: boolean;
+  title: string;
+  widgetEnabled: boolean;
+};
+
 export type SaveDashboardLayoutInput = {
   baseVersion: number;
   items: Array<LayoutItemInput>;
+};
+
+export type SaveDocTemplateInput = {
+  content: string;
+  description?: string | null | undefined;
+  icon?: IconKey | null | undefined;
+  name: string;
 };
 
 export type SaveLayoutInput = {
@@ -618,6 +743,24 @@ export type SavePolicyInput = {
   description?: string | null | undefined;
   document: PolicyDocumentInput;
   name: string;
+};
+
+export type SaveQaCaseInput = {
+  coversTaskId?: string | null | undefined;
+  preconditions?: string | null | undefined;
+  priority?: string | null | undefined;
+  status?: string | null | undefined;
+  steps: Array<QaStepInput>;
+  suiteId?: string | null | undefined;
+  title: string;
+  type?: string | null | undefined;
+};
+
+export type SaveQaPlanInput = {
+  description?: string | null | undefined;
+  name: string;
+  release?: string | null | undefined;
+  sprintId?: string | null | undefined;
 };
 
 export type SaveViewInput = {
@@ -647,6 +790,12 @@ export type SetTabsInput = {
   tabs: Array<WorkspaceTabInput>;
 };
 
+export type SetTeamLayoutInput = {
+  departmentId: string;
+  items: Array<LayoutItemInput>;
+  pageKey: string;
+};
+
 export type SetWorkspaceLayoutInput = {
   items: Array<LayoutItemInput>;
   pageKey: string;
@@ -667,6 +816,11 @@ export type SpaceStatus =
   | 'off_track'
   | 'on_hold'
   | 'on_track';
+
+export type SprintReportOutcome =
+  | 'cancelled'
+  | 'done'
+  | 'open';
 
 export type SprintStatus =
   | 'active'
@@ -750,9 +904,30 @@ export type UpdateAdminUserInput = {
   suspended?: boolean | null | undefined;
 };
 
+export type UpdateAiSettingsInput = {
+  enabled: boolean;
+  model?: string | null | undefined;
+  providerId?: string | null | undefined;
+};
+
+export type UpdateBugInput = {
+  actual?: string | null | undefined;
+  environment?: string | null | undefined;
+  expected?: string | null | undefined;
+  kind?: string | null | undefined;
+  module?: string | null | undefined;
+  severity?: string | null | undefined;
+  steps?: Array<BugStepInput> | null | undefined;
+};
+
 export type UpdateChatChannelInput = {
   name?: string | null | undefined;
   topic?: string | null | undefined;
+};
+
+export type UpdateChecklistItemInput = {
+  done?: boolean | null | undefined;
+  title?: string | null | undefined;
 };
 
 export type UpdateCustomFieldInput = {
@@ -858,6 +1033,8 @@ export type UpdateTaskInput = {
   sprintId?: string | null | undefined;
   startDate?: string | null | undefined;
   statusId?: string | null | undefined;
+  /** Story points, 0–100 */
+  storyPoints?: number | null | undefined;
   title?: string | null | undefined;
   type?: TaskType | null | undefined;
 };
@@ -872,6 +1049,8 @@ export type UpdateTaskStatusInput = {
   category?: StatusCategory | null | undefined;
   color?: string | null | undefined;
   name?: string | null | undefined;
+  /** null removes the limit */
+  wipLimit?: number | null | undefined;
 };
 
 export type UpdateTimeEntryInput = {
@@ -993,6 +1172,50 @@ export type AdminAuditLogQueryVariables = Exact<{
 
 export type AdminAuditLogQuery = { adminAuditLog: { page: number, pageSize: number, total: number, items: Array<{ id: string, actorId: string, actorName: string, action: string, targetType: string, targetId: string | null, workspaceId: string | null, ip: string | null, metadata: Record<string, unknown> | null, createdAt: string }> } };
 
+export type AiSettingsFieldsFragment = { available: boolean, enabled: boolean, providerId: string | null, model: string | null, dailyTokens: number, usedToday: number, providers: Array<{ id: string, label: string, models: Array<string> }> };
+
+export type AiSummaryFieldsFragment = { text: string, providerLabel: string, model: string, tokens: number, usedToday: number, dailyTokens: number };
+
+export type AiSettingsQueryVariables = Exact<{
+  workspaceId: string;
+}>;
+
+
+export type AiSettingsQuery = { aiSettings: { available: boolean, enabled: boolean, providerId: string | null, model: string | null, dailyTokens: number, usedToday: number, providers: Array<{ id: string, label: string, models: Array<string> }> } };
+
+export type UpdateAiSettingsMutationVariables = Exact<{
+  workspaceId: string;
+  input: UpdateAiSettingsInput;
+}>;
+
+
+export type UpdateAiSettingsMutation = { updateAiSettings: { available: boolean, enabled: boolean, providerId: string | null, model: string | null, dailyTokens: number, usedToday: number, providers: Array<{ id: string, label: string, models: Array<string> }> } };
+
+export type SummarizeTaskMutationVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+}>;
+
+
+export type SummarizeTaskMutation = { summarizeTask: { text: string, providerLabel: string, model: string, tokens: number, usedToday: number, dailyTokens: number } };
+
+export type SummarizeDocumentMutationVariables = Exact<{
+  workspaceId: string;
+  documentId: string;
+}>;
+
+
+export type SummarizeDocumentMutation = { summarizeDocument: { text: string, providerLabel: string, model: string, tokens: number, usedToday: number, dailyTokens: number } };
+
+export type SummarizeChatMutationVariables = Exact<{
+  workspaceId: string;
+  channelId: string;
+  threadRootId?: string | null | undefined;
+}>;
+
+
+export type SummarizeChatMutation = { summarizeChat: { text: string, providerLabel: string, model: string, tokens: number, usedToday: number, dailyTokens: number } };
+
 export type DashboardTaskFieldsFragment = { id: string, number: number, title: string, spaceId: string, spaceName: string, assigneeName: string | null, priority: TaskPriority, dueDate: string | null, updatedAt: string, status: { name: string, color: string, category: StatusCategory } };
 
 export type DashboardQueryVariables = Exact<{
@@ -1003,7 +1226,44 @@ export type DashboardQueryVariables = Exact<{
 
 export type DashboardQuery = { dashboard: { hoursOnlyMine: boolean, overdueAging: Array<number>, summary: { projects: number, openTasks: number, closedTasks: number, overdue: number, dueSoon: number, unassigned: number, minutesLogged: number, entries: number, minutesAllTime: number }, byStatus: Array<{ name: string, color: string, category: StatusCategory, count: number }>, byPriority: Array<{ priority: TaskPriority, open: number, overdue: number }>, dueForecast: Array<{ label: string, weekStart: string | null, count: number, kind: ForecastKind }>, createdVsClosed: Array<{ weekStart: string, created: number, closed: number }>, minutesPerDay: Array<{ day: string, minutes: number }>, minutesByPerson: Array<{ userId: string, name: string, minutes: number }>, minutesByProject: Array<{ spaceId: string | null, name: string, minutes: number }>, minutesByTask: Array<{ taskId: string, number: number, title: string, minutes: number }>, people: Array<{ userId: string | null, name: string, open: number, overdue: number, minutes: number }>, projects: Array<{ spaceId: string, name: string, status: SpaceStatus, open: number, closed: number, overdue: number, dueSoon: number, progress: number, minutes: number, assignees: number, updatedAt: string | null }>, phases: Array<{ id: string, number: number, title: string, assigneeName: string | null, dueDate: string | null, done: number, total: number, minutes: number, status: { name: string, color: string, category: StatusCategory } }>, overdueTasks: Array<{ id: string, number: number, title: string, spaceId: string, spaceName: string, assigneeName: string | null, priority: TaskPriority, dueDate: string | null, updatedAt: string, status: { name: string, color: string, category: StatusCategory } }>, dueSoonTasks: Array<{ id: string, number: number, title: string, spaceId: string, spaceName: string, assigneeName: string | null, priority: TaskPriority, dueDate: string | null, updatedAt: string, status: { name: string, color: string, category: StatusCategory } }>, recentlyUpdated: Array<{ id: string, number: number, title: string, spaceId: string, spaceName: string, assigneeName: string | null, priority: TaskPriority, dueDate: string | null, updatedAt: string, status: { name: string, color: string, category: StatusCategory } }> } };
 
-export type TaskAttachmentFieldsFragment = { id: string, taskId: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string, uploaderId: string | null, uploaderName: string | null, createdAt: string };
+export type ApiTokenFieldsFragment = { id: string, name: string, client: string, scopes: Array<string>, prefix: string | null, pending: boolean, createdAt: string, expiresAt: string, lastUsedAt: string | null };
+
+export type ApiTokensQueryVariables = Exact<{
+  workspaceId: string;
+}>;
+
+
+export type ApiTokensQuery = { apiTokens: Array<{ id: string, name: string, client: string, scopes: Array<string>, prefix: string | null, pending: boolean, createdAt: string, expiresAt: string, lastUsedAt: string | null }> };
+
+export type ApproveExtensionConnectionMutationVariables = Exact<{
+  workspaceId: string;
+  challenge: string;
+  name: string;
+}>;
+
+
+export type ApproveExtensionConnectionMutation = { approveExtensionConnection: { id: string, name: string, client: string, scopes: Array<string>, prefix: string | null, pending: boolean, createdAt: string, expiresAt: string, lastUsedAt: string | null } };
+
+export type RevokeApiTokenMutationVariables = Exact<{
+  workspaceId: string;
+  tokenId: string;
+}>;
+
+
+export type RevokeApiTokenMutation = { revokeApiToken: boolean };
+
+export type CreateApiTokenMutationVariables = Exact<{
+  workspaceId: string;
+  name: string;
+  client: string;
+  scopes: Array<string> | string;
+  days?: number | null | undefined;
+}>;
+
+
+export type CreateApiTokenMutation = { createApiToken: { token: string, apiToken: { id: string, name: string, client: string, scopes: Array<string>, prefix: string | null, pending: boolean, createdAt: string, expiresAt: string, lastUsedAt: string | null } } };
+
+export type TaskAttachmentFieldsFragment = { id: string, taskId: string, fileName: string, contentType: string, size: number, isImage: boolean, thumbnailUrl: string | null, url: string, uploaderId: string | null, uploaderName: string | null, createdAt: string };
 
 export type TaskAttachmentsQueryVariables = Exact<{
   workspaceId: string;
@@ -1011,7 +1271,7 @@ export type TaskAttachmentsQueryVariables = Exact<{
 }>;
 
 
-export type TaskAttachmentsQuery = { taskAttachments: Array<{ id: string, taskId: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string, uploaderId: string | null, uploaderName: string | null, createdAt: string }> };
+export type TaskAttachmentsQuery = { taskAttachments: Array<{ id: string, taskId: string, fileName: string, contentType: string, size: number, isImage: boolean, thumbnailUrl: string | null, url: string, uploaderId: string | null, uploaderName: string | null, createdAt: string }> };
 
 export type RequestTaskUploadMutationVariables = Exact<{
   workspaceId: string;
@@ -1027,7 +1287,7 @@ export type CompleteTaskUploadMutationVariables = Exact<{
 }>;
 
 
-export type CompleteTaskUploadMutation = { completeTaskUpload: { error: string | null, attachment: { id: string, taskId: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string, uploaderId: string | null, uploaderName: string | null, createdAt: string } | null } };
+export type CompleteTaskUploadMutation = { completeTaskUpload: { error: string | null, attachment: { id: string, taskId: string, fileName: string, contentType: string, size: number, isImage: boolean, thumbnailUrl: string | null, url: string, uploaderId: string | null, uploaderName: string | null, createdAt: string } | null } };
 
 export type DeleteTaskAttachmentMutationVariables = Exact<{
   workspaceId: string;
@@ -1036,6 +1296,51 @@ export type DeleteTaskAttachmentMutationVariables = Exact<{
 
 
 export type DeleteTaskAttachmentMutation = { deleteTaskAttachment: boolean };
+
+export type ChecklistItemFieldsFragment = { id: string, taskId: string, title: string, done: boolean, doneAt: string | null, doneByName: string | null, position: number, createdAt: string };
+
+export type TaskChecklistQueryVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+}>;
+
+
+export type TaskChecklistQuery = { taskChecklist: Array<{ id: string, taskId: string, title: string, done: boolean, doneAt: string | null, doneByName: string | null, position: number, createdAt: string }> };
+
+export type AddChecklistItemMutationVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+  title: string;
+}>;
+
+
+export type AddChecklistItemMutation = { addChecklistItem: { id: string, taskId: string, title: string, done: boolean, doneAt: string | null, doneByName: string | null, position: number, createdAt: string } };
+
+export type UpdateChecklistItemMutationVariables = Exact<{
+  workspaceId: string;
+  itemId: string;
+  input: UpdateChecklistItemInput;
+}>;
+
+
+export type UpdateChecklistItemMutation = { updateChecklistItem: { id: string, taskId: string, title: string, done: boolean, doneAt: string | null, doneByName: string | null, position: number, createdAt: string } };
+
+export type MoveChecklistItemMutationVariables = Exact<{
+  workspaceId: string;
+  itemId: string;
+  beforeId?: string | null | undefined;
+}>;
+
+
+export type MoveChecklistItemMutation = { moveChecklistItem: Array<{ id: string, taskId: string, title: string, done: boolean, doneAt: string | null, doneByName: string | null, position: number, createdAt: string }> };
+
+export type DeleteChecklistItemMutationVariables = Exact<{
+  workspaceId: string;
+  itemId: string;
+}>;
+
+
+export type DeleteChecklistItemMutation = { deleteChecklistItem: boolean };
 
 export type WorkspaceAuditLogQueryVariables = Exact<{
   workspaceId: string;
@@ -1048,7 +1353,7 @@ export type WorkspaceAuditLogQueryVariables = Exact<{
 
 export type WorkspaceAuditLogQuery = { workspaceAuditLog: { page: number, pageSize: number, total: number, items: Array<{ id: string, actorId: string, actorName: string, action: string, targetType: string, targetId: string | null, workspaceId: string | null, ip: string | null, metadata: Record<string, unknown> | null, createdAt: string }> } };
 
-export type AutomationRuleFieldsFragment = { id: string, spaceId: string, name: string, enabled: boolean, flowJson: string | null, createdById: string | null, runCount: number, lastRunAt: string | null, createdAt: string, trigger: { type: AutomationTriggerType, statusIds: Array<string> | null, categories: Array<StatusCategory> | null, priorities: Array<TaskPriority> | null, days: number | null }, conditions: { listIds: Array<string> | null, priorities: Array<TaskPriority> | null, types: Array<TaskType> | null }, actions: Array<{ type: AutomationActionType, statusId: string | null, priority: TaskPriority | null, userId: string | null, audiences: Array<NotifyAudience> | null, userIds: Array<string> | null, message: string | null, days: number | null, channelId: string | null, url: string | null }> };
+export type AutomationRuleFieldsFragment = { id: string, spaceId: string, name: string, enabled: boolean, flowJson: string | null, createdById: string | null, runCount: number, lastRunAt: string | null, createdAt: string, trigger: { type: AutomationTriggerType, statusIds: Array<string> | null, categories: Array<StatusCategory> | null, priorities: Array<TaskPriority> | null, days: number | null, schedule: { frequency: string, time: string, timeZone: string, weekdays: Array<number> | null, monthDay: number | null, runFor: string | null } | null }, conditions: { listIds: Array<string> | null, priorities: Array<TaskPriority> | null, types: Array<TaskType> | null }, actions: Array<{ type: AutomationActionType, statusId: string | null, priority: TaskPriority | null, userId: string | null, audiences: Array<NotifyAudience> | null, userIds: Array<string> | null, message: string | null, days: number | null, channelId: string | null, url: string | null, listId: string | null, title: string | null }> };
 
 export type AutomationsQueryVariables = Exact<{
   workspaceId: string;
@@ -1056,7 +1361,7 @@ export type AutomationsQueryVariables = Exact<{
 }>;
 
 
-export type AutomationsQuery = { automations: Array<{ id: string, spaceId: string, name: string, enabled: boolean, flowJson: string | null, createdById: string | null, runCount: number, lastRunAt: string | null, createdAt: string, trigger: { type: AutomationTriggerType, statusIds: Array<string> | null, categories: Array<StatusCategory> | null, priorities: Array<TaskPriority> | null, days: number | null }, conditions: { listIds: Array<string> | null, priorities: Array<TaskPriority> | null, types: Array<TaskType> | null }, actions: Array<{ type: AutomationActionType, statusId: string | null, priority: TaskPriority | null, userId: string | null, audiences: Array<NotifyAudience> | null, userIds: Array<string> | null, message: string | null, days: number | null, channelId: string | null, url: string | null }> }> };
+export type AutomationsQuery = { automations: Array<{ id: string, spaceId: string, name: string, enabled: boolean, flowJson: string | null, createdById: string | null, runCount: number, lastRunAt: string | null, createdAt: string, trigger: { type: AutomationTriggerType, statusIds: Array<string> | null, categories: Array<StatusCategory> | null, priorities: Array<TaskPriority> | null, days: number | null, schedule: { frequency: string, time: string, timeZone: string, weekdays: Array<number> | null, monthDay: number | null, runFor: string | null } | null }, conditions: { listIds: Array<string> | null, priorities: Array<TaskPriority> | null, types: Array<TaskType> | null }, actions: Array<{ type: AutomationActionType, statusId: string | null, priority: TaskPriority | null, userId: string | null, audiences: Array<NotifyAudience> | null, userIds: Array<string> | null, message: string | null, days: number | null, channelId: string | null, url: string | null, listId: string | null, title: string | null }> }> };
 
 export type AutomationRunsQueryVariables = Exact<{
   workspaceId: string;
@@ -1073,7 +1378,7 @@ export type CreateAutomationMutationVariables = Exact<{
 }>;
 
 
-export type CreateAutomationMutation = { createAutomation: { id: string, spaceId: string, name: string, enabled: boolean, flowJson: string | null, createdById: string | null, runCount: number, lastRunAt: string | null, createdAt: string, trigger: { type: AutomationTriggerType, statusIds: Array<string> | null, categories: Array<StatusCategory> | null, priorities: Array<TaskPriority> | null, days: number | null }, conditions: { listIds: Array<string> | null, priorities: Array<TaskPriority> | null, types: Array<TaskType> | null }, actions: Array<{ type: AutomationActionType, statusId: string | null, priority: TaskPriority | null, userId: string | null, audiences: Array<NotifyAudience> | null, userIds: Array<string> | null, message: string | null, days: number | null, channelId: string | null, url: string | null }> } };
+export type CreateAutomationMutation = { createAutomation: { id: string, spaceId: string, name: string, enabled: boolean, flowJson: string | null, createdById: string | null, runCount: number, lastRunAt: string | null, createdAt: string, trigger: { type: AutomationTriggerType, statusIds: Array<string> | null, categories: Array<StatusCategory> | null, priorities: Array<TaskPriority> | null, days: number | null, schedule: { frequency: string, time: string, timeZone: string, weekdays: Array<number> | null, monthDay: number | null, runFor: string | null } | null }, conditions: { listIds: Array<string> | null, priorities: Array<TaskPriority> | null, types: Array<TaskType> | null }, actions: Array<{ type: AutomationActionType, statusId: string | null, priority: TaskPriority | null, userId: string | null, audiences: Array<NotifyAudience> | null, userIds: Array<string> | null, message: string | null, days: number | null, channelId: string | null, url: string | null, listId: string | null, title: string | null }> } };
 
 export type UpdateAutomationMutationVariables = Exact<{
   workspaceId: string;
@@ -1082,7 +1387,7 @@ export type UpdateAutomationMutationVariables = Exact<{
 }>;
 
 
-export type UpdateAutomationMutation = { updateAutomation: { id: string, spaceId: string, name: string, enabled: boolean, flowJson: string | null, createdById: string | null, runCount: number, lastRunAt: string | null, createdAt: string, trigger: { type: AutomationTriggerType, statusIds: Array<string> | null, categories: Array<StatusCategory> | null, priorities: Array<TaskPriority> | null, days: number | null }, conditions: { listIds: Array<string> | null, priorities: Array<TaskPriority> | null, types: Array<TaskType> | null }, actions: Array<{ type: AutomationActionType, statusId: string | null, priority: TaskPriority | null, userId: string | null, audiences: Array<NotifyAudience> | null, userIds: Array<string> | null, message: string | null, days: number | null, channelId: string | null, url: string | null }> } };
+export type UpdateAutomationMutation = { updateAutomation: { id: string, spaceId: string, name: string, enabled: boolean, flowJson: string | null, createdById: string | null, runCount: number, lastRunAt: string | null, createdAt: string, trigger: { type: AutomationTriggerType, statusIds: Array<string> | null, categories: Array<StatusCategory> | null, priorities: Array<TaskPriority> | null, days: number | null, schedule: { frequency: string, time: string, timeZone: string, weekdays: Array<number> | null, monthDay: number | null, runFor: string | null } | null }, conditions: { listIds: Array<string> | null, priorities: Array<TaskPriority> | null, types: Array<TaskType> | null }, actions: Array<{ type: AutomationActionType, statusId: string | null, priority: TaskPriority | null, userId: string | null, audiences: Array<NotifyAudience> | null, userIds: Array<string> | null, message: string | null, days: number | null, channelId: string | null, url: string | null, listId: string | null, title: string | null }> } };
 
 export type SetAutomationEnabledMutationVariables = Exact<{
   workspaceId: string;
@@ -1091,7 +1396,7 @@ export type SetAutomationEnabledMutationVariables = Exact<{
 }>;
 
 
-export type SetAutomationEnabledMutation = { setAutomationEnabled: { id: string, spaceId: string, name: string, enabled: boolean, flowJson: string | null, createdById: string | null, runCount: number, lastRunAt: string | null, createdAt: string, trigger: { type: AutomationTriggerType, statusIds: Array<string> | null, categories: Array<StatusCategory> | null, priorities: Array<TaskPriority> | null, days: number | null }, conditions: { listIds: Array<string> | null, priorities: Array<TaskPriority> | null, types: Array<TaskType> | null }, actions: Array<{ type: AutomationActionType, statusId: string | null, priority: TaskPriority | null, userId: string | null, audiences: Array<NotifyAudience> | null, userIds: Array<string> | null, message: string | null, days: number | null, channelId: string | null, url: string | null }> } };
+export type SetAutomationEnabledMutation = { setAutomationEnabled: { id: string, spaceId: string, name: string, enabled: boolean, flowJson: string | null, createdById: string | null, runCount: number, lastRunAt: string | null, createdAt: string, trigger: { type: AutomationTriggerType, statusIds: Array<string> | null, categories: Array<StatusCategory> | null, priorities: Array<TaskPriority> | null, days: number | null, schedule: { frequency: string, time: string, timeZone: string, weekdays: Array<number> | null, monthDay: number | null, runFor: string | null } | null }, conditions: { listIds: Array<string> | null, priorities: Array<TaskPriority> | null, types: Array<TaskType> | null }, actions: Array<{ type: AutomationActionType, statusId: string | null, priority: TaskPriority | null, userId: string | null, audiences: Array<NotifyAudience> | null, userIds: Array<string> | null, message: string | null, days: number | null, channelId: string | null, url: string | null, listId: string | null, title: string | null }> } };
 
 export type DeleteAutomationMutationVariables = Exact<{
   workspaceId: string;
@@ -1120,9 +1425,143 @@ export type RevealAutomationWebhookSecretMutationVariables = Exact<{
 
 export type RevealAutomationWebhookSecretMutation = { revealAutomationWebhookSecret: string };
 
+export type BugIntakeFieldsFragment = { id: string, spaceId: string, publicKey: string, title: string, intro: string, allowedOrigins: Array<string>, widgetEnabled: boolean, portalEnabled: boolean, updatedAt: string };
+
+export type BugShareFieldsFragment = { id: string, scope: string, createdAt: string, expiresAt: string, lastViewedAt: string | null, createdByName: string | null };
+
+export type BugIntakeQueryVariables = Exact<{
+  workspaceId: string;
+  spaceId: string;
+}>;
+
+
+export type BugIntakeQuery = { bugIntake: { id: string, spaceId: string, publicKey: string, title: string, intro: string, allowedOrigins: Array<string>, widgetEnabled: boolean, portalEnabled: boolean, updatedAt: string } | null };
+
+export type SaveBugIntakeMutationVariables = Exact<{
+  workspaceId: string;
+  spaceId: string;
+  input: SaveBugIntakeInput;
+}>;
+
+
+export type SaveBugIntakeMutation = { saveBugIntake: { id: string, spaceId: string, publicKey: string, title: string, intro: string, allowedOrigins: Array<string>, widgetEnabled: boolean, portalEnabled: boolean, updatedAt: string } };
+
+export type RotateBugIntakeKeyMutationVariables = Exact<{
+  workspaceId: string;
+  spaceId: string;
+}>;
+
+
+export type RotateBugIntakeKeyMutation = { rotateBugIntakeKey: { id: string, spaceId: string, publicKey: string, title: string, intro: string, allowedOrigins: Array<string>, widgetEnabled: boolean, portalEnabled: boolean, updatedAt: string } };
+
+export type BugSharesQueryVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+}>;
+
+
+export type BugSharesQuery = { bugShares: Array<{ id: string, scope: string, createdAt: string, expiresAt: string, lastViewedAt: string | null, createdByName: string | null }> };
+
+export type CreateBugShareMutationVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+  days: number;
+}>;
+
+
+export type CreateBugShareMutation = { createBugShare: { path: string, share: { id: string, scope: string, createdAt: string, expiresAt: string, lastViewedAt: string | null, createdByName: string | null } } };
+
+export type RevokeBugShareMutationVariables = Exact<{
+  workspaceId: string;
+  shareId: string;
+}>;
+
+
+export type RevokeBugShareMutation = { revokeBugShare: boolean };
+
+export type BugFieldsFragment = { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> };
+
+export type BugsQueryVariables = Exact<{
+  workspaceId: string;
+  spaceId: string;
+  filter?: BugFilterInput | null | undefined;
+}>;
+
+
+export type BugsQuery = { bugs: Array<{ taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> }> };
+
+export type BugQueryVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+}>;
+
+
+export type BugQuery = { bug: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
+
+export type BugCaptureQueryVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+}>;
+
+
+export type BugCaptureQuery = { bugCapture: string };
+
+export type SimilarBugsQueryVariables = Exact<{
+  workspaceId: string;
+  spaceId: string;
+  title: string;
+  excludeTaskId?: string | null | undefined;
+}>;
+
+
+export type SimilarBugsQuery = { similarBugs: Array<{ taskId: string, number: number, title: string, qaState: string, score: number }> };
+
+export type ReportBugMutationVariables = Exact<{
+  workspaceId: string;
+  input: ReportBugInput;
+}>;
+
+
+export type ReportBugMutation = { reportBug: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
+
+export type UpdateBugMutationVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+  input: UpdateBugInput;
+}>;
+
+
+export type UpdateBugMutation = { updateBug: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
+
+export type SetBugQaStateMutationVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+  state: string;
+}>;
+
+
+export type SetBugQaStateMutation = { setBugQaState: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
+
+export type MarkBugDuplicateMutationVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+  ofTaskId: string;
+}>;
+
+
+export type MarkBugDuplicateMutation = { markBugDuplicate: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
+
+export type BugFixContextQueryVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+}>;
+
+
+export type BugFixContextQuery = { bugFixContext: string };
+
 export type ChatChannelFieldsFragment = { id: string, kind: string, name: string | null, topic: string, archived: boolean, myRole: string | null, muted: boolean, memberCount: number, unreadCount: number, lastMessageAt: string | null, createdAt: string, dmMembers: Array<{ id: string, name: string }> };
 
-export type ChatMessageFieldsFragment = { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string }> };
+export type ChatMessageFieldsFragment = { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string, thumbnailUrl: string | null }> };
 
 export type ChatChannelsQueryVariables = Exact<{
   workspaceId: string;
@@ -1164,7 +1603,7 @@ export type ChatMessagesQueryVariables = Exact<{
 }>;
 
 
-export type ChatMessagesQuery = { chatMessages: { cursor: string | null, items: Array<{ id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string }> }> } };
+export type ChatMessagesQuery = { chatMessages: { cursor: string | null, items: Array<{ id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string, thumbnailUrl: string | null }> }> } };
 
 export type ChatMessageQueryVariables = Exact<{
   workspaceId: string;
@@ -1172,7 +1611,7 @@ export type ChatMessageQueryVariables = Exact<{
 }>;
 
 
-export type ChatMessageQuery = { chatMessage: { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string }> } };
+export type ChatMessageQuery = { chatMessage: { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string, thumbnailUrl: string | null }> } };
 
 export type ChatThreadQueryVariables = Exact<{
   workspaceId: string;
@@ -1182,7 +1621,7 @@ export type ChatThreadQueryVariables = Exact<{
 }>;
 
 
-export type ChatThreadQuery = { chatThread: { cursor: string | null, items: Array<{ id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string }> }> } };
+export type ChatThreadQuery = { chatThread: { cursor: string | null, items: Array<{ id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string, thumbnailUrl: string | null }> }> } };
 
 export type CreateChatChannelMutationVariables = Exact<{
   workspaceId: string;
@@ -1276,7 +1715,7 @@ export type SendChatMessageMutationVariables = Exact<{
 }>;
 
 
-export type SendChatMessageMutation = { sendChatMessage: { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string }> } };
+export type SendChatMessageMutation = { sendChatMessage: { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string, thumbnailUrl: string | null }> } };
 
 export type EditChatMessageMutationVariables = Exact<{
   workspaceId: string;
@@ -1285,7 +1724,7 @@ export type EditChatMessageMutationVariables = Exact<{
 }>;
 
 
-export type EditChatMessageMutation = { editChatMessage: { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string }> } };
+export type EditChatMessageMutation = { editChatMessage: { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string, thumbnailUrl: string | null }> } };
 
 export type DeleteChatMessageMutationVariables = Exact<{
   workspaceId: string;
@@ -1301,7 +1740,7 @@ export type CreateTaskFromChatMessageMutationVariables = Exact<{
 }>;
 
 
-export type CreateTaskFromChatMessageMutation = { createTaskFromChatMessage: { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string }> } };
+export type CreateTaskFromChatMessageMutation = { createTaskFromChatMessage: { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string, thumbnailUrl: string | null }> } };
 
 export type ToggleChatReactionMutationVariables = Exact<{
   workspaceId: string;
@@ -1310,7 +1749,7 @@ export type ToggleChatReactionMutationVariables = Exact<{
 }>;
 
 
-export type ToggleChatReactionMutation = { toggleChatReaction: { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string }> } };
+export type ToggleChatReactionMutation = { toggleChatReaction: { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string, thumbnailUrl: string | null }> } };
 
 export type ChatTypingMutationVariables = Exact<{
   workspaceId: string;
@@ -1328,7 +1767,7 @@ export type SearchChatMessagesQueryVariables = Exact<{
 }>;
 
 
-export type SearchChatMessagesQuery = { searchChatMessages: Array<{ channelKind: string, channelName: string | null, message: { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string }> } }> };
+export type SearchChatMessagesQuery = { searchChatMessages: Array<{ channelKind: string, channelName: string | null, message: { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string, thumbnailUrl: string | null }> } }> };
 
 export type RequestChatUploadMutationVariables = Exact<{
   workspaceId: string;
@@ -1344,7 +1783,7 @@ export type CompleteChatUploadMutationVariables = Exact<{
 }>;
 
 
-export type CompleteChatUploadMutation = { completeChatUpload: { error: string | null, attachment: { id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string } | null } };
+export type CompleteChatUploadMutation = { completeChatUpload: { error: string | null, attachment: { id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string, thumbnailUrl: string | null } | null } };
 
 export type DiscardChatUploadMutationVariables = Exact<{
   workspaceId: string;
@@ -1360,7 +1799,7 @@ export type TaskChatMessagesQueryVariables = Exact<{
 }>;
 
 
-export type TaskChatMessagesQuery = { taskChatMessages: Array<{ channelKind: string, channelName: string | null, message: { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string }> } }> };
+export type TaskChatMessagesQuery = { taskChatMessages: Array<{ channelKind: string, channelName: string | null, message: { id: string, channelId: string, parentId: string | null, authorId: string | null, authorName: string | null, kind: string, body: string, taskId: string | null, replyCount: number, lastReplyAt: string | null, editedAt: string | null, deleted: boolean, createdAt: string, reactions: Array<{ emoji: string, count: number, mine: boolean, names: Array<string> }>, attachments: Array<{ id: string, fileName: string, contentType: string, size: number, isImage: boolean, url: string, thumbnailUrl: string | null }> } }> };
 
 export type ChatRetentionQueryVariables = Exact<{
   workspaceId: string;
@@ -1440,13 +1879,22 @@ export type OfficeMeetingRoomMutationVariables = Exact<{
 
 export type OfficeMeetingRoomMutation = { officeMeetingRoom: string };
 
+export type ExportChatChannelMutationVariables = Exact<{
+  workspaceId: string;
+  channelId: string;
+  format: string;
+}>;
+
+
+export type ExportChatChannelMutation = { exportChatChannel: { fileName: string, contentType: string, content: string, messages: number, truncated: boolean } };
+
 export type CommentsQueryVariables = Exact<{
   workspaceId: string;
   taskId: string;
 }>;
 
 
-export type CommentsQuery = { comments: Array<{ id: string, taskId: string, authorId: string, authorName: string, body: string, createdAt: string, updatedAt: string }> };
+export type CommentsQuery = { comments: Array<{ id: string, taskId: string, authorId: string, authorName: string, body: string, agent: string | null, createdAt: string, updatedAt: string }> };
 
 export type CreateCommentMutationVariables = Exact<{
   workspaceId: string;
@@ -1455,7 +1903,7 @@ export type CreateCommentMutationVariables = Exact<{
 }>;
 
 
-export type CreateCommentMutation = { createComment: { id: string, taskId: string, authorId: string, authorName: string, body: string, createdAt: string, updatedAt: string } };
+export type CreateCommentMutation = { createComment: { id: string, taskId: string, authorId: string, authorName: string, body: string, agent: string | null, createdAt: string, updatedAt: string } };
 
 export type UpdateCommentMutationVariables = Exact<{
   workspaceId: string;
@@ -1464,7 +1912,7 @@ export type UpdateCommentMutationVariables = Exact<{
 }>;
 
 
-export type UpdateCommentMutation = { updateComment: { id: string, taskId: string, authorId: string, authorName: string, body: string, createdAt: string, updatedAt: string } };
+export type UpdateCommentMutation = { updateComment: { id: string, taskId: string, authorId: string, authorName: string, body: string, agent: string | null, createdAt: string, updatedAt: string } };
 
 export type DeleteCommentMutationVariables = Exact<{
   workspaceId: string;
@@ -1568,6 +2016,29 @@ export type DeleteDocumentMutationVariables = Exact<{
 
 export type DeleteDocumentMutation = { deleteDocument: boolean };
 
+export type DocTemplatesQueryVariables = Exact<{
+  workspaceId: string;
+}>;
+
+
+export type DocTemplatesQuery = { docTemplates: Array<{ id: string, name: string, description: string, icon: IconKey | null, content: string, builtIn: boolean, createdById: string | null, createdAt: string | null }> };
+
+export type SaveDocTemplateMutationVariables = Exact<{
+  workspaceId: string;
+  input: SaveDocTemplateInput;
+}>;
+
+
+export type SaveDocTemplateMutation = { saveDocTemplate: { id: string, name: string, description: string, icon: IconKey | null, content: string, builtIn: boolean, createdById: string | null, createdAt: string | null } };
+
+export type DeleteDocTemplateMutationVariables = Exact<{
+  workspaceId: string;
+  templateId: string;
+}>;
+
+
+export type DeleteDocTemplateMutation = { deleteDocTemplate: boolean };
+
 export type FormSchemasQueryVariables = Exact<{
   names?: Array<string> | string | null | undefined;
 }>;
@@ -1596,15 +2067,15 @@ export type TaskListFieldsFragment = { id: string, spaceId: string, folderId: st
 
 export type FolderFieldsFragment = { id: string, spaceId: string, parentId: string | null, name: string, color: string | null, icon: IconKey | null, position: number, createdAt: string };
 
-export type TaskStatusFieldsFragment = { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number };
+export type TaskStatusFieldsFragment = { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null };
 
-export type TaskFieldsFragment = { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number } };
+export type TaskFieldsFragment = { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null };
 
 export type CustomFieldFieldsFragment = { id: string, spaceId: string | null, entity: CustomFieldEntity, name: string, type: CustomFieldType, required: boolean, position: number, options: Array<{ id: string, label: string, color: string | null }> };
 
-export type CommentFieldsFragment = { id: string, taskId: string, authorId: string, authorName: string, body: string, createdAt: string, updatedAt: string };
+export type CommentFieldsFragment = { id: string, taskId: string, authorId: string, authorName: string, body: string, agent: string | null, createdAt: string, updatedAt: string };
 
-export type SprintFieldsFragment = { id: string, spaceId: string, name: string, goal: string, status: SprintStatus, startDate: string, endDate: string, completedAt: string | null, totalTasks: number, doneTasks: number, committedTasks: number | null };
+export type SprintFieldsFragment = { id: string, spaceId: string, name: string, goal: string, status: SprintStatus, startDate: string, endDate: string, completedAt: string | null, totalTasks: number, doneTasks: number, committedTasks: number | null, totalPoints: number, donePoints: number, committedPoints: number | null, startedAt: string | null };
 
 export type DocumentSummaryFieldsFragment = { id: string, spaceId: string | null, parentId: string | null, kind: DocKind, title: string, icon: IconKey | null, position: number, createdById: string, updatedAt: string };
 
@@ -1626,7 +2097,7 @@ export type AdminUserFieldsFragment = { id: string, name: string, email: string,
 
 export type AdminWorkspaceFieldsFragment = { id: string, name: string, ownerId: string, ownerName: string, memberCount: number, createdAt: string };
 
-export type NotificationFieldsFragment = { id: string, kind: NotificationKind, actorId: string | null, actorName: string | null, entityType: string, entityId: string, taskId: string | null, subject: string, excerpt: string, readAt: string | null, createdAt: string };
+export type NotificationFieldsFragment = { id: string, kind: NotificationKind, actorId: string | null, actorName: string | null, entityType: string, entityId: string, taskId: string | null, subject: string, excerpt: string, readAt: string | null, snoozedUntil: string | null, createdAt: string };
 
 export type ResourceSchemaFieldsFragment = { resource: string, label: string, logic: Array<LogicOperator>, searchable: boolean, defaultPageSize: number, maxPageSize: number, defaultSort: Array<{ field: string, direction: SortDirection }>, limits: { maxDepth: number, maxConditions: number, maxListValues: number, maxSortFields: number }, fields: Array<{ name: string, label: string, type: FieldType, operators: Array<FilterOperator>, sortable: boolean, defaultVisible: boolean, keyed: boolean, display: string | null, width: number | null, options: Array<{ value: string, label: string, color: string | null }> | null }> };
 
@@ -1792,14 +2263,14 @@ export type LeaveCalendarQueryVariables = Exact<{
 
 export type LeaveCalendarQuery = { leaveCalendar: Array<{ userId: string, startDate: string, endDate: string }> };
 
-export type AttendanceShiftFieldsFragment = { id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, breaks: Array<{ start: string, end: string | null }> };
+export type AttendanceShiftFieldsFragment = { id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, correctedAt: string | null, correctedById: string | null, correctionReason: string | null, breaks: Array<{ start: string, end: string | null }> };
 
 export type MyAttendanceQueryVariables = Exact<{
   workspaceId: string;
 }>;
 
 
-export type MyAttendanceQuery = { myAttendance: { current: { id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, breaks: Array<{ start: string, end: string | null }> } | null, recent: Array<{ id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, breaks: Array<{ start: string, end: string | null }> }> } };
+export type MyAttendanceQuery = { myAttendance: { current: { id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, correctedAt: string | null, correctedById: string | null, correctionReason: string | null, breaks: Array<{ start: string, end: string | null }> } | null, recent: Array<{ id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, correctedAt: string | null, correctedById: string | null, correctionReason: string | null, breaks: Array<{ start: string, end: string | null }> }> } };
 
 export type TeamAttendanceQueryVariables = Exact<{
   workspaceId: string;
@@ -1808,44 +2279,63 @@ export type TeamAttendanceQueryVariables = Exact<{
 }>;
 
 
-export type TeamAttendanceQuery = { teamAttendance: Array<{ id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, breaks: Array<{ start: string, end: string | null }> }> };
+export type TeamAttendanceQuery = { teamAttendance: Array<{ id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, correctedAt: string | null, correctedById: string | null, correctionReason: string | null, breaks: Array<{ start: string, end: string | null }> }> };
 
 export type ClockInMutationVariables = Exact<{
   workspaceId: string;
 }>;
 
 
-export type ClockInMutation = { clockIn: { id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, breaks: Array<{ start: string, end: string | null }> } };
+export type ClockInMutation = { clockIn: { id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, correctedAt: string | null, correctedById: string | null, correctionReason: string | null, breaks: Array<{ start: string, end: string | null }> } };
 
 export type ClockOutMutationVariables = Exact<{
   workspaceId: string;
 }>;
 
 
-export type ClockOutMutation = { clockOut: { id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, breaks: Array<{ start: string, end: string | null }> } };
+export type ClockOutMutation = { clockOut: { id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, correctedAt: string | null, correctedById: string | null, correctionReason: string | null, breaks: Array<{ start: string, end: string | null }> } };
 
 export type StartBreakMutationVariables = Exact<{
   workspaceId: string;
 }>;
 
 
-export type StartBreakMutation = { startBreak: { id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, breaks: Array<{ start: string, end: string | null }> } };
+export type StartBreakMutation = { startBreak: { id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, correctedAt: string | null, correctedById: string | null, correctionReason: string | null, breaks: Array<{ start: string, end: string | null }> } };
 
 export type EndBreakMutationVariables = Exact<{
   workspaceId: string;
 }>;
 
 
-export type EndBreakMutation = { endBreak: { id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, breaks: Array<{ start: string, end: string | null }> } };
+export type EndBreakMutation = { endBreak: { id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, correctedAt: string | null, correctedById: string | null, correctionReason: string | null, breaks: Array<{ start: string, end: string | null }> } };
 
-export type GithubConnectionFieldsFragment = { id: string, repo: string, taskPrefix: string, webhookPath: string, createdById: string | null, lastDeliveryAt: string | null, lastDeliveryStatus: string | null, createdAt: string, sync: { onOpened: StatusCategory | null, onMerged: StatusCategory | null, onClosed: StatusCategory | null } };
+export type ExportAttendanceMutationVariables = Exact<{
+  workspaceId: string;
+  from: string;
+  to: string;
+  timeZone: string;
+}>;
+
+
+export type ExportAttendanceMutation = { exportAttendance: { fileName: string, content: string, shifts: number, truncated: boolean } };
+
+export type CorrectAttendanceShiftMutationVariables = Exact<{
+  workspaceId: string;
+  shiftId: string;
+  input: CorrectAttendanceShiftInput;
+}>;
+
+
+export type CorrectAttendanceShiftMutation = { correctAttendanceShift: { id: string, userId: string, startedAt: string, endedAt: string | null, onBreak: boolean, workedMinutes: number, correctedAt: string | null, correctedById: string | null, correctionReason: string | null, breaks: Array<{ start: string, end: string | null }> } };
+
+export type GithubConnectionFieldsFragment = { id: string, repo: string, taskPrefix: string, webhookPath: string, createdById: string | null, lastDeliveryAt: string | null, lastDeliveryStatus: string | null, viaApp: boolean, createdAt: string, sync: { onOpened: StatusCategory | null, onMerged: StatusCategory | null, onClosed: StatusCategory | null, labelsFieldId: string | null } };
 
 export type GithubConnectionsQueryVariables = Exact<{
   workspaceId: string;
 }>;
 
 
-export type GithubConnectionsQuery = { githubConnections: Array<{ id: string, repo: string, taskPrefix: string, webhookPath: string, createdById: string | null, lastDeliveryAt: string | null, lastDeliveryStatus: string | null, createdAt: string, sync: { onOpened: StatusCategory | null, onMerged: StatusCategory | null, onClosed: StatusCategory | null } }> };
+export type GithubConnectionsQuery = { githubConnections: Array<{ id: string, repo: string, taskPrefix: string, webhookPath: string, createdById: string | null, lastDeliveryAt: string | null, lastDeliveryStatus: string | null, viaApp: boolean, createdAt: string, sync: { onOpened: StatusCategory | null, onMerged: StatusCategory | null, onClosed: StatusCategory | null, labelsFieldId: string | null } }> };
 
 export type TaskPullRequestsQueryVariables = Exact<{
   workspaceId: string;
@@ -1861,7 +2351,7 @@ export type ConnectGithubMutationVariables = Exact<{
 }>;
 
 
-export type ConnectGithubMutation = { connectGithub: { webhookSecret: string, connection: { id: string, repo: string, taskPrefix: string, webhookPath: string, createdById: string | null, lastDeliveryAt: string | null, lastDeliveryStatus: string | null, createdAt: string, sync: { onOpened: StatusCategory | null, onMerged: StatusCategory | null, onClosed: StatusCategory | null } } } };
+export type ConnectGithubMutation = { connectGithub: { webhookSecret: string, connection: { id: string, repo: string, taskPrefix: string, webhookPath: string, createdById: string | null, lastDeliveryAt: string | null, lastDeliveryStatus: string | null, viaApp: boolean, createdAt: string, sync: { onOpened: StatusCategory | null, onMerged: StatusCategory | null, onClosed: StatusCategory | null, labelsFieldId: string | null } } } };
 
 export type UpdateGithubConnectionMutationVariables = Exact<{
   workspaceId: string;
@@ -1870,7 +2360,7 @@ export type UpdateGithubConnectionMutationVariables = Exact<{
 }>;
 
 
-export type UpdateGithubConnectionMutation = { updateGithubConnection: { id: string, repo: string, taskPrefix: string, webhookPath: string, createdById: string | null, lastDeliveryAt: string | null, lastDeliveryStatus: string | null, createdAt: string, sync: { onOpened: StatusCategory | null, onMerged: StatusCategory | null, onClosed: StatusCategory | null } } };
+export type UpdateGithubConnectionMutation = { updateGithubConnection: { id: string, repo: string, taskPrefix: string, webhookPath: string, createdById: string | null, lastDeliveryAt: string | null, lastDeliveryStatus: string | null, viaApp: boolean, createdAt: string, sync: { onOpened: StatusCategory | null, onMerged: StatusCategory | null, onClosed: StatusCategory | null, labelsFieldId: string | null } } };
 
 export type RotateGithubSecretMutationVariables = Exact<{
   workspaceId: string;
@@ -1878,7 +2368,7 @@ export type RotateGithubSecretMutationVariables = Exact<{
 }>;
 
 
-export type RotateGithubSecretMutation = { rotateGithubSecret: { webhookSecret: string, connection: { id: string, repo: string, taskPrefix: string, webhookPath: string, createdById: string | null, lastDeliveryAt: string | null, lastDeliveryStatus: string | null, createdAt: string, sync: { onOpened: StatusCategory | null, onMerged: StatusCategory | null, onClosed: StatusCategory | null } } } };
+export type RotateGithubSecretMutation = { rotateGithubSecret: { webhookSecret: string, connection: { id: string, repo: string, taskPrefix: string, webhookPath: string, createdById: string | null, lastDeliveryAt: string | null, lastDeliveryStatus: string | null, viaApp: boolean, createdAt: string, sync: { onOpened: StatusCategory | null, onMerged: StatusCategory | null, onClosed: StatusCategory | null, labelsFieldId: string | null } } } };
 
 export type DisconnectGithubMutationVariables = Exact<{
   workspaceId: string;
@@ -1937,7 +2427,76 @@ export type ResolveGithubConflictMutationVariables = Exact<{
 
 export type ResolveGithubConflictMutation = { resolveGithubConflict: { id: string, status: { id: string, name: string } } };
 
-export type LayoutFieldsFragment = { pageKey: string, version: number, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> };
+export type GithubAppQueryVariables = Exact<{
+  workspaceId: string;
+}>;
+
+
+export type GithubAppQuery = { githubApp: { enabled: boolean, canInstall: boolean, slug: string | null, webhook: boolean } };
+
+export type GithubAppInstallUrlMutationVariables = Exact<{
+  workspaceId: string;
+}>;
+
+
+export type GithubAppInstallUrlMutation = { githubAppInstallUrl: string };
+
+export type GithubInstallationsQueryVariables = Exact<{
+  workspaceId: string;
+}>;
+
+
+export type GithubInstallationsQuery = { githubInstallations: Array<{ id: string, accountLogin: string, accountType: string, createdAt: string }> };
+
+export type GithubInstallationRepositoriesQueryVariables = Exact<{
+  workspaceId: string;
+  installationId: string;
+}>;
+
+
+export type GithubInstallationRepositoriesQuery = { githubInstallationRepositories: Array<string> };
+
+export type ConnectGithubRepositoryMutationVariables = Exact<{
+  workspaceId: string;
+  input: ConnectGithubRepositoryInput;
+}>;
+
+
+export type ConnectGithubRepositoryMutation = { connectGithubRepository: { id: string, repo: string, taskPrefix: string, webhookPath: string, createdById: string | null, lastDeliveryAt: string | null, lastDeliveryStatus: string | null, viaApp: boolean, createdAt: string, sync: { onOpened: StatusCategory | null, onMerged: StatusCategory | null, onClosed: StatusCategory | null, labelsFieldId: string | null } } };
+
+export type RemoveGithubInstallationMutationVariables = Exact<{
+  workspaceId: string;
+  installationId: string;
+}>;
+
+
+export type RemoveGithubInstallationMutation = { removeGithubInstallation: boolean };
+
+export type TaskGithubIssuesQueryVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+}>;
+
+
+export type TaskGithubIssuesQuery = { taskGithubIssues: Array<{ id: string, connectionId: string, repo: string, number: number, url: string, closed: boolean, pending: boolean, lastError: string | null }> };
+
+export type CreateGithubIssueMutationVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+  connectionId: string;
+}>;
+
+
+export type CreateGithubIssueMutation = { createGithubIssue: { id: string, connectionId: string, repo: string, number: number, url: string, closed: boolean, pending: boolean, lastError: string | null } };
+
+export type GithubIssueRepositoriesQueryVariables = Exact<{
+  workspaceId: string;
+}>;
+
+
+export type GithubIssueRepositoriesQuery = { githubIssueRepositories: Array<{ connectionId: string, repo: string }> };
+
+export type LayoutFieldsFragment = { pageKey: string, version: number, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, breakdownChart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> };
 
 export type MyLayoutQueryVariables = Exact<{
   workspaceId: string;
@@ -1945,7 +2504,7 @@ export type MyLayoutQueryVariables = Exact<{
 }>;
 
 
-export type MyLayoutQuery = { myLayout: { pageKey: string, version: number, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> } | null };
+export type MyLayoutQuery = { myLayout: { pageKey: string, version: number, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, breakdownChart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> } | null };
 
 export type SaveLayoutMutationVariables = Exact<{
   workspaceId: string;
@@ -1953,7 +2512,7 @@ export type SaveLayoutMutationVariables = Exact<{
 }>;
 
 
-export type SaveLayoutMutation = { saveLayout: { pageKey: string, version: number, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> } };
+export type SaveLayoutMutation = { saveLayout: { pageKey: string, version: number, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, breakdownChart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> } };
 
 export type ResetLayoutMutationVariables = Exact<{
   workspaceId: string;
@@ -1963,14 +2522,15 @@ export type ResetLayoutMutationVariables = Exact<{
 
 export type ResetLayoutMutation = { resetLayout: boolean };
 
-export type NamedDashboardFieldsFragment = { id: string, name: string, visibility: string, ownerId: string, mine: boolean, version: number, period: string | null, departmentId: string | null, departmentName: string | null, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> };
+export type NamedDashboardFieldsFragment = { id: string, name: string, visibility: string, ownerId: string, spaceId: string | null, mine: boolean, version: number, period: string | null, departmentId: string | null, departmentName: string | null, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, breakdownChart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> };
 
 export type DashboardsQueryVariables = Exact<{
   workspaceId: string;
+  spaceId?: string | null | undefined;
 }>;
 
 
-export type DashboardsQuery = { dashboards: Array<{ id: string, name: string, visibility: string, ownerId: string, mine: boolean, version: number, period: string | null, departmentId: string | null, departmentName: string | null, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> }> };
+export type DashboardsQuery = { dashboards: Array<{ id: string, name: string, visibility: string, ownerId: string, spaceId: string | null, mine: boolean, version: number, period: string | null, departmentId: string | null, departmentName: string | null, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, breakdownChart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> }> };
 
 export type DashboardTeamsQueryVariables = Exact<{
   workspaceId: string;
@@ -1985,7 +2545,7 @@ export type CreateDashboardMutationVariables = Exact<{
 }>;
 
 
-export type CreateDashboardMutation = { createDashboard: { id: string, name: string, visibility: string, ownerId: string, mine: boolean, version: number, period: string | null, departmentId: string | null, departmentName: string | null, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> } };
+export type CreateDashboardMutation = { createDashboard: { id: string, name: string, visibility: string, ownerId: string, spaceId: string | null, mine: boolean, version: number, period: string | null, departmentId: string | null, departmentName: string | null, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, breakdownChart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> } };
 
 export type UpdateDashboardMutationVariables = Exact<{
   workspaceId: string;
@@ -1994,7 +2554,7 @@ export type UpdateDashboardMutationVariables = Exact<{
 }>;
 
 
-export type UpdateDashboardMutation = { updateDashboard: { id: string, name: string, visibility: string, ownerId: string, mine: boolean, version: number, period: string | null, departmentId: string | null, departmentName: string | null, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> } };
+export type UpdateDashboardMutation = { updateDashboard: { id: string, name: string, visibility: string, ownerId: string, spaceId: string | null, mine: boolean, version: number, period: string | null, departmentId: string | null, departmentName: string | null, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, breakdownChart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> } };
 
 export type SaveDashboardLayoutMutationVariables = Exact<{
   workspaceId: string;
@@ -2003,7 +2563,7 @@ export type SaveDashboardLayoutMutationVariables = Exact<{
 }>;
 
 
-export type SaveDashboardLayoutMutation = { saveDashboardLayout: { id: string, name: string, visibility: string, ownerId: string, mine: boolean, version: number, period: string | null, departmentId: string | null, departmentName: string | null, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> } };
+export type SaveDashboardLayoutMutation = { saveDashboardLayout: { id: string, name: string, visibility: string, ownerId: string, spaceId: string | null, mine: boolean, version: number, period: string | null, departmentId: string | null, departmentName: string | null, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, breakdownChart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> } };
 
 export type DeleteDashboardMutationVariables = Exact<{
   workspaceId: string;
@@ -2019,7 +2579,7 @@ export type MyLayoutVersionsQueryVariables = Exact<{
 }>;
 
 
-export type MyLayoutVersionsQuery = { myLayoutVersions: Array<{ version: number, savedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> }> };
+export type MyLayoutVersionsQuery = { myLayoutVersions: Array<{ version: number, savedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, breakdownChart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> }> };
 
 export type WorkspaceLayoutQueryVariables = Exact<{
   workspaceId: string;
@@ -2027,7 +2587,7 @@ export type WorkspaceLayoutQueryVariables = Exact<{
 }>;
 
 
-export type WorkspaceLayoutQuery = { workspaceLayout: { pageKey: string, updatedAt: string, updatedByName: string | null, locked: boolean, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> } | null };
+export type WorkspaceLayoutQuery = { workspaceLayout: { pageKey: string, updatedAt: string, updatedByName: string | null, locked: boolean, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, breakdownChart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> } | null };
 
 export type SetWorkspaceLayoutMutationVariables = Exact<{
   workspaceId: string;
@@ -2053,6 +2613,47 @@ export type SetWorkspaceLayoutLockedMutationVariables = Exact<{
 
 
 export type SetWorkspaceLayoutLockedMutation = { setWorkspaceLayoutLocked: { pageKey: string, locked: boolean } };
+
+export type MyTeamLayoutQueryVariables = Exact<{
+  workspaceId: string;
+  pageKey: string;
+}>;
+
+
+export type MyTeamLayoutQuery = { myTeamLayout: { departmentId: string, departmentName: string, pageKey: string, updatedAt: string, updatedByName: string | null, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, breakdownChart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> } | null };
+
+export type TeamLayoutTargetsQueryVariables = Exact<{
+  workspaceId: string;
+  pageKey: string;
+}>;
+
+
+export type TeamLayoutTargetsQuery = { teamLayoutTargets: Array<{ departmentId: string, name: string, hasDefault: boolean }> };
+
+export type SetTeamLayoutMutationVariables = Exact<{
+  workspaceId: string;
+  input: SetTeamLayoutInput;
+}>;
+
+
+export type SetTeamLayoutMutation = { setTeamLayout: { departmentId: string, name: string, hasDefault: boolean } };
+
+export type ClearTeamLayoutMutationVariables = Exact<{
+  workspaceId: string;
+  departmentId: string;
+  pageKey: string;
+}>;
+
+
+export type ClearTeamLayoutMutation = { clearTeamLayout: boolean };
+
+export type DashboardVersionsQueryVariables = Exact<{
+  workspaceId: string;
+  dashboardId: string;
+}>;
+
+
+export type DashboardVersionsQuery = { dashboardVersions: Array<{ version: number, savedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, breakdownChart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> }> };
 
 export type ListsQueryVariables = Exact<{
   workspaceId: string;
@@ -2138,6 +2739,13 @@ export type DeleteFolderMutationVariables = Exact<{
 
 export type DeleteFolderMutation = { deleteFolder: boolean };
 
+export type Md2SlidesCatalogQueryVariables = Exact<{
+  workspaceId: string;
+}>;
+
+
+export type Md2SlidesCatalogQuery = { md2slidesCatalog: { source: string, updatedAt: string, templates: Array<{ id: string, name: string, description: string, category: string, author: string, authorGithub: string | null, md: string, accent: string | null }>, contributors: Array<{ github: string, name: string, role: string, templates: number, website: string | null }>, snippets: Array<{ label: string, category: string, md: string }> } };
+
 export type MembersQueryVariables = Exact<{
   workspaceId: string;
 }>;
@@ -2180,12 +2788,14 @@ export type LeaveWorkspaceMutation = { leaveWorkspace: boolean };
 export type NotificationsQueryVariables = Exact<{
   workspaceId: string;
   unreadOnly?: boolean | null | undefined;
+  kinds?: Array<NotificationKind> | NotificationKind | null | undefined;
+  snoozed?: boolean | null | undefined;
   page?: number | null | undefined;
   pageSize?: number | null | undefined;
 }>;
 
 
-export type NotificationsQuery = { notifications: { page: number, pageSize: number, total: number, items: Array<{ id: string, kind: NotificationKind, actorId: string | null, actorName: string | null, entityType: string, entityId: string, taskId: string | null, subject: string, excerpt: string, readAt: string | null, createdAt: string }> } };
+export type NotificationsQuery = { notifications: { page: number, pageSize: number, total: number, items: Array<{ id: string, kind: NotificationKind, actorId: string | null, actorName: string | null, entityType: string, entityId: string, taskId: string | null, subject: string, excerpt: string, readAt: string | null, snoozedUntil: string | null, createdAt: string }> } };
 
 export type UnreadNotificationCountQueryVariables = Exact<{
   workspaceId: string;
@@ -2208,6 +2818,15 @@ export type MarkAllNotificationsReadMutationVariables = Exact<{
 
 
 export type MarkAllNotificationsReadMutation = { markAllNotificationsRead: number };
+
+export type SnoozeNotificationsMutationVariables = Exact<{
+  workspaceId: string;
+  ids: Array<string> | string;
+  until?: string | null | undefined;
+}>;
+
+
+export type SnoozeNotificationsMutation = { snoozeNotifications: number };
 
 export type WorkspaceEventsSubscriptionVariables = Exact<{
   workspaceId: string;
@@ -2487,6 +3106,162 @@ export type ResetPreferencesMutationVariables = Exact<{ [key: string]: never; }>
 
 export type ResetPreferencesMutation = { resetPreferences: { theme: string, accent: string, density: string, radius: string, font: string, sidebarCollapsed: boolean, sidebarWidth: number, sidebarPreset: string, defaultTaskView: string, taskDetailMode: string, dateFormat: string, timeFormat: string, weekStart: number, tables: Array<{ key: string, columns: Array<string>, hidden: Array<string>, pageSize: number | null, widths: Array<{ column: string, width: number }>, sort: Array<{ field: string, direction: SortDirection }> | null }>, savedViews: Array<{ id: string, name: string, resource: string, scope: string | null, where: string | null, columns: Array<string> | null, pinned: boolean, color: string | null, filterJson: string | null, sort: Array<{ field: string, direction: SortDirection }> | null }>, tabs: Array<{ id: string, path: string, title: string, pinned: boolean }> } };
 
+export type QaCaseFieldsFragment = { id: string, spaceId: string, suiteId: string | null, number: number, title: string, preconditions: string, priority: string, type: string, status: string, coversTaskId: string | null, coversTaskTitle: string | null, lastResult: string | null, lastRunAt: string | null, updatedAt: string, steps: Array<{ action: string, expected: string }> };
+
+export type QaPlanFieldsFragment = { id: string, spaceId: string, name: string, description: string, sprintId: string | null, release: string | null, status: string, decidedByName: string | null, decidedAt: string | null, decisionNote: string | null, createdAt: string, counts: { total: number, passed: number, failed: number, blocked: number, skipped: number, notRun: number } };
+
+export type QaPlanCaseFieldsFragment = { caseId: string, number: number, title: string, priority: string, type: string, suiteName: string | null, assigneeId: string | null, result: string | null, runId: string | null, executedAt: string | null, executedByName: string | null, bugTaskId: string | null, bugNumber: number | null, bugQaState: string | null, runs: number };
+
+export type QaSuitesQueryVariables = Exact<{
+  workspaceId: string;
+  spaceId: string;
+}>;
+
+
+export type QaSuitesQuery = { qaSuites: Array<{ id: string, spaceId: string, name: string, description: string, caseCount: number }> };
+
+export type SaveQaSuiteMutationVariables = Exact<{
+  workspaceId: string;
+  spaceId: string;
+  suiteId?: string | null | undefined;
+  name: string;
+  description?: string | null | undefined;
+}>;
+
+
+export type SaveQaSuiteMutation = { saveQaSuite: { id: string, spaceId: string, name: string, description: string, caseCount: number } };
+
+export type DeleteQaSuiteMutationVariables = Exact<{
+  workspaceId: string;
+  suiteId: string;
+}>;
+
+
+export type DeleteQaSuiteMutation = { deleteQaSuite: boolean };
+
+export type QaCasesQueryVariables = Exact<{
+  workspaceId: string;
+  spaceId: string;
+  suiteId?: string | null | undefined;
+  status?: string | null | undefined;
+  search?: string | null | undefined;
+}>;
+
+
+export type QaCasesQuery = { qaCases: Array<{ id: string, spaceId: string, suiteId: string | null, number: number, title: string, preconditions: string, priority: string, type: string, status: string, coversTaskId: string | null, coversTaskTitle: string | null, lastResult: string | null, lastRunAt: string | null, updatedAt: string, steps: Array<{ action: string, expected: string }> }> };
+
+export type QaCaseRunsQueryVariables = Exact<{
+  workspaceId: string;
+  caseId: string;
+}>;
+
+
+export type QaCaseRunsQuery = { qaCaseRuns: Array<{ id: string, planId: string, planName: string, caseId: string, result: string, actual: string, environment: string | null, build: string | null, bugTaskId: string | null, bugNumber: number | null, retestOf: string | null, executedByName: string | null, executedAt: string, stepResults: Array<{ result: string, actual: string }> }> };
+
+export type SaveQaCaseMutationVariables = Exact<{
+  workspaceId: string;
+  spaceId: string;
+  caseId?: string | null | undefined;
+  input: SaveQaCaseInput;
+}>;
+
+
+export type SaveQaCaseMutation = { saveQaCase: { id: string, spaceId: string, suiteId: string | null, number: number, title: string, preconditions: string, priority: string, type: string, status: string, coversTaskId: string | null, coversTaskTitle: string | null, lastResult: string | null, lastRunAt: string | null, updatedAt: string, steps: Array<{ action: string, expected: string }> } };
+
+export type DeleteQaCaseMutationVariables = Exact<{
+  workspaceId: string;
+  caseId: string;
+}>;
+
+
+export type DeleteQaCaseMutation = { deleteQaCase: boolean };
+
+export type QaPlansQueryVariables = Exact<{
+  workspaceId: string;
+  spaceId: string;
+}>;
+
+
+export type QaPlansQuery = { qaPlans: Array<{ id: string, spaceId: string, name: string, description: string, sprintId: string | null, release: string | null, status: string, decidedByName: string | null, decidedAt: string | null, decisionNote: string | null, createdAt: string, counts: { total: number, passed: number, failed: number, blocked: number, skipped: number, notRun: number } }> };
+
+export type QaPlanCasesQueryVariables = Exact<{
+  workspaceId: string;
+  planId: string;
+}>;
+
+
+export type QaPlanCasesQuery = { qaPlanCases: Array<{ caseId: string, number: number, title: string, priority: string, type: string, suiteName: string | null, assigneeId: string | null, result: string | null, runId: string | null, executedAt: string | null, executedByName: string | null, bugTaskId: string | null, bugNumber: number | null, bugQaState: string | null, runs: number }> };
+
+export type SaveQaPlanMutationVariables = Exact<{
+  workspaceId: string;
+  spaceId: string;
+  planId?: string | null | undefined;
+  input: SaveQaPlanInput;
+}>;
+
+
+export type SaveQaPlanMutation = { saveQaPlan: { id: string, spaceId: string, name: string, description: string, sprintId: string | null, release: string | null, status: string, decidedByName: string | null, decidedAt: string | null, decisionNote: string | null, createdAt: string, counts: { total: number, passed: number, failed: number, blocked: number, skipped: number, notRun: number } } };
+
+export type DeleteQaPlanMutationVariables = Exact<{
+  workspaceId: string;
+  planId: string;
+}>;
+
+
+export type DeleteQaPlanMutation = { deleteQaPlan: boolean };
+
+export type AddQaPlanCasesMutationVariables = Exact<{
+  workspaceId: string;
+  planId: string;
+  input: AddQaPlanCasesInput;
+}>;
+
+
+export type AddQaPlanCasesMutation = { addQaPlanCases: number };
+
+export type RemoveQaPlanCaseMutationVariables = Exact<{
+  workspaceId: string;
+  planId: string;
+  caseId: string;
+}>;
+
+
+export type RemoveQaPlanCaseMutation = { removeQaPlanCase: boolean };
+
+export type RecordQaRunMutationVariables = Exact<{
+  workspaceId: string;
+  input: RecordQaRunInput;
+}>;
+
+
+export type RecordQaRunMutation = { recordQaRun: { caseId: string, number: number, title: string, priority: string, type: string, suiteName: string | null, assigneeId: string | null, result: string | null, runId: string | null, executedAt: string | null, executedByName: string | null, bugTaskId: string | null, bugNumber: number | null, bugQaState: string | null, runs: number } };
+
+export type DecideQaPlanMutationVariables = Exact<{
+  workspaceId: string;
+  planId: string;
+  decision: string;
+  note?: string | null | undefined;
+}>;
+
+
+export type DecideQaPlanMutation = { decideQaPlan: { id: string, spaceId: string, name: string, description: string, sprintId: string | null, release: string | null, status: string, decidedByName: string | null, decidedAt: string | null, decisionNote: string | null, createdAt: string, counts: { total: number, passed: number, failed: number, blocked: number, skipped: number, notRun: number } } };
+
+export type QaReadinessQueryVariables = Exact<{
+  workspaceId: string;
+  planId: string;
+}>;
+
+
+export type QaReadinessQuery = { qaReadiness: { ready: boolean, checks: Array<{ key: string, ok: boolean, detail: string }>, openBugs: Array<{ taskId: string, number: number, title: string, severity: string, qaState: string }>, plan: { id: string, spaceId: string, name: string, description: string, sprintId: string | null, release: string | null, status: string, decidedByName: string | null, decidedAt: string | null, decisionNote: string | null, createdAt: string, counts: { total: number, passed: number, failed: number, blocked: number, skipped: number, notRun: number } } } };
+
+export type QaCoverageQueryVariables = Exact<{
+  workspaceId: string;
+  spaceId: string;
+}>;
+
+
+export type QaCoverageQuery = { qaCoverage: { features: number, coveredFeatures: number, cases: number, readyCases: number, neverRun: number, uncovered: Array<{ taskId: string, number: number, title: string }>, flaky: Array<{ caseId: string, number: number, title: string }> } };
+
 export type ResourceSchemaQueryVariables = Exact<{
   workspaceId: string;
   resource: string;
@@ -2510,7 +3285,7 @@ export type SearchTasksQueryVariables = Exact<{
 }>;
 
 
-export type SearchTasksQuery = { searchTasks: { page: number, pageSize: number, total: number, items: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number } }> } };
+export type SearchTasksQuery = { searchTasks: { page: number, pageSize: number, total: number, items: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null }> } };
 
 export type SearchMembersQueryVariables = Exact<{
   workspaceId: string;
@@ -2598,7 +3373,7 @@ export type SprintsQueryVariables = Exact<{
 }>;
 
 
-export type SprintsQuery = { sprints: Array<{ id: string, spaceId: string, name: string, goal: string, status: SprintStatus, startDate: string, endDate: string, completedAt: string | null, totalTasks: number, doneTasks: number, committedTasks: number | null }> };
+export type SprintsQuery = { sprints: Array<{ id: string, spaceId: string, name: string, goal: string, status: SprintStatus, startDate: string, endDate: string, completedAt: string | null, totalTasks: number, doneTasks: number, committedTasks: number | null, totalPoints: number, donePoints: number, committedPoints: number | null, startedAt: string | null }> };
 
 export type SprintQueryVariables = Exact<{
   workspaceId: string;
@@ -2606,7 +3381,7 @@ export type SprintQueryVariables = Exact<{
 }>;
 
 
-export type SprintQuery = { sprint: { id: string, spaceId: string, name: string, goal: string, status: SprintStatus, startDate: string, endDate: string, completedAt: string | null, totalTasks: number, doneTasks: number, committedTasks: number | null } };
+export type SprintQuery = { sprint: { id: string, spaceId: string, name: string, goal: string, status: SprintStatus, startDate: string, endDate: string, completedAt: string | null, totalTasks: number, doneTasks: number, committedTasks: number | null, totalPoints: number, donePoints: number, committedPoints: number | null, startedAt: string | null } };
 
 export type CreateSprintMutationVariables = Exact<{
   workspaceId: string;
@@ -2615,7 +3390,7 @@ export type CreateSprintMutationVariables = Exact<{
 }>;
 
 
-export type CreateSprintMutation = { createSprint: { id: string, spaceId: string, name: string, goal: string, status: SprintStatus, startDate: string, endDate: string, completedAt: string | null, totalTasks: number, doneTasks: number, committedTasks: number | null } };
+export type CreateSprintMutation = { createSprint: { id: string, spaceId: string, name: string, goal: string, status: SprintStatus, startDate: string, endDate: string, completedAt: string | null, totalTasks: number, doneTasks: number, committedTasks: number | null, totalPoints: number, donePoints: number, committedPoints: number | null, startedAt: string | null } };
 
 export type UpdateSprintMutationVariables = Exact<{
   workspaceId: string;
@@ -2624,7 +3399,7 @@ export type UpdateSprintMutationVariables = Exact<{
 }>;
 
 
-export type UpdateSprintMutation = { updateSprint: { id: string, spaceId: string, name: string, goal: string, status: SprintStatus, startDate: string, endDate: string, completedAt: string | null, totalTasks: number, doneTasks: number, committedTasks: number | null } };
+export type UpdateSprintMutation = { updateSprint: { id: string, spaceId: string, name: string, goal: string, status: SprintStatus, startDate: string, endDate: string, completedAt: string | null, totalTasks: number, doneTasks: number, committedTasks: number | null, totalPoints: number, donePoints: number, committedPoints: number | null, startedAt: string | null } };
 
 export type DeleteSprintMutationVariables = Exact<{
   workspaceId: string;
@@ -2640,7 +3415,7 @@ export type StartSprintMutationVariables = Exact<{
 }>;
 
 
-export type StartSprintMutation = { startSprint: { id: string, spaceId: string, name: string, goal: string, status: SprintStatus, startDate: string, endDate: string, completedAt: string | null, totalTasks: number, doneTasks: number, committedTasks: number | null } };
+export type StartSprintMutation = { startSprint: { id: string, spaceId: string, name: string, goal: string, status: SprintStatus, startDate: string, endDate: string, completedAt: string | null, totalTasks: number, doneTasks: number, committedTasks: number | null, totalPoints: number, donePoints: number, committedPoints: number | null, startedAt: string | null } };
 
 export type CompleteSprintMutationVariables = Exact<{
   workspaceId: string;
@@ -2650,7 +3425,15 @@ export type CompleteSprintMutationVariables = Exact<{
 }>;
 
 
-export type CompleteSprintMutation = { completeSprint: { id: string, spaceId: string, name: string, goal: string, status: SprintStatus, startDate: string, endDate: string, completedAt: string | null, totalTasks: number, doneTasks: number, committedTasks: number | null } };
+export type CompleteSprintMutation = { completeSprint: { id: string, spaceId: string, name: string, goal: string, status: SprintStatus, startDate: string, endDate: string, completedAt: string | null, totalTasks: number, doneTasks: number, committedTasks: number | null, totalPoints: number, donePoints: number, committedPoints: number | null, startedAt: string | null } };
+
+export type SprintReportQueryVariables = Exact<{
+  workspaceId: string;
+  sprintId: string;
+}>;
+
+
+export type SprintReportQuery = { sprintReport: { sprintId: string, name: string, goal: string, status: SprintStatus, startDate: string, endDate: string, startedAt: string | null, completedAt: string | null, hasStartSnapshot: boolean, unestimated: number, committed: { tasks: number, points: number }, completed: { tasks: number, points: number }, cancelled: { tasks: number, points: number }, notCompleted: { tasks: number, points: number }, added: { tasks: number, points: number }, removed: { tasks: number, points: number }, items: Array<{ taskId: string | null, number: number, title: string, points: number | null, outcome: SprintReportOutcome, added: boolean, removed: boolean, movedTo: string | null }> } };
 
 export type StatusesQueryVariables = Exact<{
   workspaceId: string;
@@ -2658,14 +3441,14 @@ export type StatusesQueryVariables = Exact<{
 }>;
 
 
-export type StatusesQuery = { statuses: Array<{ id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number }> };
+export type StatusesQuery = { statuses: Array<{ id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }> };
 
 export type WorkspaceStatusesQueryVariables = Exact<{
   workspaceId: string;
 }>;
 
 
-export type WorkspaceStatusesQuery = { workspaceStatuses: Array<{ id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number }> };
+export type WorkspaceStatusesQuery = { workspaceStatuses: Array<{ id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }> };
 
 export type CreateStatusMutationVariables = Exact<{
   workspaceId: string;
@@ -2674,7 +3457,7 @@ export type CreateStatusMutationVariables = Exact<{
 }>;
 
 
-export type CreateStatusMutation = { createStatus: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number } };
+export type CreateStatusMutation = { createStatus: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null } };
 
 export type UpdateStatusMutationVariables = Exact<{
   workspaceId: string;
@@ -2683,7 +3466,7 @@ export type UpdateStatusMutationVariables = Exact<{
 }>;
 
 
-export type UpdateStatusMutation = { updateStatus: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number } };
+export type UpdateStatusMutation = { updateStatus: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null } };
 
 export type DeleteStatusMutationVariables = Exact<{
   workspaceId: string;
@@ -2701,7 +3484,7 @@ export type ReorderStatusesMutationVariables = Exact<{
 }>;
 
 
-export type ReorderStatusesMutation = { reorderStatuses: Array<{ id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number }> };
+export type ReorderStatusesMutation = { reorderStatuses: Array<{ id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }> };
 
 export type TaskQueryVariables = Exact<{
   workspaceId: string;
@@ -2709,7 +3492,7 @@ export type TaskQueryVariables = Exact<{
 }>;
 
 
-export type TaskQuery = { task: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number } } };
+export type TaskQuery = { task: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
 
 export type SprintTasksQueryVariables = Exact<{
   workspaceId: string;
@@ -2717,7 +3500,7 @@ export type SprintTasksQueryVariables = Exact<{
 }>;
 
 
-export type SprintTasksQuery = { sprintTasks: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number } }> };
+export type SprintTasksQuery = { sprintTasks: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null }> };
 
 export type BacklogQueryVariables = Exact<{
   workspaceId: string;
@@ -2725,7 +3508,7 @@ export type BacklogQueryVariables = Exact<{
 }>;
 
 
-export type BacklogQuery = { backlog: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number } }> };
+export type BacklogQuery = { backlog: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null }> };
 
 export type CreateTaskMutationVariables = Exact<{
   workspaceId: string;
@@ -2734,7 +3517,7 @@ export type CreateTaskMutationVariables = Exact<{
 }>;
 
 
-export type CreateTaskMutation = { createTask: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number } } };
+export type CreateTaskMutation = { createTask: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
 
 export type CreateTaskInSpaceMutationVariables = Exact<{
   workspaceId: string;
@@ -2743,7 +3526,7 @@ export type CreateTaskInSpaceMutationVariables = Exact<{
 }>;
 
 
-export type CreateTaskInSpaceMutation = { createTaskInSpace: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number } } };
+export type CreateTaskInSpaceMutation = { createTaskInSpace: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
 
 export type UpdateTaskMutationVariables = Exact<{
   workspaceId: string;
@@ -2752,7 +3535,7 @@ export type UpdateTaskMutationVariables = Exact<{
 }>;
 
 
-export type UpdateTaskMutation = { updateTask: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number } } };
+export type UpdateTaskMutation = { updateTask: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
 
 export type DeleteTaskMutationVariables = Exact<{
   workspaceId: string;
@@ -2768,7 +3551,7 @@ export type TaskByNumberQueryVariables = Exact<{
 }>;
 
 
-export type TaskByNumberQuery = { taskByNumber: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number } } };
+export type TaskByNumberQuery = { taskByNumber: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
 
 export type SubtasksQueryVariables = Exact<{
   workspaceId: string;
@@ -2776,7 +3559,7 @@ export type SubtasksQueryVariables = Exact<{
 }>;
 
 
-export type SubtasksQuery = { subtasks: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number } }> };
+export type SubtasksQuery = { subtasks: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null }> };
 
 export type TaskRelationsQueryVariables = Exact<{
   workspaceId: string;
@@ -2784,7 +3567,7 @@ export type TaskRelationsQueryVariables = Exact<{
 }>;
 
 
-export type TaskRelationsQuery = { taskRelations: Array<{ id: string, kind: TaskRelationKind, outgoing: boolean, task: { id: string, number: number, title: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number } } }> };
+export type TaskRelationsQuery = { taskRelations: Array<{ id: string, kind: TaskRelationKind, outgoing: boolean, task: { id: string, number: number, title: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null } } }> };
 
 export type TaskActivityQueryVariables = Exact<{
   workspaceId: string;
@@ -2792,7 +3575,7 @@ export type TaskActivityQueryVariables = Exact<{
 }>;
 
 
-export type TaskActivityQuery = { taskActivity: Array<{ id: string, taskId: string, actorId: string | null, actorName: string | null, kind: string, field: string | null, from: string | null, to: string | null, createdAt: string }> };
+export type TaskActivityQuery = { taskActivity: Array<{ id: string, taskId: string, actorId: string | null, actorName: string | null, agent: string | null, kind: string, field: string | null, from: string | null, to: string | null, createdAt: string }> };
 
 export type TaskWatchersQueryVariables = Exact<{
   workspaceId: string;
@@ -3042,6 +3825,31 @@ export const AccessExplanationFieldsFragmentDoc = new TypedDocumentString(`
   }
 }
     `, {"fragmentName":"AccessExplanationFields"}) as unknown as TypedDocumentString<AccessExplanationFieldsFragment, unknown>;
+export const AiSettingsFieldsFragmentDoc = new TypedDocumentString(`
+    fragment AiSettingsFields on AiSettings {
+  available
+  enabled
+  providerId
+  model
+  providers {
+    id
+    label
+    models
+  }
+  dailyTokens
+  usedToday
+}
+    `, {"fragmentName":"AiSettingsFields"}) as unknown as TypedDocumentString<AiSettingsFieldsFragment, unknown>;
+export const AiSummaryFieldsFragmentDoc = new TypedDocumentString(`
+    fragment AiSummaryFields on AiSummary {
+  text
+  providerLabel
+  model
+  tokens
+  usedToday
+  dailyTokens
+}
+    `, {"fragmentName":"AiSummaryFields"}) as unknown as TypedDocumentString<AiSummaryFieldsFragment, unknown>;
 export const DashboardTaskFieldsFragmentDoc = new TypedDocumentString(`
     fragment DashboardTaskFields on DashboardTask {
   id
@@ -3060,6 +3868,19 @@ export const DashboardTaskFieldsFragmentDoc = new TypedDocumentString(`
   updatedAt
 }
     `, {"fragmentName":"DashboardTaskFields"}) as unknown as TypedDocumentString<DashboardTaskFieldsFragment, unknown>;
+export const ApiTokenFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ApiTokenFields on ApiToken {
+  id
+  name
+  client
+  scopes
+  prefix
+  pending
+  createdAt
+  expiresAt
+  lastUsedAt
+}
+    `, {"fragmentName":"ApiTokenFields"}) as unknown as TypedDocumentString<ApiTokenFieldsFragment, unknown>;
 export const TaskAttachmentFieldsFragmentDoc = new TypedDocumentString(`
     fragment TaskAttachmentFields on TaskAttachment {
   id
@@ -3068,12 +3889,25 @@ export const TaskAttachmentFieldsFragmentDoc = new TypedDocumentString(`
   contentType
   size
   isImage
+  thumbnailUrl
   url
   uploaderId
   uploaderName
   createdAt
 }
     `, {"fragmentName":"TaskAttachmentFields"}) as unknown as TypedDocumentString<TaskAttachmentFieldsFragment, unknown>;
+export const ChecklistItemFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ChecklistItemFields on ChecklistItem {
+  id
+  taskId
+  title
+  done
+  doneAt
+  doneByName
+  position
+  createdAt
+}
+    `, {"fragmentName":"ChecklistItemFields"}) as unknown as TypedDocumentString<ChecklistItemFieldsFragment, unknown>;
 export const AutomationRuleFieldsFragmentDoc = new TypedDocumentString(`
     fragment AutomationRuleFields on AutomationRule {
   id
@@ -3086,6 +3920,14 @@ export const AutomationRuleFieldsFragmentDoc = new TypedDocumentString(`
     categories
     priorities
     days
+    schedule {
+      frequency
+      time
+      timeZone
+      weekdays
+      monthDay
+      runFor
+    }
   }
   conditions {
     listIds
@@ -3103,6 +3945,8 @@ export const AutomationRuleFieldsFragmentDoc = new TypedDocumentString(`
     days
     channelId
     url
+    listId
+    title
   }
   flowJson
   createdById
@@ -3111,6 +3955,65 @@ export const AutomationRuleFieldsFragmentDoc = new TypedDocumentString(`
   createdAt
 }
     `, {"fragmentName":"AutomationRuleFields"}) as unknown as TypedDocumentString<AutomationRuleFieldsFragment, unknown>;
+export const BugIntakeFieldsFragmentDoc = new TypedDocumentString(`
+    fragment BugIntakeFields on BugIntake {
+  id
+  spaceId
+  publicKey
+  title
+  intro
+  allowedOrigins
+  widgetEnabled
+  portalEnabled
+  updatedAt
+}
+    `, {"fragmentName":"BugIntakeFields"}) as unknown as TypedDocumentString<BugIntakeFieldsFragment, unknown>;
+export const BugShareFieldsFragmentDoc = new TypedDocumentString(`
+    fragment BugShareFields on BugShare {
+  id
+  scope
+  createdAt
+  expiresAt
+  lastViewedAt
+  createdByName
+}
+    `, {"fragmentName":"BugShareFields"}) as unknown as TypedDocumentString<BugShareFieldsFragment, unknown>;
+export const BugFieldsFragmentDoc = new TypedDocumentString(`
+    fragment BugFields on Bug {
+  taskId
+  number
+  title
+  spaceId
+  listId
+  statusName
+  statusCategory
+  priority
+  assigneeIds
+  kind
+  severity
+  environment
+  module
+  expected
+  actual
+  steps {
+    text
+    source
+  }
+  qaState
+  source
+  pageUrl
+  browser
+  os
+  viewport
+  reporterId
+  reporterName
+  duplicateOfTaskId
+  consoleErrors
+  failedRequests
+  createdAt
+  updatedAt
+}
+    `, {"fragmentName":"BugFields"}) as unknown as TypedDocumentString<BugFieldsFragment, unknown>;
 export const ChatChannelFieldsFragmentDoc = new TypedDocumentString(`
     fragment ChatChannelFields on ChatChannel {
   id
@@ -3158,6 +4061,7 @@ export const ChatMessageFieldsFragmentDoc = new TypedDocumentString(`
     size
     isImage
     url
+    thumbnailUrl
   }
 }
     `, {"fragmentName":"ChatMessageFields"}) as unknown as TypedDocumentString<ChatMessageFieldsFragment, unknown>;
@@ -3295,6 +4199,7 @@ export const TaskStatusFieldsFragmentDoc = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }
     `, {"fragmentName":"TaskStatusFields"}) as unknown as TypedDocumentString<TaskStatusFieldsFragment, unknown>;
 export const TaskFieldsFragmentDoc = new TypedDocumentString(`
@@ -3319,8 +4224,14 @@ export const TaskFieldsFragmentDoc = new TypedDocumentString(`
   sprintId
   position
   estimateMinutes
+  storyPoints
   progress
   subtaskCount
+  pullRequests {
+    open
+    merged
+    closed
+  }
   metadata
   customFields
   completedAt
@@ -3335,6 +4246,7 @@ export const TaskFieldsFragmentDoc = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }`, {"fragmentName":"TaskFields"}) as unknown as TypedDocumentString<TaskFieldsFragment, unknown>;
 export const CustomFieldFieldsFragmentDoc = new TypedDocumentString(`
     fragment CustomFieldFields on CustomField {
@@ -3359,6 +4271,7 @@ export const CommentFieldsFragmentDoc = new TypedDocumentString(`
   authorId
   authorName
   body
+  agent
   createdAt
   updatedAt
 }
@@ -3376,6 +4289,10 @@ export const SprintFieldsFragmentDoc = new TypedDocumentString(`
   totalTasks
   doneTasks
   committedTasks
+  totalPoints
+  donePoints
+  committedPoints
+  startedAt
 }
     `, {"fragmentName":"SprintFields"}) as unknown as TypedDocumentString<SprintFieldsFragment, unknown>;
 export const DocumentSummaryFieldsFragmentDoc = new TypedDocumentString(`
@@ -3513,6 +4430,7 @@ export const NotificationFieldsFragmentDoc = new TypedDocumentString(`
   subject
   excerpt
   readAt
+  snoozedUntil
   createdAt
 }
     `, {"fragmentName":"NotificationFields"}) as unknown as TypedDocumentString<NotificationFieldsFragment, unknown>;
@@ -3653,6 +4571,9 @@ export const AttendanceShiftFieldsFragmentDoc = new TypedDocumentString(`
     start
     end
   }
+  correctedAt
+  correctedById
+  correctionReason
 }
     `, {"fragmentName":"AttendanceShiftFields"}) as unknown as TypedDocumentString<AttendanceShiftFieldsFragment, unknown>;
 export const GithubConnectionFieldsFragmentDoc = new TypedDocumentString(`
@@ -3664,11 +4585,13 @@ export const GithubConnectionFieldsFragmentDoc = new TypedDocumentString(`
     onOpened
     onMerged
     onClosed
+    labelsFieldId
   }
   webhookPath
   createdById
   lastDeliveryAt
   lastDeliveryStatus
+  viaApp
   createdAt
 }
     `, {"fragmentName":"GithubConnectionFields"}) as unknown as TypedDocumentString<GithubConnectionFieldsFragment, unknown>;
@@ -3697,6 +4620,7 @@ export const LayoutFieldsFragmentDoc = new TypedDocumentString(`
       fields
       categories
       chart
+      breakdownChart
       assigneeIds
       followContext
     }
@@ -3709,6 +4633,7 @@ export const NamedDashboardFieldsFragmentDoc = new TypedDocumentString(`
   name
   visibility
   ownerId
+  spaceId
   mine
   version
   period
@@ -3735,6 +4660,7 @@ export const NamedDashboardFieldsFragmentDoc = new TypedDocumentString(`
       fields
       categories
       chart
+      breakdownChart
       assigneeIds
       followContext
     }
@@ -3772,6 +4698,70 @@ export const OrganizationSsoFieldsFragmentDoc = new TypedDocumentString(`
   }
 }
     `, {"fragmentName":"OrganizationSsoFields"}) as unknown as TypedDocumentString<OrganizationSsoFieldsFragment, unknown>;
+export const QaCaseFieldsFragmentDoc = new TypedDocumentString(`
+    fragment QaCaseFields on QaCase {
+  id
+  spaceId
+  suiteId
+  number
+  title
+  preconditions
+  steps {
+    action
+    expected
+  }
+  priority
+  type
+  status
+  coversTaskId
+  coversTaskTitle
+  lastResult
+  lastRunAt
+  updatedAt
+}
+    `, {"fragmentName":"QaCaseFields"}) as unknown as TypedDocumentString<QaCaseFieldsFragment, unknown>;
+export const QaPlanFieldsFragmentDoc = new TypedDocumentString(`
+    fragment QaPlanFields on QaPlan {
+  id
+  spaceId
+  name
+  description
+  sprintId
+  release
+  status
+  decidedByName
+  decidedAt
+  decisionNote
+  createdAt
+  counts {
+    total
+    passed
+    failed
+    blocked
+    skipped
+    notRun
+  }
+}
+    `, {"fragmentName":"QaPlanFields"}) as unknown as TypedDocumentString<QaPlanFieldsFragment, unknown>;
+export const QaPlanCaseFieldsFragmentDoc = new TypedDocumentString(`
+    fragment QaPlanCaseFields on QaPlanCase {
+  caseId
+  number
+  title
+  priority
+  type
+  suiteName
+  assigneeId
+  result
+  runId
+  executedAt
+  executedByName
+  bugTaskId
+  bugNumber
+  bugQaState
+  runs
+}
+    `, {"fragmentName":"QaPlanCaseFields"}) as unknown as TypedDocumentString<QaPlanCaseFieldsFragment, unknown>;
 export const TemplateFieldsFragmentDoc = new TypedDocumentString(`
     fragment TemplateFields on ProjectTemplate {
   id
@@ -3999,6 +4989,90 @@ export const AdminAuditLogDocument = new TypedDocumentString(`
   metadata
   createdAt
 }`) as unknown as TypedDocumentString<AdminAuditLogQuery, AdminAuditLogQueryVariables>;
+export const AiSettingsDocument = new TypedDocumentString(`
+    query AiSettings($workspaceId: ID!) {
+  aiSettings(workspaceId: $workspaceId) {
+    ...AiSettingsFields
+  }
+}
+    fragment AiSettingsFields on AiSettings {
+  available
+  enabled
+  providerId
+  model
+  providers {
+    id
+    label
+    models
+  }
+  dailyTokens
+  usedToday
+}`) as unknown as TypedDocumentString<AiSettingsQuery, AiSettingsQueryVariables>;
+export const UpdateAiSettingsDocument = new TypedDocumentString(`
+    mutation UpdateAiSettings($workspaceId: ID!, $input: UpdateAiSettingsInput!) {
+  updateAiSettings(workspaceId: $workspaceId, input: $input) {
+    ...AiSettingsFields
+  }
+}
+    fragment AiSettingsFields on AiSettings {
+  available
+  enabled
+  providerId
+  model
+  providers {
+    id
+    label
+    models
+  }
+  dailyTokens
+  usedToday
+}`) as unknown as TypedDocumentString<UpdateAiSettingsMutation, UpdateAiSettingsMutationVariables>;
+export const SummarizeTaskDocument = new TypedDocumentString(`
+    mutation SummarizeTask($workspaceId: ID!, $taskId: ID!) {
+  summarizeTask(workspaceId: $workspaceId, taskId: $taskId) {
+    ...AiSummaryFields
+  }
+}
+    fragment AiSummaryFields on AiSummary {
+  text
+  providerLabel
+  model
+  tokens
+  usedToday
+  dailyTokens
+}`) as unknown as TypedDocumentString<SummarizeTaskMutation, SummarizeTaskMutationVariables>;
+export const SummarizeDocumentDocument = new TypedDocumentString(`
+    mutation SummarizeDocument($workspaceId: ID!, $documentId: ID!) {
+  summarizeDocument(workspaceId: $workspaceId, documentId: $documentId) {
+    ...AiSummaryFields
+  }
+}
+    fragment AiSummaryFields on AiSummary {
+  text
+  providerLabel
+  model
+  tokens
+  usedToday
+  dailyTokens
+}`) as unknown as TypedDocumentString<SummarizeDocumentMutation, SummarizeDocumentMutationVariables>;
+export const SummarizeChatDocument = new TypedDocumentString(`
+    mutation SummarizeChat($workspaceId: ID!, $channelId: ID!, $threadRootId: ID) {
+  summarizeChat(
+    workspaceId: $workspaceId
+    channelId: $channelId
+    threadRootId: $threadRootId
+  ) {
+    ...AiSummaryFields
+  }
+}
+    fragment AiSummaryFields on AiSummary {
+  text
+  providerLabel
+  model
+  tokens
+  usedToday
+  dailyTokens
+}`) as unknown as TypedDocumentString<SummarizeChatMutation, SummarizeChatMutationVariables>;
 export const DashboardDocument = new TypedDocumentString(`
     query Dashboard($workspaceId: ID!, $input: DashboardInput!) {
   dashboard(workspaceId: $workspaceId, input: $input) {
@@ -4119,6 +5193,75 @@ export const DashboardDocument = new TypedDocumentString(`
   dueDate
   updatedAt
 }`) as unknown as TypedDocumentString<DashboardQuery, DashboardQueryVariables>;
+export const ApiTokensDocument = new TypedDocumentString(`
+    query ApiTokens($workspaceId: ID!) {
+  apiTokens(workspaceId: $workspaceId) {
+    ...ApiTokenFields
+  }
+}
+    fragment ApiTokenFields on ApiToken {
+  id
+  name
+  client
+  scopes
+  prefix
+  pending
+  createdAt
+  expiresAt
+  lastUsedAt
+}`) as unknown as TypedDocumentString<ApiTokensQuery, ApiTokensQueryVariables>;
+export const ApproveExtensionConnectionDocument = new TypedDocumentString(`
+    mutation ApproveExtensionConnection($workspaceId: ID!, $challenge: String!, $name: String!) {
+  approveExtensionConnection(
+    workspaceId: $workspaceId
+    challenge: $challenge
+    name: $name
+  ) {
+    ...ApiTokenFields
+  }
+}
+    fragment ApiTokenFields on ApiToken {
+  id
+  name
+  client
+  scopes
+  prefix
+  pending
+  createdAt
+  expiresAt
+  lastUsedAt
+}`) as unknown as TypedDocumentString<ApproveExtensionConnectionMutation, ApproveExtensionConnectionMutationVariables>;
+export const RevokeApiTokenDocument = new TypedDocumentString(`
+    mutation RevokeApiToken($workspaceId: ID!, $tokenId: ID!) {
+  revokeApiToken(workspaceId: $workspaceId, tokenId: $tokenId)
+}
+    `) as unknown as TypedDocumentString<RevokeApiTokenMutation, RevokeApiTokenMutationVariables>;
+export const CreateApiTokenDocument = new TypedDocumentString(`
+    mutation CreateApiToken($workspaceId: ID!, $name: String!, $client: String!, $scopes: [String!]!, $days: Int) {
+  createApiToken(
+    workspaceId: $workspaceId
+    name: $name
+    client: $client
+    scopes: $scopes
+    days: $days
+  ) {
+    token
+    apiToken {
+      ...ApiTokenFields
+    }
+  }
+}
+    fragment ApiTokenFields on ApiToken {
+  id
+  name
+  client
+  scopes
+  prefix
+  pending
+  createdAt
+  expiresAt
+  lastUsedAt
+}`) as unknown as TypedDocumentString<CreateApiTokenMutation, CreateApiTokenMutationVariables>;
 export const TaskAttachmentsDocument = new TypedDocumentString(`
     query TaskAttachments($workspaceId: ID!, $taskId: ID!) {
   taskAttachments(workspaceId: $workspaceId, taskId: $taskId) {
@@ -4132,6 +5275,7 @@ export const TaskAttachmentsDocument = new TypedDocumentString(`
   contentType
   size
   isImage
+  thumbnailUrl
   url
   uploaderId
   uploaderName
@@ -4162,6 +5306,7 @@ export const CompleteTaskUploadDocument = new TypedDocumentString(`
   contentType
   size
   isImage
+  thumbnailUrl
   url
   uploaderId
   uploaderName
@@ -4172,6 +5317,79 @@ export const DeleteTaskAttachmentDocument = new TypedDocumentString(`
   deleteTaskAttachment(workspaceId: $workspaceId, attachmentId: $attachmentId)
 }
     `) as unknown as TypedDocumentString<DeleteTaskAttachmentMutation, DeleteTaskAttachmentMutationVariables>;
+export const TaskChecklistDocument = new TypedDocumentString(`
+    query TaskChecklist($workspaceId: ID!, $taskId: ID!) {
+  taskChecklist(workspaceId: $workspaceId, taskId: $taskId) {
+    ...ChecklistItemFields
+  }
+}
+    fragment ChecklistItemFields on ChecklistItem {
+  id
+  taskId
+  title
+  done
+  doneAt
+  doneByName
+  position
+  createdAt
+}`) as unknown as TypedDocumentString<TaskChecklistQuery, TaskChecklistQueryVariables>;
+export const AddChecklistItemDocument = new TypedDocumentString(`
+    mutation AddChecklistItem($workspaceId: ID!, $taskId: ID!, $title: String!) {
+  addChecklistItem(workspaceId: $workspaceId, taskId: $taskId, title: $title) {
+    ...ChecklistItemFields
+  }
+}
+    fragment ChecklistItemFields on ChecklistItem {
+  id
+  taskId
+  title
+  done
+  doneAt
+  doneByName
+  position
+  createdAt
+}`) as unknown as TypedDocumentString<AddChecklistItemMutation, AddChecklistItemMutationVariables>;
+export const UpdateChecklistItemDocument = new TypedDocumentString(`
+    mutation UpdateChecklistItem($workspaceId: ID!, $itemId: ID!, $input: UpdateChecklistItemInput!) {
+  updateChecklistItem(workspaceId: $workspaceId, itemId: $itemId, input: $input) {
+    ...ChecklistItemFields
+  }
+}
+    fragment ChecklistItemFields on ChecklistItem {
+  id
+  taskId
+  title
+  done
+  doneAt
+  doneByName
+  position
+  createdAt
+}`) as unknown as TypedDocumentString<UpdateChecklistItemMutation, UpdateChecklistItemMutationVariables>;
+export const MoveChecklistItemDocument = new TypedDocumentString(`
+    mutation MoveChecklistItem($workspaceId: ID!, $itemId: ID!, $beforeId: ID) {
+  moveChecklistItem(
+    workspaceId: $workspaceId
+    itemId: $itemId
+    beforeId: $beforeId
+  ) {
+    ...ChecklistItemFields
+  }
+}
+    fragment ChecklistItemFields on ChecklistItem {
+  id
+  taskId
+  title
+  done
+  doneAt
+  doneByName
+  position
+  createdAt
+}`) as unknown as TypedDocumentString<MoveChecklistItemMutation, MoveChecklistItemMutationVariables>;
+export const DeleteChecklistItemDocument = new TypedDocumentString(`
+    mutation DeleteChecklistItem($workspaceId: ID!, $itemId: ID!) {
+  deleteChecklistItem(workspaceId: $workspaceId, itemId: $itemId)
+}
+    `) as unknown as TypedDocumentString<DeleteChecklistItemMutation, DeleteChecklistItemMutationVariables>;
 export const WorkspaceAuditLogDocument = new TypedDocumentString(`
     query WorkspaceAuditLog($workspaceId: ID!, $action: String, $actorId: ID, $page: Int, $pageSize: Int) {
   workspaceAuditLog(
@@ -4218,6 +5436,14 @@ export const AutomationsDocument = new TypedDocumentString(`
     categories
     priorities
     days
+    schedule {
+      frequency
+      time
+      timeZone
+      weekdays
+      monthDay
+      runFor
+    }
   }
   conditions {
     listIds
@@ -4235,6 +5461,8 @@ export const AutomationsDocument = new TypedDocumentString(`
     days
     channelId
     url
+    listId
+    title
   }
   flowJson
   createdById
@@ -4277,6 +5505,14 @@ export const CreateAutomationDocument = new TypedDocumentString(`
     categories
     priorities
     days
+    schedule {
+      frequency
+      time
+      timeZone
+      weekdays
+      monthDay
+      runFor
+    }
   }
   conditions {
     listIds
@@ -4294,6 +5530,8 @@ export const CreateAutomationDocument = new TypedDocumentString(`
     days
     channelId
     url
+    listId
+    title
   }
   flowJson
   createdById
@@ -4318,6 +5556,14 @@ export const UpdateAutomationDocument = new TypedDocumentString(`
     categories
     priorities
     days
+    schedule {
+      frequency
+      time
+      timeZone
+      weekdays
+      monthDay
+      runFor
+    }
   }
   conditions {
     listIds
@@ -4335,6 +5581,8 @@ export const UpdateAutomationDocument = new TypedDocumentString(`
     days
     channelId
     url
+    listId
+    title
   }
   flowJson
   createdById
@@ -4363,6 +5611,14 @@ export const SetAutomationEnabledDocument = new TypedDocumentString(`
     categories
     priorities
     days
+    schedule {
+      frequency
+      time
+      timeZone
+      weekdays
+      monthDay
+      runFor
+    }
   }
   conditions {
     listIds
@@ -4380,6 +5636,8 @@ export const SetAutomationEnabledDocument = new TypedDocumentString(`
     days
     channelId
     url
+    listId
+    title
   }
   flowJson
   createdById
@@ -4415,6 +5673,363 @@ export const RevealAutomationWebhookSecretDocument = new TypedDocumentString(`
   )
 }
     `) as unknown as TypedDocumentString<RevealAutomationWebhookSecretMutation, RevealAutomationWebhookSecretMutationVariables>;
+export const BugIntakeDocument = new TypedDocumentString(`
+    query BugIntake($workspaceId: ID!, $spaceId: ID!) {
+  bugIntake(workspaceId: $workspaceId, spaceId: $spaceId) {
+    ...BugIntakeFields
+  }
+}
+    fragment BugIntakeFields on BugIntake {
+  id
+  spaceId
+  publicKey
+  title
+  intro
+  allowedOrigins
+  widgetEnabled
+  portalEnabled
+  updatedAt
+}`) as unknown as TypedDocumentString<BugIntakeQuery, BugIntakeQueryVariables>;
+export const SaveBugIntakeDocument = new TypedDocumentString(`
+    mutation SaveBugIntake($workspaceId: ID!, $spaceId: ID!, $input: SaveBugIntakeInput!) {
+  saveBugIntake(workspaceId: $workspaceId, spaceId: $spaceId, input: $input) {
+    ...BugIntakeFields
+  }
+}
+    fragment BugIntakeFields on BugIntake {
+  id
+  spaceId
+  publicKey
+  title
+  intro
+  allowedOrigins
+  widgetEnabled
+  portalEnabled
+  updatedAt
+}`) as unknown as TypedDocumentString<SaveBugIntakeMutation, SaveBugIntakeMutationVariables>;
+export const RotateBugIntakeKeyDocument = new TypedDocumentString(`
+    mutation RotateBugIntakeKey($workspaceId: ID!, $spaceId: ID!) {
+  rotateBugIntakeKey(workspaceId: $workspaceId, spaceId: $spaceId) {
+    ...BugIntakeFields
+  }
+}
+    fragment BugIntakeFields on BugIntake {
+  id
+  spaceId
+  publicKey
+  title
+  intro
+  allowedOrigins
+  widgetEnabled
+  portalEnabled
+  updatedAt
+}`) as unknown as TypedDocumentString<RotateBugIntakeKeyMutation, RotateBugIntakeKeyMutationVariables>;
+export const BugSharesDocument = new TypedDocumentString(`
+    query BugShares($workspaceId: ID!, $taskId: ID!) {
+  bugShares(workspaceId: $workspaceId, taskId: $taskId) {
+    ...BugShareFields
+  }
+}
+    fragment BugShareFields on BugShare {
+  id
+  scope
+  createdAt
+  expiresAt
+  lastViewedAt
+  createdByName
+}`) as unknown as TypedDocumentString<BugSharesQuery, BugSharesQueryVariables>;
+export const CreateBugShareDocument = new TypedDocumentString(`
+    mutation CreateBugShare($workspaceId: ID!, $taskId: ID!, $days: Int!) {
+  createBugShare(workspaceId: $workspaceId, taskId: $taskId, days: $days) {
+    path
+    share {
+      ...BugShareFields
+    }
+  }
+}
+    fragment BugShareFields on BugShare {
+  id
+  scope
+  createdAt
+  expiresAt
+  lastViewedAt
+  createdByName
+}`) as unknown as TypedDocumentString<CreateBugShareMutation, CreateBugShareMutationVariables>;
+export const RevokeBugShareDocument = new TypedDocumentString(`
+    mutation RevokeBugShare($workspaceId: ID!, $shareId: ID!) {
+  revokeBugShare(workspaceId: $workspaceId, shareId: $shareId)
+}
+    `) as unknown as TypedDocumentString<RevokeBugShareMutation, RevokeBugShareMutationVariables>;
+export const BugsDocument = new TypedDocumentString(`
+    query Bugs($workspaceId: ID!, $spaceId: ID!, $filter: BugFilterInput) {
+  bugs(workspaceId: $workspaceId, spaceId: $spaceId, filter: $filter) {
+    ...BugFields
+  }
+}
+    fragment BugFields on Bug {
+  taskId
+  number
+  title
+  spaceId
+  listId
+  statusName
+  statusCategory
+  priority
+  assigneeIds
+  kind
+  severity
+  environment
+  module
+  expected
+  actual
+  steps {
+    text
+    source
+  }
+  qaState
+  source
+  pageUrl
+  browser
+  os
+  viewport
+  reporterId
+  reporterName
+  duplicateOfTaskId
+  consoleErrors
+  failedRequests
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<BugsQuery, BugsQueryVariables>;
+export const BugDocument = new TypedDocumentString(`
+    query Bug($workspaceId: ID!, $taskId: ID!) {
+  bug(workspaceId: $workspaceId, taskId: $taskId) {
+    ...BugFields
+  }
+}
+    fragment BugFields on Bug {
+  taskId
+  number
+  title
+  spaceId
+  listId
+  statusName
+  statusCategory
+  priority
+  assigneeIds
+  kind
+  severity
+  environment
+  module
+  expected
+  actual
+  steps {
+    text
+    source
+  }
+  qaState
+  source
+  pageUrl
+  browser
+  os
+  viewport
+  reporterId
+  reporterName
+  duplicateOfTaskId
+  consoleErrors
+  failedRequests
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<BugQuery, BugQueryVariables>;
+export const BugCaptureDocument = new TypedDocumentString(`
+    query BugCapture($workspaceId: ID!, $taskId: ID!) {
+  bugCapture(workspaceId: $workspaceId, taskId: $taskId)
+}
+    `) as unknown as TypedDocumentString<BugCaptureQuery, BugCaptureQueryVariables>;
+export const SimilarBugsDocument = new TypedDocumentString(`
+    query SimilarBugs($workspaceId: ID!, $spaceId: ID!, $title: String!, $excludeTaskId: ID) {
+  similarBugs(
+    workspaceId: $workspaceId
+    spaceId: $spaceId
+    title: $title
+    excludeTaskId: $excludeTaskId
+  ) {
+    taskId
+    number
+    title
+    qaState
+    score
+  }
+}
+    `) as unknown as TypedDocumentString<SimilarBugsQuery, SimilarBugsQueryVariables>;
+export const ReportBugDocument = new TypedDocumentString(`
+    mutation ReportBug($workspaceId: ID!, $input: ReportBugInput!) {
+  reportBug(workspaceId: $workspaceId, input: $input) {
+    ...BugFields
+  }
+}
+    fragment BugFields on Bug {
+  taskId
+  number
+  title
+  spaceId
+  listId
+  statusName
+  statusCategory
+  priority
+  assigneeIds
+  kind
+  severity
+  environment
+  module
+  expected
+  actual
+  steps {
+    text
+    source
+  }
+  qaState
+  source
+  pageUrl
+  browser
+  os
+  viewport
+  reporterId
+  reporterName
+  duplicateOfTaskId
+  consoleErrors
+  failedRequests
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<ReportBugMutation, ReportBugMutationVariables>;
+export const UpdateBugDocument = new TypedDocumentString(`
+    mutation UpdateBug($workspaceId: ID!, $taskId: ID!, $input: UpdateBugInput!) {
+  updateBug(workspaceId: $workspaceId, taskId: $taskId, input: $input) {
+    ...BugFields
+  }
+}
+    fragment BugFields on Bug {
+  taskId
+  number
+  title
+  spaceId
+  listId
+  statusName
+  statusCategory
+  priority
+  assigneeIds
+  kind
+  severity
+  environment
+  module
+  expected
+  actual
+  steps {
+    text
+    source
+  }
+  qaState
+  source
+  pageUrl
+  browser
+  os
+  viewport
+  reporterId
+  reporterName
+  duplicateOfTaskId
+  consoleErrors
+  failedRequests
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<UpdateBugMutation, UpdateBugMutationVariables>;
+export const SetBugQaStateDocument = new TypedDocumentString(`
+    mutation SetBugQaState($workspaceId: ID!, $taskId: ID!, $state: String!) {
+  setBugQaState(workspaceId: $workspaceId, taskId: $taskId, state: $state) {
+    ...BugFields
+  }
+}
+    fragment BugFields on Bug {
+  taskId
+  number
+  title
+  spaceId
+  listId
+  statusName
+  statusCategory
+  priority
+  assigneeIds
+  kind
+  severity
+  environment
+  module
+  expected
+  actual
+  steps {
+    text
+    source
+  }
+  qaState
+  source
+  pageUrl
+  browser
+  os
+  viewport
+  reporterId
+  reporterName
+  duplicateOfTaskId
+  consoleErrors
+  failedRequests
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<SetBugQaStateMutation, SetBugQaStateMutationVariables>;
+export const MarkBugDuplicateDocument = new TypedDocumentString(`
+    mutation MarkBugDuplicate($workspaceId: ID!, $taskId: ID!, $ofTaskId: ID!) {
+  markBugDuplicate(
+    workspaceId: $workspaceId
+    taskId: $taskId
+    ofTaskId: $ofTaskId
+  ) {
+    ...BugFields
+  }
+}
+    fragment BugFields on Bug {
+  taskId
+  number
+  title
+  spaceId
+  listId
+  statusName
+  statusCategory
+  priority
+  assigneeIds
+  kind
+  severity
+  environment
+  module
+  expected
+  actual
+  steps {
+    text
+    source
+  }
+  qaState
+  source
+  pageUrl
+  browser
+  os
+  viewport
+  reporterId
+  reporterName
+  duplicateOfTaskId
+  consoleErrors
+  failedRequests
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<MarkBugDuplicateMutation, MarkBugDuplicateMutationVariables>;
+export const BugFixContextDocument = new TypedDocumentString(`
+    query BugFixContext($workspaceId: ID!, $taskId: ID!) {
+  bugFixContext(workspaceId: $workspaceId, taskId: $taskId)
+}
+    `) as unknown as TypedDocumentString<BugFixContextQuery, BugFixContextQueryVariables>;
 export const ChatChannelsDocument = new TypedDocumentString(`
     query ChatChannels($workspaceId: ID!) {
   chatChannels(workspaceId: $workspaceId) {
@@ -4535,6 +6150,7 @@ export const ChatMessagesDocument = new TypedDocumentString(`
     size
     isImage
     url
+    thumbnailUrl
   }
 }`) as unknown as TypedDocumentString<ChatMessagesQuery, ChatMessagesQueryVariables>;
 export const ChatMessageDocument = new TypedDocumentString(`
@@ -4570,6 +6186,7 @@ export const ChatMessageDocument = new TypedDocumentString(`
     size
     isImage
     url
+    thumbnailUrl
   }
 }`) as unknown as TypedDocumentString<ChatMessageQuery, ChatMessageQueryVariables>;
 export const ChatThreadDocument = new TypedDocumentString(`
@@ -4613,6 +6230,7 @@ export const ChatThreadDocument = new TypedDocumentString(`
     size
     isImage
     url
+    thumbnailUrl
   }
 }`) as unknown as TypedDocumentString<ChatThreadQuery, ChatThreadQueryVariables>;
 export const CreateChatChannelDocument = new TypedDocumentString(`
@@ -4809,6 +6427,7 @@ export const SendChatMessageDocument = new TypedDocumentString(`
     size
     isImage
     url
+    thumbnailUrl
   }
 }`) as unknown as TypedDocumentString<SendChatMessageMutation, SendChatMessageMutationVariables>;
 export const EditChatMessageDocument = new TypedDocumentString(`
@@ -4844,6 +6463,7 @@ export const EditChatMessageDocument = new TypedDocumentString(`
     size
     isImage
     url
+    thumbnailUrl
   }
 }`) as unknown as TypedDocumentString<EditChatMessageMutation, EditChatMessageMutationVariables>;
 export const DeleteChatMessageDocument = new TypedDocumentString(`
@@ -4884,6 +6504,7 @@ export const CreateTaskFromChatMessageDocument = new TypedDocumentString(`
     size
     isImage
     url
+    thumbnailUrl
   }
 }`) as unknown as TypedDocumentString<CreateTaskFromChatMessageMutation, CreateTaskFromChatMessageMutationVariables>;
 export const ToggleChatReactionDocument = new TypedDocumentString(`
@@ -4923,6 +6544,7 @@ export const ToggleChatReactionDocument = new TypedDocumentString(`
     size
     isImage
     url
+    thumbnailUrl
   }
 }`) as unknown as TypedDocumentString<ToggleChatReactionMutation, ToggleChatReactionMutationVariables>;
 export const ChatTypingDocument = new TypedDocumentString(`
@@ -4972,6 +6594,7 @@ export const SearchChatMessagesDocument = new TypedDocumentString(`
     size
     isImage
     url
+    thumbnailUrl
   }
 }`) as unknown as TypedDocumentString<SearchChatMessagesQuery, SearchChatMessagesQueryVariables>;
 export const RequestChatUploadDocument = new TypedDocumentString(`
@@ -4994,6 +6617,7 @@ export const CompleteChatUploadDocument = new TypedDocumentString(`
       size
       isImage
       url
+      thumbnailUrl
     }
   }
 }
@@ -5040,6 +6664,7 @@ export const TaskChatMessagesDocument = new TypedDocumentString(`
     size
     isImage
     url
+    thumbnailUrl
   }
 }`) as unknown as TypedDocumentString<TaskChatMessagesQuery, TaskChatMessagesQueryVariables>;
 export const ChatRetentionDocument = new TypedDocumentString(`
@@ -5159,6 +6784,21 @@ export const OfficeMeetingRoomDocument = new TypedDocumentString(`
   officeMeetingRoom(workspaceId: $workspaceId, zoneId: $zoneId)
 }
     `) as unknown as TypedDocumentString<OfficeMeetingRoomMutation, OfficeMeetingRoomMutationVariables>;
+export const ExportChatChannelDocument = new TypedDocumentString(`
+    mutation ExportChatChannel($workspaceId: ID!, $channelId: ID!, $format: String!) {
+  exportChatChannel(
+    workspaceId: $workspaceId
+    channelId: $channelId
+    format: $format
+  ) {
+    fileName
+    contentType
+    content
+    messages
+    truncated
+  }
+}
+    `) as unknown as TypedDocumentString<ExportChatChannelMutation, ExportChatChannelMutationVariables>;
 export const CommentsDocument = new TypedDocumentString(`
     query Comments($workspaceId: ID!, $taskId: ID!) {
   comments(workspaceId: $workspaceId, taskId: $taskId) {
@@ -5171,6 +6811,7 @@ export const CommentsDocument = new TypedDocumentString(`
   authorId
   authorName
   body
+  agent
   createdAt
   updatedAt
 }`) as unknown as TypedDocumentString<CommentsQuery, CommentsQueryVariables>;
@@ -5186,6 +6827,7 @@ export const CreateCommentDocument = new TypedDocumentString(`
   authorId
   authorName
   body
+  agent
   createdAt
   updatedAt
 }`) as unknown as TypedDocumentString<CreateCommentMutation, CreateCommentMutationVariables>;
@@ -5201,6 +6843,7 @@ export const UpdateCommentDocument = new TypedDocumentString(`
   authorId
   authorName
   body
+  agent
   createdAt
   updatedAt
 }`) as unknown as TypedDocumentString<UpdateCommentMutation, UpdateCommentMutationVariables>;
@@ -5405,6 +7048,39 @@ export const DeleteDocumentDocument = new TypedDocumentString(`
   deleteDocument(workspaceId: $workspaceId, documentId: $documentId)
 }
     `) as unknown as TypedDocumentString<DeleteDocumentMutation, DeleteDocumentMutationVariables>;
+export const DocTemplatesDocument = new TypedDocumentString(`
+    query DocTemplates($workspaceId: ID!) {
+  docTemplates(workspaceId: $workspaceId) {
+    id
+    name
+    description
+    icon
+    content
+    builtIn
+    createdById
+    createdAt
+  }
+}
+    `) as unknown as TypedDocumentString<DocTemplatesQuery, DocTemplatesQueryVariables>;
+export const SaveDocTemplateDocument = new TypedDocumentString(`
+    mutation SaveDocTemplate($workspaceId: ID!, $input: SaveDocTemplateInput!) {
+  saveDocTemplate(workspaceId: $workspaceId, input: $input) {
+    id
+    name
+    description
+    icon
+    content
+    builtIn
+    createdById
+    createdAt
+  }
+}
+    `) as unknown as TypedDocumentString<SaveDocTemplateMutation, SaveDocTemplateMutationVariables>;
+export const DeleteDocTemplateDocument = new TypedDocumentString(`
+    mutation DeleteDocTemplate($workspaceId: ID!, $templateId: ID!) {
+  deleteDocTemplate(workspaceId: $workspaceId, templateId: $templateId)
+}
+    `) as unknown as TypedDocumentString<DeleteDocTemplateMutation, DeleteDocTemplateMutationVariables>;
 export const FormSchemasDocument = new TypedDocumentString(`
     query FormSchemas($names: [String!]) {
   formSchemas(names: $names) {
@@ -5759,6 +7435,9 @@ export const MyAttendanceDocument = new TypedDocumentString(`
     start
     end
   }
+  correctedAt
+  correctedById
+  correctionReason
 }`) as unknown as TypedDocumentString<MyAttendanceQuery, MyAttendanceQueryVariables>;
 export const TeamAttendanceDocument = new TypedDocumentString(`
     query TeamAttendance($workspaceId: ID!, $from: String!, $to: String!) {
@@ -5777,6 +7456,9 @@ export const TeamAttendanceDocument = new TypedDocumentString(`
     start
     end
   }
+  correctedAt
+  correctedById
+  correctionReason
 }`) as unknown as TypedDocumentString<TeamAttendanceQuery, TeamAttendanceQueryVariables>;
 export const ClockInDocument = new TypedDocumentString(`
     mutation ClockIn($workspaceId: ID!) {
@@ -5795,6 +7477,9 @@ export const ClockInDocument = new TypedDocumentString(`
     start
     end
   }
+  correctedAt
+  correctedById
+  correctionReason
 }`) as unknown as TypedDocumentString<ClockInMutation, ClockInMutationVariables>;
 export const ClockOutDocument = new TypedDocumentString(`
     mutation ClockOut($workspaceId: ID!) {
@@ -5813,6 +7498,9 @@ export const ClockOutDocument = new TypedDocumentString(`
     start
     end
   }
+  correctedAt
+  correctedById
+  correctionReason
 }`) as unknown as TypedDocumentString<ClockOutMutation, ClockOutMutationVariables>;
 export const StartBreakDocument = new TypedDocumentString(`
     mutation StartBreak($workspaceId: ID!) {
@@ -5831,6 +7519,9 @@ export const StartBreakDocument = new TypedDocumentString(`
     start
     end
   }
+  correctedAt
+  correctedById
+  correctionReason
 }`) as unknown as TypedDocumentString<StartBreakMutation, StartBreakMutationVariables>;
 export const EndBreakDocument = new TypedDocumentString(`
     mutation EndBreak($workspaceId: ID!) {
@@ -5849,7 +7540,50 @@ export const EndBreakDocument = new TypedDocumentString(`
     start
     end
   }
+  correctedAt
+  correctedById
+  correctionReason
 }`) as unknown as TypedDocumentString<EndBreakMutation, EndBreakMutationVariables>;
+export const ExportAttendanceDocument = new TypedDocumentString(`
+    mutation ExportAttendance($workspaceId: ID!, $from: String!, $to: String!, $timeZone: String!) {
+  exportAttendance(
+    workspaceId: $workspaceId
+    from: $from
+    to: $to
+    timeZone: $timeZone
+  ) {
+    fileName
+    content
+    shifts
+    truncated
+  }
+}
+    `) as unknown as TypedDocumentString<ExportAttendanceMutation, ExportAttendanceMutationVariables>;
+export const CorrectAttendanceShiftDocument = new TypedDocumentString(`
+    mutation CorrectAttendanceShift($workspaceId: ID!, $shiftId: ID!, $input: CorrectAttendanceShiftInput!) {
+  correctAttendanceShift(
+    workspaceId: $workspaceId
+    shiftId: $shiftId
+    input: $input
+  ) {
+    ...AttendanceShiftFields
+  }
+}
+    fragment AttendanceShiftFields on AttendanceShift {
+  id
+  userId
+  startedAt
+  endedAt
+  onBreak
+  workedMinutes
+  breaks {
+    start
+    end
+  }
+  correctedAt
+  correctedById
+  correctionReason
+}`) as unknown as TypedDocumentString<CorrectAttendanceShiftMutation, CorrectAttendanceShiftMutationVariables>;
 export const GithubConnectionsDocument = new TypedDocumentString(`
     query GithubConnections($workspaceId: ID!) {
   githubConnections(workspaceId: $workspaceId) {
@@ -5864,11 +7598,13 @@ export const GithubConnectionsDocument = new TypedDocumentString(`
     onOpened
     onMerged
     onClosed
+    labelsFieldId
   }
   webhookPath
   createdById
   lastDeliveryAt
   lastDeliveryStatus
+  viaApp
   createdAt
 }`) as unknown as TypedDocumentString<GithubConnectionsQuery, GithubConnectionsQueryVariables>;
 export const TaskPullRequestsDocument = new TypedDocumentString(`
@@ -5904,11 +7640,13 @@ export const ConnectGithubDocument = new TypedDocumentString(`
     onOpened
     onMerged
     onClosed
+    labelsFieldId
   }
   webhookPath
   createdById
   lastDeliveryAt
   lastDeliveryStatus
+  viaApp
   createdAt
 }`) as unknown as TypedDocumentString<ConnectGithubMutation, ConnectGithubMutationVariables>;
 export const UpdateGithubConnectionDocument = new TypedDocumentString(`
@@ -5929,11 +7667,13 @@ export const UpdateGithubConnectionDocument = new TypedDocumentString(`
     onOpened
     onMerged
     onClosed
+    labelsFieldId
   }
   webhookPath
   createdById
   lastDeliveryAt
   lastDeliveryStatus
+  viaApp
   createdAt
 }`) as unknown as TypedDocumentString<UpdateGithubConnectionMutation, UpdateGithubConnectionMutationVariables>;
 export const RotateGithubSecretDocument = new TypedDocumentString(`
@@ -5953,11 +7693,13 @@ export const RotateGithubSecretDocument = new TypedDocumentString(`
     onOpened
     onMerged
     onClosed
+    labelsFieldId
   }
   webhookPath
   createdById
   lastDeliveryAt
   lastDeliveryStatus
+  viaApp
   createdAt
 }`) as unknown as TypedDocumentString<RotateGithubSecretMutation, RotateGithubSecretMutationVariables>;
 export const DisconnectGithubDocument = new TypedDocumentString(`
@@ -6045,6 +7787,110 @@ export const ResolveGithubConflictDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<ResolveGithubConflictMutation, ResolveGithubConflictMutationVariables>;
+export const GithubAppDocument = new TypedDocumentString(`
+    query GithubApp($workspaceId: ID!) {
+  githubApp(workspaceId: $workspaceId) {
+    enabled
+    canInstall
+    slug
+    webhook
+  }
+}
+    `) as unknown as TypedDocumentString<GithubAppQuery, GithubAppQueryVariables>;
+export const GithubAppInstallUrlDocument = new TypedDocumentString(`
+    mutation GithubAppInstallUrl($workspaceId: ID!) {
+  githubAppInstallUrl(workspaceId: $workspaceId)
+}
+    `) as unknown as TypedDocumentString<GithubAppInstallUrlMutation, GithubAppInstallUrlMutationVariables>;
+export const GithubInstallationsDocument = new TypedDocumentString(`
+    query GithubInstallations($workspaceId: ID!) {
+  githubInstallations(workspaceId: $workspaceId) {
+    id
+    accountLogin
+    accountType
+    createdAt
+  }
+}
+    `) as unknown as TypedDocumentString<GithubInstallationsQuery, GithubInstallationsQueryVariables>;
+export const GithubInstallationRepositoriesDocument = new TypedDocumentString(`
+    query GithubInstallationRepositories($workspaceId: ID!, $installationId: ID!) {
+  githubInstallationRepositories(
+    workspaceId: $workspaceId
+    installationId: $installationId
+  )
+}
+    `) as unknown as TypedDocumentString<GithubInstallationRepositoriesQuery, GithubInstallationRepositoriesQueryVariables>;
+export const ConnectGithubRepositoryDocument = new TypedDocumentString(`
+    mutation ConnectGithubRepository($workspaceId: ID!, $input: ConnectGithubRepositoryInput!) {
+  connectGithubRepository(workspaceId: $workspaceId, input: $input) {
+    ...GithubConnectionFields
+  }
+}
+    fragment GithubConnectionFields on GithubConnection {
+  id
+  repo
+  taskPrefix
+  sync {
+    onOpened
+    onMerged
+    onClosed
+    labelsFieldId
+  }
+  webhookPath
+  createdById
+  lastDeliveryAt
+  lastDeliveryStatus
+  viaApp
+  createdAt
+}`) as unknown as TypedDocumentString<ConnectGithubRepositoryMutation, ConnectGithubRepositoryMutationVariables>;
+export const RemoveGithubInstallationDocument = new TypedDocumentString(`
+    mutation RemoveGithubInstallation($workspaceId: ID!, $installationId: ID!) {
+  removeGithubInstallation(
+    workspaceId: $workspaceId
+    installationId: $installationId
+  )
+}
+    `) as unknown as TypedDocumentString<RemoveGithubInstallationMutation, RemoveGithubInstallationMutationVariables>;
+export const TaskGithubIssuesDocument = new TypedDocumentString(`
+    query TaskGithubIssues($workspaceId: ID!, $taskId: ID!) {
+  taskGithubIssues(workspaceId: $workspaceId, taskId: $taskId) {
+    id
+    connectionId
+    repo
+    number
+    url
+    closed
+    pending
+    lastError
+  }
+}
+    `) as unknown as TypedDocumentString<TaskGithubIssuesQuery, TaskGithubIssuesQueryVariables>;
+export const CreateGithubIssueDocument = new TypedDocumentString(`
+    mutation CreateGithubIssue($workspaceId: ID!, $taskId: ID!, $connectionId: ID!) {
+  createGithubIssue(
+    workspaceId: $workspaceId
+    taskId: $taskId
+    connectionId: $connectionId
+  ) {
+    id
+    connectionId
+    repo
+    number
+    url
+    closed
+    pending
+    lastError
+  }
+}
+    `) as unknown as TypedDocumentString<CreateGithubIssueMutation, CreateGithubIssueMutationVariables>;
+export const GithubIssueRepositoriesDocument = new TypedDocumentString(`
+    query GithubIssueRepositories($workspaceId: ID!) {
+  githubIssueRepositories(workspaceId: $workspaceId) {
+    connectionId
+    repo
+  }
+}
+    `) as unknown as TypedDocumentString<GithubIssueRepositoriesQuery, GithubIssueRepositoriesQueryVariables>;
 export const MyLayoutDocument = new TypedDocumentString(`
     query MyLayout($workspaceId: ID!, $pageKey: String!) {
   myLayout(workspaceId: $workspaceId, pageKey: $pageKey) {
@@ -6075,6 +7921,7 @@ export const MyLayoutDocument = new TypedDocumentString(`
       fields
       categories
       chart
+      breakdownChart
       assigneeIds
       followContext
     }
@@ -6110,6 +7957,7 @@ export const SaveLayoutDocument = new TypedDocumentString(`
       fields
       categories
       chart
+      breakdownChart
       assigneeIds
       followContext
     }
@@ -6121,8 +7969,8 @@ export const ResetLayoutDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<ResetLayoutMutation, ResetLayoutMutationVariables>;
 export const DashboardsDocument = new TypedDocumentString(`
-    query Dashboards($workspaceId: ID!) {
-  dashboards(workspaceId: $workspaceId) {
+    query Dashboards($workspaceId: ID!, $spaceId: ID) {
+  dashboards(workspaceId: $workspaceId, spaceId: $spaceId) {
     ...NamedDashboardFields
   }
 }
@@ -6131,6 +7979,7 @@ export const DashboardsDocument = new TypedDocumentString(`
   name
   visibility
   ownerId
+  spaceId
   mine
   version
   period
@@ -6157,6 +8006,7 @@ export const DashboardsDocument = new TypedDocumentString(`
       fields
       categories
       chart
+      breakdownChart
       assigneeIds
       followContext
     }
@@ -6181,6 +8031,7 @@ export const CreateDashboardDocument = new TypedDocumentString(`
   name
   visibility
   ownerId
+  spaceId
   mine
   version
   period
@@ -6207,6 +8058,7 @@ export const CreateDashboardDocument = new TypedDocumentString(`
       fields
       categories
       chart
+      breakdownChart
       assigneeIds
       followContext
     }
@@ -6227,6 +8079,7 @@ export const UpdateDashboardDocument = new TypedDocumentString(`
   name
   visibility
   ownerId
+  spaceId
   mine
   version
   period
@@ -6253,6 +8106,7 @@ export const UpdateDashboardDocument = new TypedDocumentString(`
       fields
       categories
       chart
+      breakdownChart
       assigneeIds
       followContext
     }
@@ -6273,6 +8127,7 @@ export const SaveDashboardLayoutDocument = new TypedDocumentString(`
   name
   visibility
   ownerId
+  spaceId
   mine
   version
   period
@@ -6299,6 +8154,7 @@ export const SaveDashboardLayoutDocument = new TypedDocumentString(`
       fields
       categories
       chart
+      breakdownChart
       assigneeIds
       followContext
     }
@@ -6334,6 +8190,7 @@ export const MyLayoutVersionsDocument = new TypedDocumentString(`
         fields
         categories
         chart
+        breakdownChart
         assigneeIds
         followContext
       }
@@ -6368,6 +8225,7 @@ export const WorkspaceLayoutDocument = new TypedDocumentString(`
         fields
         categories
         chart
+        breakdownChart
         assigneeIds
         followContext
       }
@@ -6405,6 +8263,102 @@ export const SetWorkspaceLayoutLockedDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<SetWorkspaceLayoutLockedMutation, SetWorkspaceLayoutLockedMutationVariables>;
+export const MyTeamLayoutDocument = new TypedDocumentString(`
+    query MyTeamLayout($workspaceId: ID!, $pageKey: String!) {
+  myTeamLayout(workspaceId: $workspaceId, pageKey: $pageKey) {
+    departmentId
+    departmentName
+    pageKey
+    updatedAt
+    updatedByName
+    items {
+      id
+      type
+      x
+      y
+      w
+      h
+      tabs
+      pinned
+      config {
+        title
+        accent
+        spaceId
+        limit
+        includeClosed
+        mine
+        priorities
+        fields
+        categories
+        chart
+        breakdownChart
+        assigneeIds
+        followContext
+      }
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<MyTeamLayoutQuery, MyTeamLayoutQueryVariables>;
+export const TeamLayoutTargetsDocument = new TypedDocumentString(`
+    query TeamLayoutTargets($workspaceId: ID!, $pageKey: String!) {
+  teamLayoutTargets(workspaceId: $workspaceId, pageKey: $pageKey) {
+    departmentId
+    name
+    hasDefault
+  }
+}
+    `) as unknown as TypedDocumentString<TeamLayoutTargetsQuery, TeamLayoutTargetsQueryVariables>;
+export const SetTeamLayoutDocument = new TypedDocumentString(`
+    mutation SetTeamLayout($workspaceId: ID!, $input: SetTeamLayoutInput!) {
+  setTeamLayout(workspaceId: $workspaceId, input: $input) {
+    departmentId
+    name
+    hasDefault
+  }
+}
+    `) as unknown as TypedDocumentString<SetTeamLayoutMutation, SetTeamLayoutMutationVariables>;
+export const ClearTeamLayoutDocument = new TypedDocumentString(`
+    mutation ClearTeamLayout($workspaceId: ID!, $departmentId: ID!, $pageKey: String!) {
+  clearTeamLayout(
+    workspaceId: $workspaceId
+    departmentId: $departmentId
+    pageKey: $pageKey
+  )
+}
+    `) as unknown as TypedDocumentString<ClearTeamLayoutMutation, ClearTeamLayoutMutationVariables>;
+export const DashboardVersionsDocument = new TypedDocumentString(`
+    query DashboardVersions($workspaceId: ID!, $dashboardId: ID!) {
+  dashboardVersions(workspaceId: $workspaceId, dashboardId: $dashboardId) {
+    version
+    savedAt
+    items {
+      id
+      type
+      x
+      y
+      w
+      h
+      tabs
+      pinned
+      config {
+        title
+        accent
+        spaceId
+        limit
+        includeClosed
+        mine
+        priorities
+        fields
+        categories
+        chart
+        breakdownChart
+        assigneeIds
+        followContext
+      }
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<DashboardVersionsQuery, DashboardVersionsQueryVariables>;
 export const ListsDocument = new TypedDocumentString(`
     query Lists($workspaceId: ID!) {
   lists(workspaceId: $workspaceId) {
@@ -6543,6 +8497,36 @@ export const DeleteFolderDocument = new TypedDocumentString(`
   deleteFolder(workspaceId: $workspaceId, folderId: $folderId)
 }
     `) as unknown as TypedDocumentString<DeleteFolderMutation, DeleteFolderMutationVariables>;
+export const Md2SlidesCatalogDocument = new TypedDocumentString(`
+    query Md2SlidesCatalog($workspaceId: ID!) {
+  md2slidesCatalog(workspaceId: $workspaceId) {
+    templates {
+      id
+      name
+      description
+      category
+      author
+      authorGithub
+      md
+      accent
+    }
+    contributors {
+      github
+      name
+      role
+      templates
+      website
+    }
+    snippets {
+      label
+      category
+      md
+    }
+    source
+    updatedAt
+  }
+}
+    `) as unknown as TypedDocumentString<Md2SlidesCatalogQuery, Md2SlidesCatalogQueryVariables>;
 export const MembersDocument = new TypedDocumentString(`
     query Members($workspaceId: ID!) {
   members(workspaceId: $workspaceId) {
@@ -6589,10 +8573,12 @@ export const LeaveWorkspaceDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<LeaveWorkspaceMutation, LeaveWorkspaceMutationVariables>;
 export const NotificationsDocument = new TypedDocumentString(`
-    query Notifications($workspaceId: ID!, $unreadOnly: Boolean, $page: Int, $pageSize: Int) {
+    query Notifications($workspaceId: ID!, $unreadOnly: Boolean, $kinds: [NotificationKind!], $snoozed: Boolean, $page: Int, $pageSize: Int) {
   notifications(
     workspaceId: $workspaceId
     unreadOnly: $unreadOnly
+    kinds: $kinds
+    snoozed: $snoozed
     page: $page
     pageSize: $pageSize
   ) {
@@ -6615,6 +8601,7 @@ export const NotificationsDocument = new TypedDocumentString(`
   subject
   excerpt
   readAt
+  snoozedUntil
   createdAt
 }`) as unknown as TypedDocumentString<NotificationsQuery, NotificationsQueryVariables>;
 export const UnreadNotificationCountDocument = new TypedDocumentString(`
@@ -6632,6 +8619,11 @@ export const MarkAllNotificationsReadDocument = new TypedDocumentString(`
   markAllNotificationsRead(workspaceId: $workspaceId)
 }
     `) as unknown as TypedDocumentString<MarkAllNotificationsReadMutation, MarkAllNotificationsReadMutationVariables>;
+export const SnoozeNotificationsDocument = new TypedDocumentString(`
+    mutation SnoozeNotifications($workspaceId: ID!, $ids: [ID!]!, $until: String) {
+  snoozeNotifications(workspaceId: $workspaceId, ids: $ids, until: $until)
+}
+    `) as unknown as TypedDocumentString<SnoozeNotificationsMutation, SnoozeNotificationsMutationVariables>;
 export const WorkspaceEventsDocument = new TypedDocumentString(`
     subscription WorkspaceEvents($workspaceId: ID!) {
   workspaceEvents(workspaceId: $workspaceId) {
@@ -7530,6 +9522,345 @@ export const ResetPreferencesDocument = new TypedDocumentString(`
     pinned
   }
 }`) as unknown as TypedDocumentString<ResetPreferencesMutation, ResetPreferencesMutationVariables>;
+export const QaSuitesDocument = new TypedDocumentString(`
+    query QaSuites($workspaceId: ID!, $spaceId: ID!) {
+  qaSuites(workspaceId: $workspaceId, spaceId: $spaceId) {
+    id
+    spaceId
+    name
+    description
+    caseCount
+  }
+}
+    `) as unknown as TypedDocumentString<QaSuitesQuery, QaSuitesQueryVariables>;
+export const SaveQaSuiteDocument = new TypedDocumentString(`
+    mutation SaveQaSuite($workspaceId: ID!, $spaceId: ID!, $suiteId: ID, $name: String!, $description: String) {
+  saveQaSuite(
+    workspaceId: $workspaceId
+    spaceId: $spaceId
+    suiteId: $suiteId
+    name: $name
+    description: $description
+  ) {
+    id
+    spaceId
+    name
+    description
+    caseCount
+  }
+}
+    `) as unknown as TypedDocumentString<SaveQaSuiteMutation, SaveQaSuiteMutationVariables>;
+export const DeleteQaSuiteDocument = new TypedDocumentString(`
+    mutation DeleteQaSuite($workspaceId: ID!, $suiteId: ID!) {
+  deleteQaSuite(workspaceId: $workspaceId, suiteId: $suiteId)
+}
+    `) as unknown as TypedDocumentString<DeleteQaSuiteMutation, DeleteQaSuiteMutationVariables>;
+export const QaCasesDocument = new TypedDocumentString(`
+    query QaCases($workspaceId: ID!, $spaceId: ID!, $suiteId: ID, $status: String, $search: String) {
+  qaCases(
+    workspaceId: $workspaceId
+    spaceId: $spaceId
+    suiteId: $suiteId
+    status: $status
+    search: $search
+  ) {
+    ...QaCaseFields
+  }
+}
+    fragment QaCaseFields on QaCase {
+  id
+  spaceId
+  suiteId
+  number
+  title
+  preconditions
+  steps {
+    action
+    expected
+  }
+  priority
+  type
+  status
+  coversTaskId
+  coversTaskTitle
+  lastResult
+  lastRunAt
+  updatedAt
+}`) as unknown as TypedDocumentString<QaCasesQuery, QaCasesQueryVariables>;
+export const QaCaseRunsDocument = new TypedDocumentString(`
+    query QaCaseRuns($workspaceId: ID!, $caseId: ID!) {
+  qaCaseRuns(workspaceId: $workspaceId, caseId: $caseId) {
+    id
+    planId
+    planName
+    caseId
+    result
+    stepResults {
+      result
+      actual
+    }
+    actual
+    environment
+    build
+    bugTaskId
+    bugNumber
+    retestOf
+    executedByName
+    executedAt
+  }
+}
+    `) as unknown as TypedDocumentString<QaCaseRunsQuery, QaCaseRunsQueryVariables>;
+export const SaveQaCaseDocument = new TypedDocumentString(`
+    mutation SaveQaCase($workspaceId: ID!, $spaceId: ID!, $caseId: ID, $input: SaveQaCaseInput!) {
+  saveQaCase(
+    workspaceId: $workspaceId
+    spaceId: $spaceId
+    caseId: $caseId
+    input: $input
+  ) {
+    ...QaCaseFields
+  }
+}
+    fragment QaCaseFields on QaCase {
+  id
+  spaceId
+  suiteId
+  number
+  title
+  preconditions
+  steps {
+    action
+    expected
+  }
+  priority
+  type
+  status
+  coversTaskId
+  coversTaskTitle
+  lastResult
+  lastRunAt
+  updatedAt
+}`) as unknown as TypedDocumentString<SaveQaCaseMutation, SaveQaCaseMutationVariables>;
+export const DeleteQaCaseDocument = new TypedDocumentString(`
+    mutation DeleteQaCase($workspaceId: ID!, $caseId: ID!) {
+  deleteQaCase(workspaceId: $workspaceId, caseId: $caseId)
+}
+    `) as unknown as TypedDocumentString<DeleteQaCaseMutation, DeleteQaCaseMutationVariables>;
+export const QaPlansDocument = new TypedDocumentString(`
+    query QaPlans($workspaceId: ID!, $spaceId: ID!) {
+  qaPlans(workspaceId: $workspaceId, spaceId: $spaceId) {
+    ...QaPlanFields
+  }
+}
+    fragment QaPlanFields on QaPlan {
+  id
+  spaceId
+  name
+  description
+  sprintId
+  release
+  status
+  decidedByName
+  decidedAt
+  decisionNote
+  createdAt
+  counts {
+    total
+    passed
+    failed
+    blocked
+    skipped
+    notRun
+  }
+}`) as unknown as TypedDocumentString<QaPlansQuery, QaPlansQueryVariables>;
+export const QaPlanCasesDocument = new TypedDocumentString(`
+    query QaPlanCases($workspaceId: ID!, $planId: ID!) {
+  qaPlanCases(workspaceId: $workspaceId, planId: $planId) {
+    ...QaPlanCaseFields
+  }
+}
+    fragment QaPlanCaseFields on QaPlanCase {
+  caseId
+  number
+  title
+  priority
+  type
+  suiteName
+  assigneeId
+  result
+  runId
+  executedAt
+  executedByName
+  bugTaskId
+  bugNumber
+  bugQaState
+  runs
+}`) as unknown as TypedDocumentString<QaPlanCasesQuery, QaPlanCasesQueryVariables>;
+export const SaveQaPlanDocument = new TypedDocumentString(`
+    mutation SaveQaPlan($workspaceId: ID!, $spaceId: ID!, $planId: ID, $input: SaveQaPlanInput!) {
+  saveQaPlan(
+    workspaceId: $workspaceId
+    spaceId: $spaceId
+    planId: $planId
+    input: $input
+  ) {
+    ...QaPlanFields
+  }
+}
+    fragment QaPlanFields on QaPlan {
+  id
+  spaceId
+  name
+  description
+  sprintId
+  release
+  status
+  decidedByName
+  decidedAt
+  decisionNote
+  createdAt
+  counts {
+    total
+    passed
+    failed
+    blocked
+    skipped
+    notRun
+  }
+}`) as unknown as TypedDocumentString<SaveQaPlanMutation, SaveQaPlanMutationVariables>;
+export const DeleteQaPlanDocument = new TypedDocumentString(`
+    mutation DeleteQaPlan($workspaceId: ID!, $planId: ID!) {
+  deleteQaPlan(workspaceId: $workspaceId, planId: $planId)
+}
+    `) as unknown as TypedDocumentString<DeleteQaPlanMutation, DeleteQaPlanMutationVariables>;
+export const AddQaPlanCasesDocument = new TypedDocumentString(`
+    mutation AddQaPlanCases($workspaceId: ID!, $planId: ID!, $input: AddQaPlanCasesInput!) {
+  addQaPlanCases(workspaceId: $workspaceId, planId: $planId, input: $input)
+}
+    `) as unknown as TypedDocumentString<AddQaPlanCasesMutation, AddQaPlanCasesMutationVariables>;
+export const RemoveQaPlanCaseDocument = new TypedDocumentString(`
+    mutation RemoveQaPlanCase($workspaceId: ID!, $planId: ID!, $caseId: ID!) {
+  removeQaPlanCase(workspaceId: $workspaceId, planId: $planId, caseId: $caseId)
+}
+    `) as unknown as TypedDocumentString<RemoveQaPlanCaseMutation, RemoveQaPlanCaseMutationVariables>;
+export const RecordQaRunDocument = new TypedDocumentString(`
+    mutation RecordQaRun($workspaceId: ID!, $input: RecordQaRunInput!) {
+  recordQaRun(workspaceId: $workspaceId, input: $input) {
+    ...QaPlanCaseFields
+  }
+}
+    fragment QaPlanCaseFields on QaPlanCase {
+  caseId
+  number
+  title
+  priority
+  type
+  suiteName
+  assigneeId
+  result
+  runId
+  executedAt
+  executedByName
+  bugTaskId
+  bugNumber
+  bugQaState
+  runs
+}`) as unknown as TypedDocumentString<RecordQaRunMutation, RecordQaRunMutationVariables>;
+export const DecideQaPlanDocument = new TypedDocumentString(`
+    mutation DecideQaPlan($workspaceId: ID!, $planId: ID!, $decision: String!, $note: String) {
+  decideQaPlan(
+    workspaceId: $workspaceId
+    planId: $planId
+    decision: $decision
+    note: $note
+  ) {
+    ...QaPlanFields
+  }
+}
+    fragment QaPlanFields on QaPlan {
+  id
+  spaceId
+  name
+  description
+  sprintId
+  release
+  status
+  decidedByName
+  decidedAt
+  decisionNote
+  createdAt
+  counts {
+    total
+    passed
+    failed
+    blocked
+    skipped
+    notRun
+  }
+}`) as unknown as TypedDocumentString<DecideQaPlanMutation, DecideQaPlanMutationVariables>;
+export const QaReadinessDocument = new TypedDocumentString(`
+    query QaReadiness($workspaceId: ID!, $planId: ID!) {
+  qaReadiness(workspaceId: $workspaceId, planId: $planId) {
+    ready
+    checks {
+      key
+      ok
+      detail
+    }
+    openBugs {
+      taskId
+      number
+      title
+      severity
+      qaState
+    }
+    plan {
+      ...QaPlanFields
+    }
+  }
+}
+    fragment QaPlanFields on QaPlan {
+  id
+  spaceId
+  name
+  description
+  sprintId
+  release
+  status
+  decidedByName
+  decidedAt
+  decisionNote
+  createdAt
+  counts {
+    total
+    passed
+    failed
+    blocked
+    skipped
+    notRun
+  }
+}`) as unknown as TypedDocumentString<QaReadinessQuery, QaReadinessQueryVariables>;
+export const QaCoverageDocument = new TypedDocumentString(`
+    query QaCoverage($workspaceId: ID!, $spaceId: ID!) {
+  qaCoverage(workspaceId: $workspaceId, spaceId: $spaceId) {
+    features
+    coveredFeatures
+    uncovered {
+      taskId
+      number
+      title
+    }
+    cases
+    readyCases
+    neverRun
+    flaky {
+      caseId
+      number
+      title
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<QaCoverageQuery, QaCoverageQueryVariables>;
 export const ResourceSchemaDocument = new TypedDocumentString(`
     query ResourceSchema($workspaceId: ID!, $resource: String!) {
   resourceSchema(workspaceId: $workspaceId, resource: $resource) {
@@ -7598,6 +9929,7 @@ export const SearchTasksDocument = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }
 fragment TaskFields on Task {
   id
@@ -7620,8 +9952,14 @@ fragment TaskFields on Task {
   sprintId
   position
   estimateMinutes
+  storyPoints
   progress
   subtaskCount
+  pullRequests {
+    open
+    merged
+    closed
+  }
   metadata
   customFields
   completedAt
@@ -7864,6 +10202,10 @@ export const SprintsDocument = new TypedDocumentString(`
   totalTasks
   doneTasks
   committedTasks
+  totalPoints
+  donePoints
+  committedPoints
+  startedAt
 }`) as unknown as TypedDocumentString<SprintsQuery, SprintsQueryVariables>;
 export const SprintDocument = new TypedDocumentString(`
     query Sprint($workspaceId: ID!, $sprintId: ID!) {
@@ -7883,6 +10225,10 @@ export const SprintDocument = new TypedDocumentString(`
   totalTasks
   doneTasks
   committedTasks
+  totalPoints
+  donePoints
+  committedPoints
+  startedAt
 }`) as unknown as TypedDocumentString<SprintQuery, SprintQueryVariables>;
 export const CreateSprintDocument = new TypedDocumentString(`
     mutation CreateSprint($workspaceId: ID!, $spaceId: ID!, $input: CreateSprintInput!) {
@@ -7902,6 +10248,10 @@ export const CreateSprintDocument = new TypedDocumentString(`
   totalTasks
   doneTasks
   committedTasks
+  totalPoints
+  donePoints
+  committedPoints
+  startedAt
 }`) as unknown as TypedDocumentString<CreateSprintMutation, CreateSprintMutationVariables>;
 export const UpdateSprintDocument = new TypedDocumentString(`
     mutation UpdateSprint($workspaceId: ID!, $sprintId: ID!, $input: UpdateSprintInput!) {
@@ -7921,6 +10271,10 @@ export const UpdateSprintDocument = new TypedDocumentString(`
   totalTasks
   doneTasks
   committedTasks
+  totalPoints
+  donePoints
+  committedPoints
+  startedAt
 }`) as unknown as TypedDocumentString<UpdateSprintMutation, UpdateSprintMutationVariables>;
 export const DeleteSprintDocument = new TypedDocumentString(`
     mutation DeleteSprint($workspaceId: ID!, $sprintId: ID!) {
@@ -7945,6 +10299,10 @@ export const StartSprintDocument = new TypedDocumentString(`
   totalTasks
   doneTasks
   committedTasks
+  totalPoints
+  donePoints
+  committedPoints
+  startedAt
 }`) as unknown as TypedDocumentString<StartSprintMutation, StartSprintMutationVariables>;
 export const CompleteSprintDocument = new TypedDocumentString(`
     mutation CompleteSprint($workspaceId: ID!, $sprintId: ID!, $moveOpenTasksToSprintId: ID, $rollover: CompleteSprintMovesInput) {
@@ -7969,7 +10327,61 @@ export const CompleteSprintDocument = new TypedDocumentString(`
   totalTasks
   doneTasks
   committedTasks
+  totalPoints
+  donePoints
+  committedPoints
+  startedAt
 }`) as unknown as TypedDocumentString<CompleteSprintMutation, CompleteSprintMutationVariables>;
+export const SprintReportDocument = new TypedDocumentString(`
+    query SprintReport($workspaceId: ID!, $sprintId: ID!) {
+  sprintReport(workspaceId: $workspaceId, sprintId: $sprintId) {
+    sprintId
+    name
+    goal
+    status
+    startDate
+    endDate
+    startedAt
+    completedAt
+    hasStartSnapshot
+    unestimated
+    committed {
+      tasks
+      points
+    }
+    completed {
+      tasks
+      points
+    }
+    cancelled {
+      tasks
+      points
+    }
+    notCompleted {
+      tasks
+      points
+    }
+    added {
+      tasks
+      points
+    }
+    removed {
+      tasks
+      points
+    }
+    items {
+      taskId
+      number
+      title
+      points
+      outcome
+      added
+      removed
+      movedTo
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<SprintReportQuery, SprintReportQueryVariables>;
 export const StatusesDocument = new TypedDocumentString(`
     query Statuses($workspaceId: ID!, $spaceId: ID!) {
   statuses(workspaceId: $workspaceId, spaceId: $spaceId) {
@@ -7983,6 +10395,7 @@ export const StatusesDocument = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }`) as unknown as TypedDocumentString<StatusesQuery, StatusesQueryVariables>;
 export const WorkspaceStatusesDocument = new TypedDocumentString(`
     query WorkspaceStatuses($workspaceId: ID!) {
@@ -7997,6 +10410,7 @@ export const WorkspaceStatusesDocument = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }`) as unknown as TypedDocumentString<WorkspaceStatusesQuery, WorkspaceStatusesQueryVariables>;
 export const CreateStatusDocument = new TypedDocumentString(`
     mutation CreateStatus($workspaceId: ID!, $spaceId: ID!, $input: CreateTaskStatusInput!) {
@@ -8011,6 +10425,7 @@ export const CreateStatusDocument = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }`) as unknown as TypedDocumentString<CreateStatusMutation, CreateStatusMutationVariables>;
 export const UpdateStatusDocument = new TypedDocumentString(`
     mutation UpdateStatus($workspaceId: ID!, $statusId: ID!, $input: UpdateTaskStatusInput!) {
@@ -8025,6 +10440,7 @@ export const UpdateStatusDocument = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }`) as unknown as TypedDocumentString<UpdateStatusMutation, UpdateStatusMutationVariables>;
 export const DeleteStatusDocument = new TypedDocumentString(`
     mutation DeleteStatus($workspaceId: ID!, $statusId: ID!, $moveTasksTo: ID!) {
@@ -8052,6 +10468,7 @@ export const ReorderStatusesDocument = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }`) as unknown as TypedDocumentString<ReorderStatusesMutation, ReorderStatusesMutationVariables>;
 export const TaskDocument = new TypedDocumentString(`
     query Task($workspaceId: ID!, $taskId: ID!) {
@@ -8066,6 +10483,7 @@ export const TaskDocument = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }
 fragment TaskFields on Task {
   id
@@ -8088,8 +10506,14 @@ fragment TaskFields on Task {
   sprintId
   position
   estimateMinutes
+  storyPoints
   progress
   subtaskCount
+  pullRequests {
+    open
+    merged
+    closed
+  }
   metadata
   customFields
   completedAt
@@ -8110,6 +10534,7 @@ export const SprintTasksDocument = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }
 fragment TaskFields on Task {
   id
@@ -8132,8 +10557,14 @@ fragment TaskFields on Task {
   sprintId
   position
   estimateMinutes
+  storyPoints
   progress
   subtaskCount
+  pullRequests {
+    open
+    merged
+    closed
+  }
   metadata
   customFields
   completedAt
@@ -8154,6 +10585,7 @@ export const BacklogDocument = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }
 fragment TaskFields on Task {
   id
@@ -8176,8 +10608,14 @@ fragment TaskFields on Task {
   sprintId
   position
   estimateMinutes
+  storyPoints
   progress
   subtaskCount
+  pullRequests {
+    open
+    merged
+    closed
+  }
   metadata
   customFields
   completedAt
@@ -8198,6 +10636,7 @@ export const CreateTaskDocument = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }
 fragment TaskFields on Task {
   id
@@ -8220,8 +10659,14 @@ fragment TaskFields on Task {
   sprintId
   position
   estimateMinutes
+  storyPoints
   progress
   subtaskCount
+  pullRequests {
+    open
+    merged
+    closed
+  }
   metadata
   customFields
   completedAt
@@ -8242,6 +10687,7 @@ export const CreateTaskInSpaceDocument = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }
 fragment TaskFields on Task {
   id
@@ -8264,8 +10710,14 @@ fragment TaskFields on Task {
   sprintId
   position
   estimateMinutes
+  storyPoints
   progress
   subtaskCount
+  pullRequests {
+    open
+    merged
+    closed
+  }
   metadata
   customFields
   completedAt
@@ -8286,6 +10738,7 @@ export const UpdateTaskDocument = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }
 fragment TaskFields on Task {
   id
@@ -8308,8 +10761,14 @@ fragment TaskFields on Task {
   sprintId
   position
   estimateMinutes
+  storyPoints
   progress
   subtaskCount
+  pullRequests {
+    open
+    merged
+    closed
+  }
   metadata
   customFields
   completedAt
@@ -8335,6 +10794,7 @@ export const TaskByNumberDocument = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }
 fragment TaskFields on Task {
   id
@@ -8357,8 +10817,14 @@ fragment TaskFields on Task {
   sprintId
   position
   estimateMinutes
+  storyPoints
   progress
   subtaskCount
+  pullRequests {
+    open
+    merged
+    closed
+  }
   metadata
   customFields
   completedAt
@@ -8379,6 +10845,7 @@ export const SubtasksDocument = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }
 fragment TaskFields on Task {
   id
@@ -8401,8 +10868,14 @@ fragment TaskFields on Task {
   sprintId
   position
   estimateMinutes
+  storyPoints
   progress
   subtaskCount
+  pullRequests {
+    open
+    merged
+    closed
+  }
   metadata
   customFields
   completedAt
@@ -8433,6 +10906,7 @@ export const TaskRelationsDocument = new TypedDocumentString(`
   color
   category
   position
+  wipLimit
 }`) as unknown as TypedDocumentString<TaskRelationsQuery, TaskRelationsQueryVariables>;
 export const TaskActivityDocument = new TypedDocumentString(`
     query TaskActivity($workspaceId: ID!, $taskId: ID!) {
@@ -8441,6 +10915,7 @@ export const TaskActivityDocument = new TypedDocumentString(`
     taskId
     actorId
     actorName
+    agent
     kind
     field
     from

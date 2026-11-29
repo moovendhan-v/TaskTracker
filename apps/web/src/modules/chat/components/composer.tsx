@@ -8,7 +8,7 @@ import { useMembers } from '@/modules/members';
 import { notify } from '@/components/kit/notify';
 import { formatBytes, UPLOAD_ACCEPT } from '@/lib/upload';
 import { discardChatFile, uploadChatFile } from '../api/chat.api';
-import { namesToTokens, personAt, type Person } from '../lib/chat-mentions';
+import { namesToTokens, personAt, type Person } from '@/lib/mentions';
 
 interface ComposerProps {
   placeholder: string;
@@ -33,6 +33,8 @@ export function Composer({ placeholder, onSend, onEditLast, disabled, autoFocus,
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const lastTyping = useRef(0);
+  // Closes @-suggestions a moment after blur; cancelled when focus comes back (see MentionTextarea).
+  const closeMention = useRef<number | undefined>(undefined);
   const workspaceId = useDocWorkspace();
   const { data: members = [] } = useMembers(workspaceId ?? '');
   const field = useRef<HTMLTextAreaElement | null>(null);
@@ -210,7 +212,10 @@ export function Composer({ placeholder, onSend, onEditLast, disabled, autoFocus,
         value={draft}
         onValueChange={change}
         onKeyDown={keys}
-        onBlur={() => setTimeout(() => setMention(null), 150)}
+        onFocus={() => window.clearTimeout(closeMention.current)}
+        onBlur={() => {
+          closeMention.current = window.setTimeout(() => setMention(null), 150);
+        }}
         disabled={disabled}
         autoFocus={autoFocus}
         suggestionsAbove

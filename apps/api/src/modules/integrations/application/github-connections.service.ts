@@ -1,3 +1,5 @@
+import { entityTag } from '../../../core/cache/cache-keys.js';
+import { CacheStore } from '../../../core/cache/cache-store.port.js';
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import {
@@ -24,11 +26,12 @@ import { Announces } from '../../../core/events/announces.decorator.js';
 import type { Actor, WorkspaceAccess } from '../../../core/http/types/authenticated-request.js';
 import { workspaceFromAccess } from '../../../core/runtime/change-target.js';
 import { TasksService } from '../../tasks/application/tasks.service.js';
+import { CustomFieldsService } from '../../custom-fields/application/custom-fields.service.js';
 import type { GithubConnection } from '../domain/github.js';
 import { GithubRepository } from '../domain/github.repository.js';
 import { GithubMapper } from './github.mapper.js';
 
-const CONNECTIONS_MAX = 20;
+export const CONNECTIONS_MAX = 20;
 const SYNC_LOG_SHOWN = 100;
 const INBOX_SHOWN = 100;
 const REPO = new RegExp(REPO_PATTERN);
@@ -45,7 +48,16 @@ export class GithubConnectionsService {
     private readonly secretBox: SecretBox,
     private readonly tasksService: TasksService,
     private readonly auditLogger: AuditLogger,
+    private readonly customFields: CustomFieldsService,
+    private readonly cache: CacheStore,
   ) {}
+
+  /** A labels field must be a task "Labels (many)" field of this workspace. */
+  private async assertLabelsField(workspaceId: string, fieldId: string | null | undefined): Promise<void> {
+    if (!fieldId) return;
+    const field = (await this.customFields.list(workspaceId, 'task')).find((item) => item.id === fieldId);
+    if (!field || field.type !== 'multi_select') throw DomainError.invalid('Pick a task field of type Labels (many) for GitHub labels');
+  }
 
   /** What the connection's latest deliveries did, newest first. */
   async syncLog(workspaceId: string, connectionId: string): Promise<GithubSyncEventResponse[]> {
@@ -74,6 +86,8 @@ export class GithubConnectionsService {
     }
     if (!canInSpace(access, task.spaceId, 'task.update')) throw DomainError.forbidden('You need to be able to edit that task to link it');
     await this.github.upsertLink({ workspaceId: access.workspaceId, connectionId: item.connectionId, taskId: task.id, repo: item.repo, number: item.number, title: item.title, url: item.url, state: item.state, author: item.author, branch: item.branch });
+    // Task responses carry a pull request summary, and links don't raise task events.
+    await this.cache.invalidateTags([entityTag(access.workspaceId, 'task')]);
     await this.github.deleteInboxItem(access.workspaceId, item.id);
     await this.auditLogger.record(actor, { action: 'github.pull_request.link', targetType: 'task', targetId: task.id, workspaceId: access.workspaceId, metadata: { repo: item.repo, number: item.number, taskNumber } });
     return item;
@@ -131,12 +145,13 @@ export class GithubConnectionsService {
     const existing = await this.github.list(access.workspaceId);
     if (existing.length >= CONNECTIONS_MAX) throw DomainError.invalid(`A workspace can connect at most ${CONNECTIONS_MAX} repositories`);
     if (existing.some((connection) => connection.repo.toLowerCase() === repo.toLowerCase())) throw DomainError.conflict('That repository is already connected');
+    await this.assertLabelsField(access.workspaceId, request.sync?.labelsFieldId);
     const secret = newSecret();
     const connection = await this.github.create({
       workspaceId: access.workspaceId,
       repo,
       taskPrefix: prefixOf(request.taskPrefix),
-      sync: { ...DEFAULT_GITHUB_SYNC, ...request.sync },
+      sync: { ...DEFAULT_GITHUB_SYNC, ...given(request.sync) },
       secretSealed: this.secretBox.seal(secret),
       createdById: actor.userId,
     });
@@ -148,10 +163,11 @@ export class GithubConnectionsService {
   @Announces('integration.updated', workspaceFromAccess)
   async update(actor: Actor, access: WorkspaceAccess, connectionId: string, request: Omit<SaveGithubConnectionRequest, 'repo'>): Promise<GithubConnectionResponse> {
     const connection = await this.get(access.workspaceId, connectionId);
+    await this.assertLabelsField(access.workspaceId, request.sync?.labelsFieldId);
     const saved = await this.github.save({
       ...connection,
       taskPrefix: request.taskPrefix === undefined ? connection.taskPrefix : prefixOf(request.taskPrefix),
-      sync: { ...DEFAULT_GITHUB_SYNC, ...connection.sync, ...request.sync },
+      sync: { ...DEFAULT_GITHUB_SYNC, ...connection.sync, ...given(request.sync) },
       createdById: actor.userId,
     });
     return GithubMapper.toResponse(saved);
@@ -161,6 +177,7 @@ export class GithubConnectionsService {
   @Audited('integration.github.rotate_secret', secretChange)
   async rotateSecret(actor: Actor, access: WorkspaceAccess, connectionId: string): Promise<GithubSecretResponse> {
     const connection = await this.get(access.workspaceId, connectionId);
+    if (connection.installationRef) throw DomainError.invalid('This repository is connected through the GitHub App: it has no webhook secret');
     const secret = newSecret();
     const saved = await this.github.save({ ...connection, secretSealed: this.secretBox.seal(secret), createdById: actor.userId });
     return { connection: GithubMapper.toResponse(saved), webhookSecret: secret };
@@ -171,6 +188,8 @@ export class GithubConnectionsService {
   async remove(_actor: Actor, access: WorkspaceAccess, connectionId: string): Promise<GithubConnectionResponse> {
     const connection = await this.get(access.workspaceId, connectionId);
     await this.github.delete(access.workspaceId, connectionId);
+    // Its pull request links went with it.
+    await this.cache.invalidateTags([entityTag(access.workspaceId, 'task')]);
     return GithubMapper.toResponse(connection);
   }
 
@@ -183,8 +202,13 @@ function newSecret(): string {
   return randomBytes(32).toString('hex');
 }
 
-function prefixOf(value: string | undefined): string {
+export function prefixOf(value: string | undefined): string {
   const prefix = (value ?? DEFAULT_TASK_PREFIX).trim().toUpperCase();
   if (!PREFIX.test(prefix)) throw DomainError.invalid('The task prefix is letters and digits, starting with a letter, like TF');
   return prefix;
+}
+
+/** Only the settings a request actually sent: an input object can carry the others as undefined, which must not wipe them. */
+function given<T extends object>(settings: T | undefined): Partial<T> {
+  return Object.fromEntries(Object.entries(settings ?? {}).filter(([, value]) => value !== undefined)) as Partial<T>;
 }

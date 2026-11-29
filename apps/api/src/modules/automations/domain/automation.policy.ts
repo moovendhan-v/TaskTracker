@@ -16,7 +16,7 @@ import {
   type TaskType,
 } from '@taskflow/shared-types';
 import { DomainError } from '../../../core/domain/domain-error.js';
-import { FLOW_LIMITS, flowActions, flowSteps, validateFlowShape, type AutomationFlow, type FlowStep } from '@taskflow/shared-types';
+import { FLOW_LIMITS, flowActions, flowSteps, isTimeZone, SCHEDULE_FREQUENCIES, SCHEDULE_RUN_FOR, TASK_TITLE_MAX, validateFlowShape, type AutomationFlow, type AutomationSchedule, type FlowStep } from '@taskflow/shared-types';
 
 /** The task an automation looks at, after the change that triggered it. */
 export interface TaskFacts {
@@ -57,6 +57,8 @@ const ACTION_PERMISSIONS: Record<AutomationAction['type'], Permission[]> = {
   add_watcher: ['task.update'],
   post_chat: ['chat.use'],
   webhook: [],
+  move_to_list: ['task.update'],
+  create_task: ['task.create'],
 };
 
 export const AutomationPolicy = {
@@ -69,7 +71,27 @@ export const AutomationPolicy = {
         : {}),
       ...(trigger.type === 'task_priority_changed' ? { priorities: list(trigger.priorities, TASK_PRIORITIES, 'priorities') } : {}),
       ...(trigger.type === 'task_due_soon' ? { days: AutomationPolicy.dueSoonDays(trigger.days) } : {}),
+      ...(trigger.type === 'on_schedule' ? { schedule: AutomationPolicy.normalizeSchedule(trigger.schedule) } : {}),
     };
+  },
+
+  /** A schedule checked and cleaned: a real time and time zone, and the days its frequency needs. */
+  normalizeSchedule(schedule: AutomationSchedule | null | undefined): AutomationSchedule {
+    if (!schedule || !(SCHEDULE_FREQUENCIES as readonly string[]).includes(schedule.frequency)) throw DomainError.invalid('Choose how often it runs');
+    if (typeof schedule.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(schedule.time)) throw DomainError.invalid('Set the time as HH:MM (24-hour)');
+    if (!isTimeZone(schedule.timeZone)) throw DomainError.invalid('Unknown time zone');
+    if (schedule.runFor != null && !(SCHEDULE_RUN_FOR as readonly string[]).includes(schedule.runFor)) throw DomainError.invalid('Choose what the schedule runs for');
+    const base = { frequency: schedule.frequency, time: schedule.time, timeZone: schedule.timeZone, ...(schedule.runFor === 'once' ? { runFor: 'once' as const } : {}) };
+    if (schedule.frequency === 'weekly') {
+      const weekdays = [...new Set(schedule.weekdays ?? [])].filter((day) => Number.isInteger(day) && day >= 0 && day <= 6).sort();
+      if (weekdays.length === 0) throw DomainError.invalid('Pick at least one day of the week');
+      return { ...base, weekdays };
+    }
+    if (schedule.frequency === 'monthly') {
+      if (!Number.isInteger(schedule.monthDay) || schedule.monthDay! < 1 || schedule.monthDay! > 28) throw DomainError.invalid('Pick a day of the month from 1 to 28');
+      return { ...base, monthDay: schedule.monthDay! };
+    }
+    return base;
   },
 
   /** How far ahead "due soon" looks: 0 (due today) to 30 days, 1 when not set. */
@@ -141,6 +163,20 @@ export const AutomationPolicy = {
           if (!url || url.length > AUTOMATION_LIMITS.urlMax) throw DomainError.invalid(`${where}: enter the webhook URL`);
           return { type: action.type, url };
         }
+        case 'move_to_list':
+          if (!action.listId || !UUID.test(action.listId)) throw DomainError.invalid(`${where}: pick a list`);
+          return { type: action.type, listId: action.listId };
+        case 'create_task': {
+          if (!action.listId || !UUID.test(action.listId)) throw DomainError.invalid(`${where}: pick the list to add it to`);
+          const title = (action.title ?? '').trim();
+          if (!title) throw DomainError.invalid(`${where}: write the task's title`);
+          if (title.length > TASK_TITLE_MAX) throw DomainError.invalid(`${where}: the title is too long`);
+          if (action.userId != null && (typeof action.userId !== 'string' || action.userId.length > 64)) throw DomainError.invalid(`${where}: pick a person`);
+          if (action.days != null && !(Number.isInteger(action.days) && action.days >= 0 && action.days <= FLOW_LIMITS.daysMax)) {
+            throw DomainError.invalid(`${where}: due in 0 to ${FLOW_LIMITS.daysMax} days, or leave it empty`);
+          }
+          return { type: action.type, listId: action.listId, title, userId: action.userId ?? null, days: action.days ?? null };
+        }
         default:
           throw DomainError.invalid(`${where}: unknown action`);
       }
@@ -164,6 +200,20 @@ export const AutomationPolicy = {
     return normalized;
   },
 
+  /**
+   * A schedule that runs once (not per task) has no task to start from, so its
+   * steps must begin by creating one; flat conditions (which filter tasks) can't apply.
+   */
+  assertRunsOnceShape(trigger: AutomationTrigger, conditions: AutomationConditions, flow: AutomationFlow | null, actions: readonly AutomationAction[]): void {
+    if (trigger.type !== 'on_schedule' || trigger.schedule?.runFor !== 'once') return;
+    if (!flow && (conditions.listIds?.length || conditions.priorities?.length || conditions.types?.length)) {
+      throw DomainError.invalid('A schedule that runs once has no task to filter: remove the conditions');
+    }
+    const first = flow ? flow.steps[0] : null;
+    const startsWithCreate = flow ? first?.kind === 'action' && first.action.type === 'create_task' : actions[0]?.type === 'create_task';
+    if (!startsWithCreate) throw DomainError.invalid('A schedule that runs once must start by creating a task');
+  },
+
   /** Ids a flow's conditions mention. */
   flowConditionIds(flow: AutomationFlow): ReferencedIds {
     const ids: ReferencedIds = { statusIds: [], listIds: [], userIds: [] };
@@ -185,14 +235,14 @@ export const AutomationPolicy = {
   referencedIds(trigger: AutomationTrigger, conditions: AutomationConditions, actions: readonly AutomationAction[]): ReferencedIds {
     return {
       statusIds: [...(trigger.statusIds ?? []), ...actions.flatMap((action) => (action.statusId ? [action.statusId] : []))],
-      listIds: [...(conditions.listIds ?? [])],
+      listIds: [...(conditions.listIds ?? []), ...actions.flatMap((action) => ((action.type === 'move_to_list' || action.type === 'create_task') && action.listId ? [action.listId] : []))],
       userIds: actions.flatMap((action) => [...(action.userId ? [action.userId] : []), ...(action.userIds ?? [])]),
     };
   },
 
   /** Permissions the rule's actions need from the person it runs as. */
   requiredPermissions(actions: readonly AutomationAction[]): Permission[] {
-    return [...new Set(actions.flatMap((action) => ACTION_PERMISSIONS[action.type]))];
+    return [...new Set(actions.flatMap((action) => [...ACTION_PERMISSIONS[action.type], ...(action.type === 'create_task' && action.userId ? (['task.assign'] as const) : [])]))];
   },
 
   /** Whether a rule listens for this trigger, given the task as it now is. */

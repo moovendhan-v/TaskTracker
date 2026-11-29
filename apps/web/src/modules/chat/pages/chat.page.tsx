@@ -1,6 +1,7 @@
+import { AiSummaryButton } from '@/modules/ai';
 import { useNavigate } from '@tanstack/react-router';
 import type { ChatChannelResponse, ChatMessageResponse } from '@taskflow/shared-types';
-import { ArchiveIcon, BellIcon, BellOffIcon, HashIcon, LockIcon, LogOutIcon, MessagesSquareIcon, MoreHorizontalIcon, PencilIcon, UserPlusIcon, UsersIcon, XIcon } from 'lucide-react';
+import { ArchiveIcon, BellIcon, BellOffIcon, DownloadIcon, HashIcon, LockIcon, LogOutIcon, MessagesSquareIcon, MoreHorizontalIcon, PencilIcon, UserPlusIcon, UsersIcon, XIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSwipeDismiss } from '@/lib/swipe';
 import { EmptyState } from '@/components/common/empty-state';
@@ -11,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCurrentUser } from '@/core/auth/use-current-user';
 import { isNotFound } from '@/lib/errors';
+import { downloadText } from '@/lib/export-csv';
 import { DocTasksProvider } from '@/modules/documents';
 import { useOpenTask } from '@/modules/tasks';
 import { usePermissions } from '@/modules/workspaces';
@@ -283,6 +285,17 @@ function ChannelHeader({ workspaceId, channel }: { workspaceId: string; channel:
   const owner = channel.myRole === 'owner';
   const canManage = channel.kind !== 'dm' && (owner || (channel.kind === 'public' && can('chat.manage')));
   const fail = (error: unknown) => notify.error(error);
+  /** The channel's history you can read, as a file (Markdown to read, JSON to process). */
+  const exportHistory = async (format: 'markdown' | 'json') => {
+    if (!channel) return;
+    try {
+      const file = await chatApi.exportHistory(workspaceId, channel.id, format);
+      downloadText(file.fileName, file.content, file.contentType);
+      if (file.truncated) notify.info(`Exported the latest ${file.messages.toLocaleString('en')} messages; older ones weren’t included`);
+    } catch (error) {
+      fail(error);
+    }
+  };
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
       {channel.kind === 'dm' ? (
@@ -295,6 +308,7 @@ function ChannelHeader({ workspaceId, channel }: { workspaceId: string; channel:
       <h2 className="truncate text-[15px] font-semibold">{channel.kind === 'dm' ? channelLabel(channel) : channel.name}</h2>
       {channel.topic ? <span className="hidden truncate text-sm text-muted-foreground md:inline">· {channel.topic}</span> : null}
       <span className="flex-1" />
+      <AiSummaryButton key={channel.id} workspaceId={workspaceId} target={{ kind: 'chat', channelId: channel.id }} what="this conversation" label="Catch up" />
       <HuddleButton workspaceId={workspaceId} channelId={channel.id} label={channel.kind === 'dm' ? channelLabel(channel) : `#${channel.name}`} disabled={channel.archived} />
       <span className="flex items-center gap-1 text-xs text-muted-foreground">
         <UsersIcon aria-hidden className="size-3.5" />
@@ -327,6 +341,12 @@ function ChannelHeader({ workspaceId, channel }: { workspaceId: string; channel:
               <PencilIcon /> Edit name and topic
             </DropdownMenuItem>
           ) : null}
+          <DropdownMenuItem onSelect={() => void exportHistory('markdown')}>
+            <DownloadIcon /> Export history
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void exportHistory('json')}>
+            <DownloadIcon /> Export as JSON
+          </DropdownMenuItem>
           {canManage ? (
             <DropdownMenuItem onSelect={() => mutations.archive.mutate({ channelId: channel.id, archived: !channel.archived }, { onError: fail })}>
               <ArchiveIcon /> {channel.archived ? 'Unarchive' : 'Archive'}
@@ -410,6 +430,7 @@ function ThreadPane({ workspaceId, rootId, channelLabel: where, archived, onClos
         <h2 className="text-sm font-semibold">Thread</h2>
         <span className="truncate text-sm text-muted-foreground">{where}</span>
         <span className="flex-1" />
+        <AiSummaryButton key={rootId} workspaceId={workspaceId} target={{ kind: 'chat', channelId: uploadChannelId, threadRootId: rootId }} what="this thread" />
         <Button size="icon-sm" variant="ghost" aria-label="Close thread" onClick={onClose}>
           <XIcon />
         </Button>

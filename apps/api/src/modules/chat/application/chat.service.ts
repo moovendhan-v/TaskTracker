@@ -38,7 +38,10 @@ import { MembersService } from '../../members/application/members.service.js';
 import { TasksService } from '../../tasks/application/tasks.service.js';
 import { randomUUID } from 'node:crypto';
 import { FileStorage } from '../../../core/storage/file-storage.port.js';
-import { cleanFileName, detectFileType, isAllowedExtension, SNIFF_BYTES } from '../../../core/storage/file-types.js';
+import { FileScanner } from '../../../core/scanning/file-scanner.port.js';
+import { formatChatExport, type ChatExport, type ChatExportFormat, type ChatExportMessage } from '../domain/chat-export.js';
+import { cleanFileName, isAllowedExtension } from '../../../core/storage/file-types.js';
+import { deleteUpload, downloadUrl, inspectUpload, thumbnailKey, UPLOAD_REFUSALS } from '../../../core/storage/upload-checks.js';
 import { StorageTokens } from '../../../core/storage/storage-tokens.js';
 import { ChatRepository, type ChatAttachmentRecord, type ChatChannelRecord, type ChatMessageRecord, type MessagePosition } from '../domain/chat.repository.js';
 import { decodeCursor, encodeCursor } from '../domain/cursor.js';
@@ -62,6 +65,9 @@ function toChannel(record: ChatChannelRecord, dmMembers: { id: string; name: str
     createdAt: record.createdAt.toISOString(),
   };
 }
+
+/** Exports carry at most this many messages (the most recent), replies included. */
+const CHAT_EXPORT_MAX = 5_000;
 
 function toMessage(record: ChatMessageRecord, reactions: ChatReactionSummary[] = [], attachments: ChatAttachmentResponse[] = []): ChatMessageResponse {
   return {
@@ -114,6 +120,7 @@ export class ChatService {
     private readonly workspaceMembers: MembersService,
     private readonly storage: FileStorage,
     private readonly storageTokens: StorageTokens,
+    private readonly scanner: FileScanner,
   ) {}
 
   // ── Channels ────────────────────────────────────────────────────────────
@@ -271,6 +278,58 @@ export class ChatService {
     return this.page(access, actor, await this.chat.listChannelMessages(access.workspaceId, channelId, this.cursor(before), limit), limit);
   }
 
+  /**
+   * A channel's history as a file (Markdown or JSON): what you can read there, oldest first,
+   * with thread replies; at most CHAT_EXPORT_MAX messages (the most recent). Audited.
+   */
+  async exportChannel(actor: Actor, access: WorkspaceAccess, channelId: string, format: ChatExportFormat): Promise<ChatExport & { messages: number; truncated: boolean }> {
+    const channel = await this.readable(access, actor, channelId);
+    const roots: ChatMessageRecord[] = [];
+    let total = 0;
+    let before: MessagePosition | null = null;
+    let truncated = false;
+    while (!truncated) {
+      const page = await this.chat.listChannelMessages(access.workspaceId, channel.id, before, CHAT_PAGE_MAX);
+      for (const record of page) {
+        if (total >= CHAT_EXPORT_MAX) {
+          truncated = true;
+          break;
+        }
+        roots.push(record);
+        total += 1 + record.replyCount;
+      }
+      if (page.length < CHAT_PAGE_MAX) break;
+      before = page[page.length - 1]!.position;
+    }
+    roots.reverse();
+    const messages: ChatExportMessage[] = [];
+    for (const root of roots) {
+      const replies: ChatMessageRecord[] = [];
+      let after: MessagePosition | null = null;
+      while (root.replyCount > 0 && replies.length < CHAT_EXPORT_MAX) {
+        const page = await this.chat.listThread(access.workspaceId, root.id, after, CHAT_THREAD_PAGE_MAX);
+        replies.push(...page.filter((reply) => reply.id !== root.id));
+        if (page.length < CHAT_THREAD_PAGE_MAX) break;
+        after = page[page.length - 1]!.position;
+      }
+      messages.push({ record: root, files: [], replies: replies.filter((reply) => !reply.deletedAt).map((record) => ({ record, files: [] })) });
+    }
+    const live = messages.filter((message) => !message.record.deletedAt || message.replies.length);
+    const files = await this.chat.attachmentsFor(access.workspaceId, live.flatMap((message) => [message.record.id, ...message.replies.map((reply) => reply.record.id)]));
+    const named = (id: string) => (files.get(id) ?? []).map((file) => file.fileName);
+    for (const message of live) {
+      message.files = named(message.record.id);
+      for (const reply of message.replies) reply.files = named(reply.record.id);
+      // A deleted message that still has replies stays as a placeholder, so the replies make sense.
+      if (message.record.deletedAt) message.record = { ...message.record, body: '(deleted)', authorName: message.record.authorName };
+    }
+    const title = channel.kind === 'dm' ? 'Direct message' : `#${channel.name ?? 'channel'}`;
+    const exported = formatChatExport({ title }, live, format, new Date(), truncated);
+    const count = live.reduce((sum, message) => sum + 1 + message.replies.length, 0);
+    await this.auditLogger.record(actor, { action: 'chat.export', targetType: 'chat_channel', targetId: channel.id, workspaceId: access.workspaceId, metadata: { format, messages: count, truncated } });
+    return { ...exported, messages: count, truncated };
+  }
+
   async message(access: WorkspaceAccess, actor: Actor, messageId: string): Promise<ChatMessageResponse> {
     const [message] = await this.decorate(access, actor, [await this.findMessage(access, messageId)]);
     return message!;
@@ -376,15 +435,14 @@ export class ChatService {
   async completeUpload(actor: Actor, access: WorkspaceAccess, attachmentId: string): Promise<ChatUploadResult> {
     const file = await this.ownPendingFile(actor, access, attachmentId);
     if (file.status === 'ready') return { attachment: this.toAttachment(file), error: null };
-    const size = await this.storage.size(file.storageKey);
-    if (size === null) throw DomainError.invalid("The file hasn't been uploaded yet");
-    const detected = size > 0 && size <= file.declaredSize ? detectFileType(await this.storage.head(file.storageKey, SNIFF_BYTES), file.fileName) : null;
-    if (!detected) {
+    const checked = await inspectUpload(this.storage, this.scanner, file.storageKey, file.declaredSize, file.fileName);
+    if (checked === 'missing') throw DomainError.invalid("The file hasn't been uploaded yet");
+    if (typeof checked === 'string') {
       await this.removeFile(access, file);
-      return { attachment: null, error: "This file's contents don't match an allowed type" };
+      return { attachment: null, error: UPLOAD_REFUSALS[checked] };
     }
-    await this.chat.markAttachmentReady(access.workspaceId, file.id, detected.contentType, size);
-    return { attachment: this.toAttachment({ ...file, status: 'ready', contentType: detected.contentType, size }), error: null };
+    await this.chat.markAttachmentReady(access.workspaceId, file.id, checked.contentType, checked.size, checked.thumbnail);
+    return { attachment: this.toAttachment({ ...file, status: 'ready', contentType: checked.contentType, size: checked.size, hasThumbnail: checked.thumbnail }), error: null };
   }
 
   /** Removes a file you added but haven't sent. */
@@ -403,7 +461,7 @@ export class ChatService {
   private async removeFile(access: WorkspaceAccess, file: ChatAttachmentRecord): Promise<void> {
     await this.chat.deleteAttachment(access.workspaceId, file.id);
     // The bytes go after the row; if this fails, the object is unreachable anyway (no row, no link).
-    await this.storage.delete(file.storageKey).catch(() => undefined);
+    await deleteUpload(this.storage, file.storageKey);
   }
 
   /**
@@ -472,7 +530,8 @@ export class ChatService {
     const contentType = file.contentType ?? 'application/octet-stream';
     const isImage = contentType.startsWith('image/');
     const token = this.storageTokens.sign({ op: 'get', key: file.storageKey, type: contentType, name: file.fileName, inline: isImage, exp: Date.now() + DOWNLOAD_TTL_MS });
-    return { id: file.id, fileName: file.fileName, contentType, size: file.size ?? file.declaredSize, isImage, url: `/api/storage/files/${token}` };
+    const thumbnailUrl = file.hasThumbnail ? downloadUrl(this.storageTokens, thumbnailKey(file.storageKey), 'image/webp', `${file.fileName}.webp`) : null;
+    return { id: file.id, fileName: file.fileName, contentType, size: file.size ?? file.declaredSize, isImage, url: `/api/storage/files/${token}`, thumbnailUrl };
   }
 
     private async page(access: WorkspaceAccess, actor: Actor, items: ChatMessageRecord[], limit: number): Promise<ChatMessagePage> {

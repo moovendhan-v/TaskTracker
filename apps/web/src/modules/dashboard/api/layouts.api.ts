@@ -9,11 +9,16 @@ import {
   SaveDashboardLayoutDocument,
   SaveLayoutDocument,
   UpdateDashboardDocument,
+  DashboardVersionsDocument,
   MyLayoutVersionsDocument,
   WorkspaceLayoutDocument,
   SetWorkspaceLayoutDocument,
   SetWorkspaceLayoutLockedDocument,
+  ClearTeamLayoutDocument,
   ClearWorkspaceLayoutDocument,
+  MyTeamLayoutDocument,
+  SetTeamLayoutDocument,
+  TeamLayoutTargetsDocument,
 } from '@taskflow/sdk';
 import { graphql } from '@/core/api/graphql-client';
 
@@ -44,6 +49,12 @@ export const layoutsApi = {
   setWorkspaceDefaultLocked: async (workspaceId: string, pageKey: LayoutPage, locked: boolean) =>
     (await graphql(SetWorkspaceLayoutLockedDocument, { workspaceId, pageKey, locked })).setWorkspaceLayoutLocked,
   clearWorkspaceDefault: async (workspaceId: string, pageKey: LayoutPage) => (await graphql(ClearWorkspaceLayoutDocument, { workspaceId, pageKey })).clearWorkspaceLayout,
+  /** Your team's (HR department's) default for a page, if it has one. */
+  teamDefault: async (workspaceId: string, pageKey: LayoutPage) => withItems((await graphql(MyTeamLayoutDocument, { workspaceId, pageKey })).myTeamLayout),
+  teamTargets: async (workspaceId: string, pageKey: LayoutPage) => (await graphql(TeamLayoutTargetsDocument, { workspaceId, pageKey })).teamLayoutTargets,
+  setTeamDefault: async (workspaceId: string, departmentId: string, pageKey: LayoutPage, items: LayoutItem[]) =>
+    (await graphql(SetTeamLayoutDocument, { workspaceId, input: { departmentId, pageKey, items: items.map(toInput) } })).setTeamLayout,
+  clearTeamDefault: async (workspaceId: string, departmentId: string, pageKey: LayoutPage) => (await graphql(ClearTeamLayoutDocument, { workspaceId, departmentId, pageKey })).clearTeamLayout,
 };
 
 const itemsOnly = (items: readonly LayoutItem[]) => items.map(toInput);
@@ -57,8 +68,12 @@ const asDashboard = (fields: { visibility: string; period?: string | null; items
 
 /** Named Home dashboards (tabs): yours plus the ones shared with the workspace or a team you're in. */
 export const dashboardsApi = {
-  list: async (workspaceId: string) => (await graphql(DashboardsDocument, { workspaceId })).dashboards.map(asDashboard),
-  create: async (workspaceId: string, input: { name: string; visibility: DashboardVisibility; items?: LayoutItem[] }) =>
+  /** Recent saves of one of your dashboards, newest first. */
+  versions: async (workspaceId: string, dashboardId: string) =>
+    (await graphql(DashboardVersionsDocument, { workspaceId, dashboardId })).dashboardVersions.map((version) => ({ ...version, items: fromApiItems(version.items) })),
+  /** Home's dashboards, or one project's. */
+  list: async (workspaceId: string, spaceId: string | null = null) => (await graphql(DashboardsDocument, { workspaceId, spaceId })).dashboards.map(asDashboard),
+  create: async (workspaceId: string, input: { name: string; visibility: DashboardVisibility; items?: LayoutItem[]; spaceId?: string | null }) =>
     asDashboard((await graphql(CreateDashboardDocument, { workspaceId, input: { ...input, items: input.items ? itemsOnly(input.items) : null } })).createDashboard),
   update: async (workspaceId: string, dashboardId: string, input: { name?: string; visibility?: DashboardVisibility; departmentId?: string; period?: DashboardPeriod }) =>
     asDashboard((await graphql(UpdateDashboardDocument, { workspaceId, dashboardId, input })).updateDashboard),

@@ -7,6 +7,7 @@ import {
   continuationAfter,
   describeWait,
   evaluateCondition,
+  AUTOMATION_LIMITS,
   fillAutomationMessage,
   flowActions,
   flowFromRule,
@@ -17,6 +18,7 @@ import {
   type FlowTaskFacts,
   type FlowTraceEntry,
   type FlowWaitStep,
+  TASK_TITLE_MAX,
   type TaskResponse,
 } from '@taskflow/shared-types';
 import { AccessService } from '../../../core/access/access.service.js';
@@ -41,8 +43,17 @@ export interface RunContext {
   actorId: string | null;
   /** A pull request, for GitHub triggers: "Fix login (#42)". */
   pr?: string;
+  /** The sprint's name, for sprint triggers ({{sprint}}). */
+  sprint?: string;
   /** Webhook calls this run queued, linked to the run once it's recorded. */
   queued?: string[];
+  /** The run date of a scheduled run ({{date}}); today when not set. */
+  date?: string;
+}
+
+/** The task the steps act on. A run-once schedule starts with none; a create-task step moves it to the new task. */
+interface Cursor {
+  taskId: string | null;
 }
 
 /** Where a walk through steps ended. */
@@ -100,6 +111,9 @@ export class AutomationEngine implements OnModuleInit {
 
   private async handle(event: DomainEvent): Promise<void> {
     if (AutomationEngine.running.getStore()) return;
+    if (event.entityType === 'sprint' && event.facts?.sprintTransition && event.facts.spaceId) {
+      return this.runForSprint(event.workspaceId, event.facts.spaceId, event.entityId, event.facts.sprintTransition, { actorId: event.actorId, sprint: event.facts.title ?? '' });
+    }
     if (event.entityType !== 'task' && event.entityType !== 'comment') return;
     const triggers = AutomationPolicy.triggersForTaskEvent(event);
     const taskId = event.entityType === 'comment' ? event.facts?.taskId : event.entityId;
@@ -128,6 +142,36 @@ export class AutomationEngine implements OnModuleInit {
   }
 
   /**
+   * A sprint started or was completed: every enabled rule of its space listening
+   * for that runs once for each task in the sprint (those in it at the start, or
+   * those it held when it completed), up to AUTOMATION_LIMITS.tasksPerRun. A fire
+   * key per sprint keeps each task to one run, even if the event came twice.
+   */
+  private async runForSprint(workspaceId: string, spaceId: string, sprintId: string, transition: 'started' | 'completed', context: RunContext): Promise<void> {
+    const trigger: AutomationTriggerType = transition === 'started' ? 'sprint_started' : 'sprint_completed';
+    const rules = (await this.automations.listEnabledFor(workspaceId, [trigger])).filter((rule) => rule.spaceId === spaceId);
+    if (rules.length === 0) return;
+    const taskIds = await this.automations.sprintTaskIds(workspaceId, sprintId, transition === 'started' ? 'start' : 'end', AUTOMATION_LIMITS.tasksPerRun);
+    for (const rule of rules) {
+      for (const taskId of taskIds) {
+        // Fire keys hold 40 characters: a short prefix and the sprint id without dashes.
+        if (!(await this.automations.claimFire(workspaceId, rule.id, taskId, `${transition === 'started' ? 'ss' : 'sc'}:${sprintId.replace(/-/g, '')}`))) continue;
+        let task: TaskResponse;
+        try {
+          task = await this.tasksService.get(workspaceId, taskId);
+        } catch (error) {
+          if (error instanceof DomainError) continue;
+          throw error;
+        }
+        if (task.spaceId !== rule.spaceId) continue;
+        const facts = { listId: task.listId, statusId: task.statusId, statusCategory: task.status.category, priority: task.priority, type: task.type };
+        if (!AutomationPolicy.matches(rule, trigger, facts)) continue;
+        await this.execute(rule, task, context);
+      }
+    }
+  }
+
+  /**
    * Fires one scheduled rule (due soon, overdue) for one task. The scheduler has
    * already made sure this is the first fire for the task's due date.
    */
@@ -144,6 +188,16 @@ export class AutomationEngine implements OnModuleInit {
     const facts = { listId: task.listId, statusId: task.statusId, statusCategory: task.status.category, priority: task.priority, type: task.type };
     if (!AutomationPolicy.matches(rule, rule.triggerType, facts)) return;
     await this.execute(rule, task, { actorId: null });
+  }
+
+  /**
+   * Fires a schedule set to run once (not per task): there is no task yet, and
+   * the flow's first step (checked when the rule was saved) creates one. The
+   * scheduler has already claimed this run date.
+   */
+  async runOnce(rule: AutomationRule, date: string): Promise<void> {
+    if (AutomationEngine.running.getStore()) return;
+    await this.execute(rule, null, { actorId: null, date });
   }
 
   /**
@@ -176,13 +230,15 @@ export class AutomationEngine implements OnModuleInit {
     await this.execute(rule, task, job.context, { steps, trace: [...trace], runId: job.runId });
   }
 
-  private async execute(rule: AutomationRule, task: TaskResponse, given: RunContext, resume?: Resume): Promise<void> {
+  private async execute(rule: AutomationRule, task: TaskResponse | null, given: RunContext, resume?: Resume): Promise<void> {
     const context: RunContext = { ...given, queued: [] };
     const flow = rule.flow ?? flowFromRule(rule.conditions, rule.actions);
     const trace: FlowTraceEntry[] = resume?.trace ?? [];
+    const cursor: Cursor = { taskId: task?.id ?? null };
+    // The run is logged against the task that started it, or (run once) the task it created.
     const record = (status: 'succeeded' | 'failed' | 'skipped' | 'waiting', message: string, resumesAt: Date | null = null) =>
       this.automations.recordRun(
-        { workspaceId: rule.workspaceId, ruleId: rule.id, taskId: task.id, status, message: message.slice(0, 300), trace: trace.slice(0, TRACE_MAX), resumesAt },
+        { workspaceId: rule.workspaceId, ruleId: rule.id, taskId: task?.id ?? cursor.taskId, status, message: message.slice(0, 300), trace: trace.slice(0, TRACE_MAX), resumesAt },
         resume?.runId,
       );
 
@@ -195,10 +251,10 @@ export class AutomationEngine implements OnModuleInit {
     try {
       const ended = await this.transactional.savepoint(() =>
         this.transactional.runInScope({ kind: 'workspace', workspaceId: rule.workspaceId, userId: actor.userId, spaceRules: access.spaceRules }, () =>
-          AutomationEngine.running.run(true, () => this.runSteps(resume?.steps ?? flow.steps, rule, actor, access, task.id, context, trace)),
+          AutomationEngine.running.run(true, () => this.runSteps(resume?.steps ?? flow.steps, rule, actor, access, cursor, context, trace)),
         ),
       );
-      if (ended.end === 'wait') {
+      if (ended.end === 'wait' && cursor.taskId) {
         // What ran before the wait is kept; the rest runs when the scheduler picks the job up.
         const runAt = new Date(this.clock.now().getTime() + ended.step.minutes * 60_000);
         const runId = await record('waiting', `Waiting ${describeWait(ended.step.minutes)}`, runAt);
@@ -206,11 +262,11 @@ export class AutomationEngine implements OnModuleInit {
         await this.automations.scheduleJob({
           workspaceId: rule.workspaceId,
           ruleId: rule.id,
-          taskId: task.id,
+          taskId: cursor.taskId,
           runId,
           stepId: ended.step.id,
           flowHash: flowHash(flow),
-          context: { actorId: context.actorId, ...(context.pr ? { pr: context.pr.slice(0, 300) } : {}) },
+          context: { actorId: context.actorId, ...(context.pr ? { pr: context.pr.slice(0, 300) } : {}), ...(context.sprint ? { sprint: context.sprint.slice(0, 80) } : {}) },
           runAt,
         });
       } else {
@@ -232,7 +288,7 @@ export class AutomationEngine implements OnModuleInit {
    * Walks the steps in order. If-steps look at the task as it is at that moment,
    * so an earlier step's change counts. Ends early at a stop or a wait.
    */
-  private async runSteps(steps: readonly FlowStep[], rule: AutomationRule, actor: Actor, access: WorkspaceAccess, taskId: string, context: RunContext, trace: FlowTraceEntry[]): Promise<StepsEnd> {
+  private async runSteps(steps: readonly FlowStep[], rule: AutomationRule, actor: Actor, access: WorkspaceAccess, cursor: Cursor, context: RunContext, trace: FlowTraceEntry[]): Promise<StepsEnd> {
     for (const step of steps) {
       if (step.kind === 'stop') {
         trace.push({ stepId: step.id, outcome: 'stopped', detail: '' });
@@ -243,17 +299,52 @@ export class AutomationEngine implements OnModuleInit {
         return { end: 'wait', step };
       }
       if (step.kind === 'if') {
-        const holds = evaluateCondition(step.condition, await this.factsOf(rule.workspaceId, taskId), this.clock.now().toISOString().slice(0, 10));
+        const holds = evaluateCondition(step.condition, await this.factsOf(rule.workspaceId, taskOf(cursor)), this.clock.now().toISOString().slice(0, 10));
         trace.push({ stepId: step.id, outcome: holds ? 'took-yes' : 'took-no', detail: '' });
-        const inner = await this.runSteps(holds ? step.yes : step.no, rule, actor, access, taskId, context, trace);
+        const inner = await this.runSteps(holds ? step.yes : step.no, rule, actor, access, cursor, context, trace);
         if (inner.end !== 'done') return inner;
         continue;
       }
       // Marked as ran first: if the action throws, execute() turns this entry into the failure.
-      trace.push({ stepId: step.id, outcome: 'ran', detail: step.action.type === 'webhook' ? 'Queued to send' : '' });
-      await this.applyAction(step.action, rule, actor, access, taskId, context, step.id);
+      const entry: FlowTraceEntry = { stepId: step.id, outcome: 'ran', detail: step.action.type === 'webhook' ? 'Queued to send' : '' };
+      trace.push(entry);
+      const detail =
+        step.action.type === 'create_task'
+          ? await this.createTask(step.action, rule, actor, access, cursor, context)
+          : await this.applyAction(step.action, rule, actor, access, taskOf(cursor), context, step.id);
+      if (detail) entry.detail = detail;
     }
     return { end: 'done' };
+  }
+
+  /**
+   * Creates a task in the rule's space as the rule's owner (task.create, and
+   * task.assign for an assignee, checked again by the task service). Later steps
+   * act on the new task. Rules don't fire for it: it's made while a rule runs.
+   */
+  private async createTask(action: AutomationAction, rule: AutomationRule, actor: Actor, access: WorkspaceAccess, cursor: Cursor, context: RunContext): Promise<string> {
+    const today = this.clock.now().toISOString().slice(0, 10);
+    const source = cursor.taskId ? await this.tasksService.get(rule.workspaceId, cursor.taskId) : null;
+    const title =
+      fillAutomationMessage(action.title ?? '', {
+        task: source ? `#${source.number} ${source.title}` : '',
+        status: source?.status.name ?? '',
+        actor: 'Automation',
+        pr: context.pr,
+        sprint: context.sprint,
+        date: context.date ?? today,
+      })
+        .trim()
+        .slice(0, TASK_TITLE_MAX) || 'New task';
+    const created = await this.tasksService.create(actor, access, action.listId as string, {
+      title,
+      ...(action.userId ? { assigneeId: action.userId } : {}),
+      ...(action.days !== null && action.days !== undefined ? { dueDate: addDays(today, action.days) } : {}),
+    });
+    // Lists were checked against the rule's space when it was saved; one moved since is refused (the savepoint undoes the task).
+    if (created.spaceId !== rule.spaceId) throw DomainError.invalid('That list is no longer in this project');
+    cursor.taskId = created.id;
+    return `Created #${created.number}`;
   }
 
   private async factsOf(workspaceId: string, taskId: string): Promise<FlowTaskFacts> {
@@ -270,7 +361,8 @@ export class AutomationEngine implements OnModuleInit {
     };
   }
 
-  private async applyAction(action: AutomationAction, rule: AutomationRule, actor: Actor, access: WorkspaceAccess, taskId: string, context: RunContext, stepId: string): Promise<void> {
+  /** Runs one action; may return a note for the run's trace. */
+  private async applyAction(action: AutomationAction, rule: AutomationRule, actor: Actor, access: WorkspaceAccess, taskId: string, context: RunContext, stepId: string): Promise<string | void> {
     switch (action.type) {
       case 'set_status':
         await this.tasksService.update(actor, access, taskId, { statusId: action.statusId as string });
@@ -289,7 +381,7 @@ export class AutomationEngine implements OnModuleInit {
         return;
       case 'comment': {
         const task = await this.tasksService.get(rule.workspaceId, taskId);
-        const body = fillAutomationMessage(action.message ?? '', { task: `#${task.number} ${task.title}`, status: task.status.name, actor: 'Automation', pr: context.pr });
+        const body = fillAutomationMessage(action.message ?? '', { task: `#${task.number} ${task.title}`, status: task.status.name, actor: 'Automation', pr: context.pr, sprint: context.sprint });
         await this.commentsService.create(actor, rule.workspaceId, taskId, { body });
         return;
       }
@@ -303,9 +395,15 @@ export class AutomationEngine implements OnModuleInit {
       case 'post_chat': {
         // Posts as the rule's owner, with their channel access as it is now.
         const task = await this.tasksService.get(rule.workspaceId, taskId);
-        const body = fillAutomationMessage(action.message ?? '', { task: `#${task.number} ${task.title}`, status: task.status.name, actor: 'Automation', pr: context.pr });
+        const body = fillAutomationMessage(action.message ?? '', { task: `#${task.number} ${task.title}`, status: task.status.name, actor: 'Automation', pr: context.pr, sprint: context.sprint });
         await this.chatService.send(actor, access, { channelId: action.channelId as string, body });
         return;
+      }
+      case 'move_to_list': {
+        // Lists were checked against the rule's space when it was saved; the task
+        // service checks again (same space, task.update) with the owner's access now.
+        const { moved } = await this.tasksService.moveToList(actor, access, taskId, action.listId as string);
+        return moved ? undefined : 'Already in that list';
       }
       case 'webhook': {
         // Queued, not sent: the scheduler calls it after this transaction commits, outside it.
@@ -339,6 +437,7 @@ export class AutomationEngine implements OnModuleInit {
       status: task.status.name,
       actor: context.actorId ? (members.get(context.actorId) ?? 'Someone') : 'GitHub',
       pr: context.pr,
+      sprint: context.sprint,
     });
     await this.notificationsService.send(
       [...recipients]
@@ -356,4 +455,10 @@ export class AutomationEngine implements OnModuleInit {
         })),
     );
   }
+}
+
+/** The task the steps act on; a run-once flow that hasn't created one yet can't act on a task. */
+function taskOf(cursor: Cursor): string {
+  if (!cursor.taskId) throw DomainError.invalid('There is no task yet: start with “Create a task”');
+  return cursor.taskId;
 }

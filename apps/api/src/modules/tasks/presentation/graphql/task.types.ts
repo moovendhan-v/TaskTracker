@@ -2,6 +2,7 @@ import { Field, Float, ID, InputType, Int, ObjectType } from '@nestjs/graphql';
 import { IsArray, IsDateString, IsIn, IsInt, IsNumber, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import {
   ESTIMATE_MINUTES_MAX,
+  STORY_POINTS_MAX,
   TASK_DESCRIPTION_MAX,
   TASK_PRIORITIES,
   TASK_TITLE_MAX,
@@ -13,6 +14,7 @@ import {
   type TaskPriority,
   type TaskRelationKind,
   type TaskRelationResponse,
+  type TaskPullRequestSummary,
   type TaskResponse,
   type TaskType,
   type UpdateTaskRequest,
@@ -25,6 +27,13 @@ import { MetadataScalar } from '../../../../core/graphql/metadata.scalar.js';
 import { PageOf } from '../../../../core/graphql/page.type.js';
 import { IsClearable, IsNotBlank, IsOmittable } from '../../../../core/graphql/validation.js';
 import { TaskStatusGql } from '../../../statuses/presentation/graphql/status.types.js';
+
+@ObjectType('TaskPullRequestSummary')
+export class TaskPullRequestSummaryGql implements TaskPullRequestSummary {
+  @Field(() => Int) open: number;
+  @Field(() => Int) merged: number;
+  @Field(() => Int) closed: number;
+}
 
 @ObjectType('Task')
 export class TaskGql implements TaskResponse {
@@ -46,8 +55,10 @@ export class TaskGql implements TaskResponse {
   @Field(() => ID, { nullable: true }) sprintId: string | null;
   @Field(() => Float) position: number;
   @Field(() => Int, { nullable: true }) estimateMinutes: number | null;
+  @Field(() => Int, { nullable: true, description: 'Story points, 0–100' }) storyPoints: number | null;
   @Field(() => Int, { nullable: true, description: '0–100' }) progress: number | null;
   @Field(() => Int) subtaskCount: number;
+  @Field(() => TaskPullRequestSummaryGql, { nullable: true, description: 'Linked GitHub pull requests by state; null when none' }) pullRequests?: TaskPullRequestSummaryGql | null;
   @SensitiveField('task.metadata', () => MetadataScalar) metadata: TaskMetadata | null;
   @Field(() => CustomFieldValuesScalar) customFields: CustomFieldValues;
   @Field(() => String, { nullable: true }) completedAt: string | null;
@@ -81,6 +92,7 @@ export class TaskActivityGql implements TaskActivityResponse {
   @Field(() => ID) taskId: string;
   @Field(() => ID, { nullable: true }) actorId: string | null;
   @Field(() => String, { nullable: true }) actorName: string | null;
+  @Field(() => String, { nullable: true, description: 'The AI agent (MCP connection) that made the change, or null for a person' }) agent: string | null;
   @Field({ description: 'created, changed or related' }) kind: string;
   @Field(() => String, { nullable: true }) field: string | null;
   @Field(() => String, { nullable: true }) from: string | null;
@@ -122,6 +134,7 @@ export class CreateTaskInput implements CreateTaskRequest {
   parentId?: string | null;
 
   @Field(() => Int, { nullable: true }) @IsClearable() @IsInt() @Min(0) @Max(ESTIMATE_MINUTES_MAX) estimateMinutes?: number | null;
+  @Field(() => Int, { nullable: true, description: 'Story points, 0–100' }) @IsClearable() @IsInt() @Min(0) @Max(STORY_POINTS_MAX) storyPoints?: number | null;
 
   @Field(() => MetadataScalar, { nullable: true }) @IsOmittable() metadata?: TaskMetadata;
 
@@ -158,6 +171,7 @@ export class UpdateTaskInput implements UpdateTaskRequest {
   @Field(() => ID, { nullable: true, description: 'null moves the task to the backlog; needs sprint.manage' }) @IsClearable() @IsUUID('4') sprintId?: string | null;
 
   @Field(() => Int, { nullable: true }) @IsClearable() @IsInt() @Min(0) @Max(ESTIMATE_MINUTES_MAX) estimateMinutes?: number | null;
+  @Field(() => Int, { nullable: true, description: 'Story points, 0–100' }) @IsClearable() @IsInt() @Min(0) @Max(STORY_POINTS_MAX) storyPoints?: number | null;
 
   @Field(() => Int, { nullable: true, description: '0–100' }) @IsClearable() @IsInt() @Min(0) @Max(100) progress?: number | null;
 
