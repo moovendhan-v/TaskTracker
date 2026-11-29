@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { inject } from 'vitest';
 import { CONFIRM_EMAIL_SUBJECT, waitForMessageTo } from './mailbox.js';
+import { invitationFor } from './organizations.js';
 import { TEST_ORIGIN } from './test-env.js';
 
 export const PASSWORD = 'correct-horse-42';
@@ -38,10 +39,14 @@ export class TestUser {
     readonly ip = randomIp(),
   ) {}
 
-  /** Signs up and, unless told otherwise, confirms the email through the link in the sign-up email. */
+  /**
+   * Signs up from an invitation (A5: accounts are invite-only) and, unless told otherwise, confirms
+   * the email through the link in the sign-up email.
+   */
   static async signUp(name: string, { confirmEmail = true } = {}): Promise<TestUser> {
     const user = new TestUser(name);
-    const response = await user.auth('sign-up/email', { name, email: user.email, password: PASSWORD, callbackURL: '/' });
+    const invitation = await invitationFor(user.email);
+    const response = await user.auth('sign-up/email', { name, email: user.email, password: PASSWORD, callbackURL: '/' }, { 'x-invitation-token': invitation });
     if (!response.ok) throw new Error(`Sign-up failed with ${response.status}: ${await response.text()}`);
     user.id = (await user.data<{ me: { id: string } }>('{ me { id } }')).me.id;
     if (confirmEmail) await user.confirmEmail();
@@ -58,10 +63,10 @@ export class TestUser {
   }
 
   /** Calls a Better Auth endpoint the way the web app does (same-origin JSON with an Origin header). */
-  async auth(path: string, body: unknown): Promise<Response> {
+  async auth(path: string, body: unknown, extraHeaders: Record<string, string> = {}): Promise<Response> {
     const response = await fetch(`${this.baseUrl}/api/auth/${path}`, {
       method: 'POST',
-      headers: { ...this.headers(), Origin: TEST_ORIGIN },
+      headers: { ...this.headers(), Origin: TEST_ORIGIN, ...extraHeaders },
       body: JSON.stringify(body),
     });
     this.keepCookies(response);

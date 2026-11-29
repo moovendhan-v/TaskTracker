@@ -1,5 +1,5 @@
 import { Link, Outlet } from '@tanstack/react-router';
-import { ArrowLeftIcon, BuildingIcon, ScrollTextIcon, UsersIcon } from 'lucide-react';
+import { ArrowLeftIcon, Building2Icon, BuildingIcon, ScrollTextIcon, UsersIcon } from 'lucide-react';
 import { Logo } from '@/components/common/logo';
 import { AppShell } from '@/components/layout/app-shell';
 import { SidebarLink } from '@/components/layout/sidebar-link';
@@ -15,6 +15,9 @@ export function AdminLayout() {
       </div>
       <nav className="flex-1 overflow-y-auto">
         <SidebarSection title="Platform">
+          <SidebarLink to="/admin/organizations" icon={<Building2Icon />}>
+            Organizations
+          </SidebarLink>
           <SidebarLink to="/admin/users" icon={<UsersIcon />}>
             Users
           </SidebarLink>

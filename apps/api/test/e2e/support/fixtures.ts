@@ -1,7 +1,10 @@
 import { TestUser } from './api-client.js';
+import { organizationOwnedBy } from './organizations.js';
 
 export interface WorkspaceFixture {
   owner: TestUser;
+  /** The organization the workspace belongs to (A5: every workspace has one); the owner owns it. */
+  organizationId: string;
   workspaceId: string;
   spaceId: string;
   listId: string;
@@ -13,9 +16,10 @@ export interface WorkspaceFixture {
 /** A signed-up owner with a workspace, one space and one list. */
 export async function createWorkspace(ownerName = 'Owner', workspaceName = 'Acme'): Promise<WorkspaceFixture> {
   const owner = await TestUser.signUp(ownerName);
+  const organizationId = await organizationOwnedBy(owner.id, `${workspaceName} org`);
   const { createWorkspace } = await owner.data<{ createWorkspace: { id: string } }>(
     'mutation($input: CreateWorkspaceInput!) { createWorkspace(input: $input) { id } }',
-    { input: { name: workspaceName } },
+    { input: { name: workspaceName, organizationId } },
   );
   const workspaceId = createWorkspace.id;
   const { createSpace } = await owner.data<{ createSpace: { id: string } }>(
@@ -34,7 +38,7 @@ export async function createWorkspace(ownerName = 'Owner', workspaceName = 'Acme
     w: workspaceId,
     s: createSpace.id,
   });
-  return { owner, workspaceId, spaceId: createSpace.id, listId: createList.id, roles: byName, statuses: Object.fromEntries(statuses.map((s) => [s.name, s.id])) };
+  return { owner, organizationId, workspaceId, spaceId: createSpace.id, listId: createList.id, roles: byName, statuses: Object.fromEntries(statuses.map((s) => [s.name, s.id])) };
 }
 
 /** Adds an existing user to the fixture's workspace with a built-in role. */

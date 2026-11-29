@@ -37,11 +37,12 @@ export function useSignUp() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name: string; email: string; password: string; captcha: string | null }) =>
-      authApi.signUp({ name: input.name, email: input.email, password: input.password }, input.captcha),
+    mutationFn: (input: { name: string; email: string; password: string; captcha: string | null; invitation: string | null }) =>
+      authApi.signUp({ name: input.name, email: input.email, password: input.password }, input.captcha, input.invitation),
     onSuccess: async () => {
       queryClient.clear();
-      await navigate({ to: '/onboarding' });
+      // Home picks up the pending invitation (A5) and takes them to accept it.
+      await navigate({ to: '/' });
     },
   });
 }

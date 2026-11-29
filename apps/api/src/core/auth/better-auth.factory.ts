@@ -4,7 +4,8 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { passkey } from '@better-auth/passkey';
 import { sso } from '@better-auth/sso';
 import { captcha, twoFactor } from 'better-auth/plugins';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
+import { createHash } from 'node:crypto';
 import type { Env } from '../../config/env.schema.js';
 import { PASSWORD_MAX, PASSWORD_MIN, validateAuthBody } from './auth-forms.js';
 import type { Mailer } from './mailer/mailer.port.js';
@@ -29,13 +30,15 @@ export function emailInDomain(email: string, domains: string): boolean {
 }
 
 /** Adds someone who signed in through an organization's SSO to that organization (platform scope: server-side only). */
-async function joinOrganization(pool: Pool, organizationId: string, userId: string): Promise<void> {
+/** Runs auth's own bookkeeping queries in platform scope (outside any tenant's RLS). */
+async function inPlatformScope<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await client.query(`SELECT set_config('app.scope', 'platform', true)`);
-    await client.query(`INSERT INTO organization_member (organization_id, user_id, role) SELECT id, $2, 'member' FROM organization WHERE id = $1 ON CONFLICT DO NOTHING`, [organizationId, userId]);
+    const result = await work(client);
     await client.query('COMMIT');
+    return result;
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw error;
@@ -43,6 +46,34 @@ async function joinOrganization(pool: Pool, organizationId: string, userId: stri
     client.release();
   }
 }
+
+async function joinOrganization(pool: Pool, organizationId: string, userId: string): Promise<void> {
+  await inPlatformScope(pool, (client) =>
+    client.query(`INSERT INTO organization_member (organization_id, user_id, role) SELECT id, $2, 'member' FROM organization WHERE id = $1 ON CONFLICT DO NOTHING`, [organizationId, userId]),
+  );
+}
+
+/** A5: an account can only be created for an email with an open invitation. */
+/**
+ * Whether this email has a live invitation. With a token (email sign-up), it must be that email's
+ * invitation: knowing that someone was invited isn't enough to take their address first.
+ */
+async function hasOpenInvitation(pool: Pool, email: string, token?: string): Promise<boolean> {
+  const tokenHash = token ? createHash('sha256').update(token).digest('hex') : null;
+  const result = await inPlatformScope(pool, (client) =>
+    client.query(
+      `SELECT 1 FROM invitation WHERE email = lower($1) AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()
+         AND ($2::text IS NULL OR token_hash = $2) LIMIT 1`,
+      [email.trim(), tokenHash],
+    ),
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
+/** The invitation link's token, sent with an email sign-up. */
+export const INVITATION_HEADER = 'x-invitation-token';
+
+export const INVITATION_REQUIRED_MESSAGE = 'TaskFlow is invite-only. Ask your organization’s admin to invite you, then use the link in the invitation email.';
 
 const PASSKEY_NAME_PATHS = new Set(['/passkey/verify-registration', '/passkey/update-passkey']);
 const PASSKEY_NAME_MAX = 60;
@@ -52,7 +83,12 @@ const PUBLIC_AUTH_FORMS = ['/sign-up/email', '/sign-in/email', '/request-passwor
  * `validateSchema: false` is for the migration command: Better Auth otherwise checks the tables at
  * start-up and logs "schema mismatch" for exactly the tables that command is about to create.
  */
-export function createAuth(env: Env, pool: Pool, mailer: Mailer, { validateSchema = true }: { validateSchema?: boolean } = {}) {
+export function createAuth(
+  env: Env,
+  pool: Pool,
+  mailer: Mailer,
+  { validateSchema = true, openSignUp = false }: { validateSchema?: boolean; openSignUp?: boolean } = {},
+) {
   const isProduction = env.NODE_ENV === 'production';
 
   return betterAuth({
@@ -96,6 +132,26 @@ export function createAuth(env: Env, pool: Pool, mailer: Mailer, { validateSchem
         // input: false keeps both fields out of the sign-up and update-user payloads.
         platformRole: { type: 'string', required: false, defaultValue: 'USER', input: false },
         suspended: { type: 'boolean', required: false, defaultValue: false, input: false },
+      },
+    },
+    // A5: invite-only accounts. Every way an account gets created (email sign-up, a first GitHub
+    // sign-in) needs an open invitation for that email; the operator's CLI passes openSignUp. SSO
+    // for an organization's verified domain provisions its own people (the organization's choice).
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user, context) => {
+            if (openSignUp || env.SIGN_UP_MODE === 'open') return;
+            if ((context?.path ?? '').startsWith('/sso/')) return;
+            // Email sign-up comes from the invitation link and must carry its token. Other providers
+            // (GitHub) prove the email themselves, so a live invitation for it is enough.
+            if (context?.path === '/sign-up/email') {
+              const token = context.headers?.get(INVITATION_HEADER) ?? '';
+              if (/^[A-Za-z0-9_-]{20,100}$/.test(token) && (await hasOpenInvitation(pool, user.email, token))) return;
+            } else if (await hasOpenInvitation(pool, user.email)) return;
+            throw new APIError('FORBIDDEN', { code: 'INVITATION_REQUIRED', message: INVITATION_REQUIRED_MESSAGE });
+          },
+        },
       },
     },
     session: {

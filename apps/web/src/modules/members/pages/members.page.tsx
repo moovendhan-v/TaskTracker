@@ -1,4 +1,4 @@
-import { LogOutIcon, UserMinusIcon, UsersIcon } from 'lucide-react';
+import { LogOutIcon, MailIcon, RotateCwIcon, UserMinusIcon, UsersIcon, XIcon } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { ErrorState } from '@/components/common/error-state';
@@ -15,7 +15,7 @@ import { useRoles } from '@/modules/roles';
 import { usePermissions } from '@/modules/workspaces';
 import { AddMemberDialog } from '../components/add-member-dialog';
 import { RoleSelect } from '../components/role-select';
-import { useMemberMutations, useMembers } from '../hooks/use-members';
+import { useMemberMutations, useMembers, useWorkspaceInvitations } from '../hooks/use-members';
 
 export function MembersPage({ workspaceId }: { workspaceId: string }) {
   const navigate = useNavigate();
@@ -25,6 +25,8 @@ export function MembersPage({ workspaceId }: { workspaceId: string }) {
   const { can } = usePermissions(workspaceId);
   const mutations = useMemberMutations(workspaceId);
   const canManage = can('members.manage');
+  const invitations = useWorkspaceInvitations(workspaceId, canManage);
+  const pending = (invitations.data ?? []).filter((invitation) => invitation.state === 'open' || invitation.state === 'expired');
   const onError = (error: unknown) => toast.error(getErrorMessage(error));
 
   return (
@@ -93,6 +95,49 @@ export function MembersPage({ workspaceId }: { workspaceId: string }) {
             );
           })}
         </ul>
+        {canManage && pending.length > 0 ? (
+          <section className="mt-6" aria-labelledby="pending-invitations">
+            <h2 id="pending-invitations" className="mb-2 text-sm font-semibold">
+              Invited
+            </h2>
+            <ul className="divide-y rounded-xl border bg-card">
+              {pending.map((invitation) => (
+                <li key={invitation.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <span className="flex size-9 items-center justify-center rounded-full bg-muted">
+                    <MailIcon className="size-4 text-muted-foreground" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{invitation.email}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {invitation.workspaceRoleName ?? 'Member'}
+                      {invitation.invitedByName ? ` · invited by ${invitation.invitedByName}` : ''}
+                      {invitation.state === 'expired' ? ' · link expired' : ` · link works until ${formatLongDate(invitation.expiresAt)}`}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={mutations.resendInvitation.isPending}
+                    onClick={() => mutations.resendInvitation.mutate(invitation.id, { onSuccess: () => toast.success(`Sent a new link to ${invitation.email}`), onError })}
+                  >
+                    <RotateCwIcon /> Resend
+                  </Button>
+                  <ConfirmDialog
+                    trigger={
+                      <Button variant="ghost" size="icon-sm" aria-label={`Cancel the invitation for ${invitation.email}`}>
+                        <XIcon />
+                      </Button>
+                    }
+                    title={`Cancel the invitation for ${invitation.email}?`}
+                    description="Their link stops working."
+                    confirmLabel="Cancel invitation"
+                    onConfirm={() => mutations.revokeInvitation.mutateAsync(invitation.id).catch(onError)}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
       </div>
     </div>
   );

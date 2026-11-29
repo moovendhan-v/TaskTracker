@@ -1,5 +1,9 @@
 import {
   AddOrganizationMemberDocument,
+  InviteToOrganizationDocument,
+  OrganizationInvitationsDocument,
+  ResendInvitationDocument,
+  RevokeInvitationDocument,
   AddWorkspaceToOrganizationDocument,
   CreateOrganizationDocument,
   DeleteOrganizationDocument,
@@ -43,6 +47,11 @@ export const organizationsApi = {
   setTwoStep: async (organizationId: string, require: TwoStepRequirement) =>
     toOrganization((await graphql(SetOrganizationTwoStepDocument, { organizationId, require })).setOrganizationTwoStep),
   remove: async (organizationId: string) => (await graphql(DeleteOrganizationDocument, { organizationId })).deleteOrganization,
+  invitations: async (organizationId: string) => (await graphql(OrganizationInvitationsDocument, { organizationId })).organizationInvitations,
+  invite: async (organizationId: string, email: string, organizationRole: OrgRole) =>
+    (await graphql(InviteToOrganizationDocument, { organizationId, input: { email, organizationRole } })).inviteToOrganization,
+  resendInvitation: async (invitationId: string) => (await graphql(ResendInvitationDocument, { invitationId })).resendInvitation,
+  revokeInvitation: async (invitationId: string) => (await graphql(RevokeInvitationDocument, { invitationId })).revokeInvitation,
   addMember: async (organizationId: string, email: string, memberRole: OrgRole) =>
     (await graphql(AddOrganizationMemberDocument, { organizationId, email, role: memberRole })).addOrganizationMember.map(toMember),
   setRole: async (organizationId: string, userId: string, memberRole: OrgRole) =>

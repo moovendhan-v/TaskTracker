@@ -8,6 +8,9 @@ import { Public } from '../../../../core/http/decorators/public.decorator.js';
 export class SignInOptionsGql {
   @Field({ description: 'Sign in with GitHub is configured' })
   github!: boolean;
+
+  @Field({ description: 'A5: invite (accounts only from an invitation) or open (anyone can sign up)' })
+  signUp!: string;
 }
 
 @Resolver(() => SignInOptionsGql)
@@ -19,6 +22,6 @@ export class SignInOptionsResolver {
   @Public()
   @Query(() => SignInOptionsGql, { description: 'Which ways of signing in this server offers' })
   signInOptions(): SignInOptionsGql {
-    return { github: Boolean(this.env.GITHUB_CLIENT_ID && this.env.GITHUB_CLIENT_SECRET) };
+    return { github: Boolean(this.env.GITHUB_CLIENT_ID && this.env.GITHUB_CLIENT_SECRET), signUp: this.env.SIGN_UP_MODE };
   }
 }

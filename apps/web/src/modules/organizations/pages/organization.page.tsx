@@ -107,15 +107,33 @@ function PeopleTab({ organizationId, myRole, workspaceId }: { organizationId: st
   const [role, setRole] = useState<OrgRole>('member');
   const manage = canManageOrg(myRole);
   const update = (list: Awaited<ReturnType<typeof organizationsApi.members>>) => queryClient.setQueryData(key, list);
+  // A5: people join from an invitation email (accounts are invite-only), even with an account.
+  const invitationsKey = [...key, 'invitations'] as const;
+  const invitations = useQuery({ queryKey: invitationsKey, queryFn: () => organizationsApi.invitations(organizationId), enabled: manage });
+  const refreshInvitations = () => queryClient.invalidateQueries({ queryKey: invitationsKey });
   const add = useMutation({
-    mutationFn: () => organizationsApi.addMember(organizationId, email, role),
-    onSuccess: (list) => {
-      update(list);
+    mutationFn: () => organizationsApi.invite(organizationId, email.trim(), role),
+    onSuccess: (invitation) => {
       setEmail('');
-      notify.success('Added');
+      notify.success(`Invitation sent to ${invitation.email}`);
+      void refreshInvitations();
     },
     onError: (error) => notify.error(error),
   });
+  const resend = useMutation({
+    mutationFn: (invitationId: string) => organizationsApi.resendInvitation(invitationId),
+    onSuccess: (invitation) => {
+      notify.success(`Sent a new link to ${invitation.email}`);
+      void refreshInvitations();
+    },
+    onError: (error) => notify.error(error),
+  });
+  const revoke = useMutation({
+    mutationFn: (invitationId: string) => organizationsApi.revokeInvitation(invitationId),
+    onSuccess: () => void refreshInvitations(),
+    onError: (error) => notify.error(error),
+  });
+  const pending = (invitations.data ?? []).filter((invitation) => invitation.state === 'open' || invitation.state === 'expired');
   const changeRole = useMutation({
     mutationFn: ({ userId, next }: { userId: string; next: OrgRole }) => organizationsApi.setRole(organizationId, userId, next),
     onSuccess: update,
@@ -192,7 +210,7 @@ function PeopleTab({ organizationId, myRole, workspaceId }: { organizationId: st
           }}
         >
           <div className="grid gap-1.5">
-            <Label htmlFor="org-member-email">Add by email</Label>
+            <Label htmlFor="org-member-email">Invite by email</Label>
             <Input id="org-member-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@company.com" className="w-64" />
           </div>
           <div className="grid gap-1.5">
@@ -206,9 +224,30 @@ function PeopleTab({ organizationId, myRole, workspaceId }: { organizationId: st
             </select>
           </div>
           <Button type="submit" disabled={!email.trim() || add.isPending}>
-            <UserPlusIcon /> Add
+            <UserPlusIcon /> Invite
           </Button>
         </form>
+      ) : null}
+      {manage && pending.length > 0 ? (
+        <ul aria-label="Invited" className="divide-y rounded-xl border bg-card">
+          {pending.map((invitation) => (
+            <li key={invitation.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{invitation.email}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  Invited as {ROLE_LABEL[invitation.organizationRole as OrgRole] ?? invitation.organizationRole}
+                  {invitation.state === 'expired' ? ' · link expired' : ''}
+                </span>
+              </span>
+              <Button size="sm" variant="ghost" disabled={resend.isPending} onClick={() => resend.mutate(invitation.id)}>
+                Resend
+              </Button>
+              <Button size="icon-sm" variant="ghost" aria-label={`Cancel the invitation for ${invitation.email}`} disabled={revoke.isPending} onClick={() => revoke.mutate(invitation.id)}>
+                <Trash2Icon />
+              </Button>
+            </li>
+          ))}
+        </ul>
       ) : null}
       <LeaveButton onLeave={(userId) => leave.mutate(userId)} />
     </div>

@@ -14,6 +14,8 @@ x-api-env: &api-env
   BETTER_AUTH_URL: ${PUBLIC_URL:-http://localhost:8080}
   CORS_ORIGINS: ${PUBLIC_URL:-http://localhost:8080}
   TRUST_PROXY: "1"
+  # A5: `invite` (accounts only from an invitation; the default) or `open` (anyone signs up; not in production).
+  SIGN_UP_MODE: ${SIGN_UP_MODE:-invite}
   # Production builds require a CAPTCHA. The default is Cloudflare's public test secret, which
   # always passes; set your own keys for a real deployment.
   TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-1x0000000000000000000000000000000AA}

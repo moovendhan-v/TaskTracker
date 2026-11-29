@@ -5,3 +5,5 @@ export { ResetPasswordPage } from './pages/reset-password.page';
 export { useSignOut } from './hooks/use-auth-actions';
 export { TwoFactorPage } from './pages/two-factor.page';
 export { SecurityPage } from './pages/security.page';
+export { InvitationPage } from './pages/invitation.page';
+export { pendingInvitation } from './lib/pending-invitation';

@@ -1,6 +1,12 @@
 import { Field, ID, InputType, ObjectType } from '@nestjs/graphql';
-import { IsString, MaxLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import type {
+  AcceptInvitationResponse,
+  AdminOrganizationResponse,
+  InvitationPreview,
+  InvitationResponse,
+  InvitationState,
+  InviteRequest,
   OrganizationActivityResponse,
   OrganizationMemberResponse,
   OrganizationResponse,
@@ -75,4 +81,55 @@ export class OrganizationSsoInput {
   @Field({ description: 'Issuer URL, e.g. https://acme.okta.com' }) @IsString() @MaxLength(500) issuer: string;
   @Field() @IsString() @MaxLength(500) clientId: string;
   @Field() @IsString() @MaxLength(1000) clientSecret: string;
+}
+
+@ObjectType('Invitation', { description: 'A5: an invitation to an organization (and maybe one of its workspaces); accounts are invite-only' })
+export class InvitationGql implements InvitationResponse {
+  @Field(() => ID) id: string;
+  @Field(() => ID) organizationId: string;
+  @Field() email: string;
+  @Field(() => String) organizationRole: OrgRole;
+  @Field(() => ID, { nullable: true }) workspaceId: string | null;
+  @Field(() => String, { nullable: true }) workspaceName: string | null;
+  @Field(() => String, { nullable: true }) workspaceRoleName: string | null;
+  @Field(() => String, { nullable: true }) invitedByName: string | null;
+  @Field(() => String, { description: 'open, accepted, revoked or expired' }) state: InvitationState;
+  @Field() createdAt: string;
+  @Field() expiresAt: string;
+}
+
+@ObjectType('InvitationPreview', { description: 'What an invitation link shows before it is accepted' })
+export class InvitationPreviewGql implements InvitationPreview {
+  @Field() organizationName: string;
+  @Field(() => String, { nullable: true }) workspaceName: string | null;
+  @Field() email: string;
+  @Field(() => String, { nullable: true }) invitedByName: string | null;
+  @Field(() => String) state: InvitationState;
+  @Field() expiresAt: string;
+  @Field({ description: 'Whether that email already has an account (sign in to accept) or not (create one)' }) hasAccount: boolean;
+}
+
+@ObjectType('AcceptedInvitation')
+export class AcceptedInvitationGql implements AcceptInvitationResponse {
+  @Field(() => ID) organizationId: string;
+  @Field(() => ID, { nullable: true }) workspaceId: string | null;
+}
+
+@InputType('InviteInput')
+export class InviteInput implements InviteRequest {
+  @Field() @IsEmail() @MaxLength(254) email: string;
+  @Field(() => String, { nullable: true }) @IsOptional() @IsIn(['owner', 'admin', 'member']) organizationRole?: OrgRole | null;
+  @Field(() => ID, { nullable: true }) @IsOptional() @IsUUID('4') workspaceId?: string | null;
+  @Field(() => ID, { nullable: true }) @IsOptional() @IsUUID('4') workspaceRoleId?: string | null;
+}
+
+@ObjectType('AdminOrganization', { description: 'An organization as the platform admin sees it' })
+export class AdminOrganizationGql implements AdminOrganizationResponse {
+  @Field(() => ID) id: string;
+  @Field() name: string;
+  @Field() createdAt: string;
+  @Field() memberCount: number;
+  @Field() workspaceCount: number;
+  @Field() openInvitationCount: number;
+  @Field(() => [String]) ownerNames: string[];
 }

@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { PASSWORD, TestUser } from './support/api-client.js';
 import { runtimeDatabase } from './support/database.js';
+import { invitationFor, organizationOwnedBy } from './support/organizations.js';
 import { OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_IDP_ISSUER, TestOidcProvider } from './support/oidc-idp.js';
 import { totp } from './support/totp.js';
 
-const CREATE_ORG = 'mutation($n: String!) { createOrganization(name: $n) { id } }';
 const ADD = 'mutation($o: ID!, $e: String!, $r: String!) { addOrganizationMember(organizationId: $o, email: $e, role: $r) { userId } }';
 const SSO = 'query($o: ID!) { organizationSso(organizationId: $o) { domain issuer clientId verified dnsRecord { name value } } }';
 const SET = 'mutation($o: ID!, $input: OrganizationSsoInput!) { setOrganizationSso(organizationId: $o, input: $input) { domain issuer clientId verified dnsRecord { name value } } }';
@@ -53,7 +53,7 @@ describe('organization SSO', () => {
     await idp.start();
     owner = await TestUser.signUp('SSO owner');
     admin = await TestUser.signUp('SSO admin');
-    o = (await owner.data<{ createOrganization: { id: string } }>(CREATE_ORG, { n: 'SSO org' })).createOrganization.id;
+    o = await organizationOwnedBy(owner.id, 'SSO org');
     await owner.data(ADD, { o, e: admin.email, r: 'admin' });
   });
 
@@ -118,7 +118,7 @@ describe('organization SSO', () => {
   it('links an existing confirmed account with the same email, never an unconfirmed one', async () => {
     const existing = new TestUser('Existing', `existing@${domain}`);
     // Signed up with a password first (and confirmed it).
-    await existing.auth('sign-up/email', { name: 'Existing', email: existing.email, password: PASSWORD, callbackURL: '/' });
+    await existing.auth('sign-up/email', { name: 'Existing', email: existing.email, password: PASSWORD, callbackURL: '/' }, { 'x-invitation-token': await invitationFor(existing.email) });
     await existing.confirmEmail();
     const id = (await existing.data<{ me: { id: string } }>(ME)).me.id;
     const sso = new TestUser('Existing via SSO', existing.email);
@@ -128,7 +128,7 @@ describe('organization SSO', () => {
 
     // Someone registered this address first and never confirmed it: SSO won't hand them that account.
     const squatter = new TestUser('Squatter', `ceo@${domain}`);
-    await squatter.auth('sign-up/email', { name: 'Squatter', email: squatter.email, password: PASSWORD, callbackURL: '/' });
+    await squatter.auth('sign-up/email', { name: 'Squatter', email: squatter.email, password: PASSWORD, callbackURL: '/' }, { 'x-invitation-token': await invitationFor(squatter.email) });
     const ceo = new TestUser('CEO via SSO', squatter.email);
     idp.signInAs = { sub: 'idp-ceo', email: squatter.email, name: 'CEO' };
     expect(await signInWithSso(ceo, squatter.email)).toMatch(/error=SSO_ACCOUNT_UNCONFIRMED/);

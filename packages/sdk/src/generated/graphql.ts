@@ -294,6 +294,8 @@ export type CreateTaskStatusInput = {
 export type CreateWorkspaceInput = {
   color?: string | null | undefined;
   name: string;
+  /** A5: the organization to create it in; you must be one of its owners or admins */
+  organizationId?: string | null | undefined;
 };
 
 export type CustomFieldEntity =
@@ -480,6 +482,13 @@ export type ImportTemplateInput = {
   /** An exported template file, as JSON text */
   json: string;
   name: string;
+};
+
+export type InviteInput = {
+  email: string;
+  organizationRole?: string | null | undefined;
+  workspaceId?: string | null | undefined;
+  workspaceRoleId?: string | null | undefined;
 };
 
 export type LayoutItemInput = {
@@ -2049,7 +2058,7 @@ export type FormSchemasQuery = { formSchemas: Array<{ name: string, fields: Arra
 export type SignInOptionsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type SignInOptionsQuery = { signInOptions: { github: boolean } };
+export type SignInOptionsQuery = { signInOptions: { github: boolean, signUp: string } };
 
 export type CurrentUserFieldsFragment = { id: string, email: string, name: string, image: string | null, platformRole: PlatformRole, emailVerified: boolean };
 
@@ -2495,6 +2504,103 @@ export type GithubIssueRepositoriesQueryVariables = Exact<{
 
 
 export type GithubIssueRepositoriesQuery = { githubIssueRepositories: Array<{ connectionId: string, repo: string }> };
+
+export type InvitationFieldsFragment = { id: string, organizationId: string, email: string, organizationRole: string, workspaceId: string | null, workspaceName: string | null, workspaceRoleName: string | null, invitedByName: string | null, state: string, createdAt: string, expiresAt: string };
+
+export type InvitationPreviewQueryVariables = Exact<{
+  token: string;
+}>;
+
+
+export type InvitationPreviewQuery = { invitation: { organizationName: string, workspaceName: string | null, email: string, invitedByName: string | null, state: string, expiresAt: string, hasAccount: boolean } | null };
+
+export type AcceptInvitationMutationVariables = Exact<{
+  token: string;
+}>;
+
+
+export type AcceptInvitationMutation = { acceptInvitation: { organizationId: string, workspaceId: string | null } };
+
+export type OrganizationInvitationsQueryVariables = Exact<{
+  organizationId: string;
+}>;
+
+
+export type OrganizationInvitationsQuery = { organizationInvitations: Array<{ id: string, organizationId: string, email: string, organizationRole: string, workspaceId: string | null, workspaceName: string | null, workspaceRoleName: string | null, invitedByName: string | null, state: string, createdAt: string, expiresAt: string }> };
+
+export type InviteToOrganizationMutationVariables = Exact<{
+  organizationId: string;
+  input: InviteInput;
+}>;
+
+
+export type InviteToOrganizationMutation = { inviteToOrganization: { id: string, organizationId: string, email: string, organizationRole: string, workspaceId: string | null, workspaceName: string | null, workspaceRoleName: string | null, invitedByName: string | null, state: string, createdAt: string, expiresAt: string } };
+
+export type RevokeInvitationMutationVariables = Exact<{
+  invitationId: string;
+}>;
+
+
+export type RevokeInvitationMutation = { revokeInvitation: { id: string, organizationId: string, email: string, organizationRole: string, workspaceId: string | null, workspaceName: string | null, workspaceRoleName: string | null, invitedByName: string | null, state: string, createdAt: string, expiresAt: string } };
+
+export type ResendInvitationMutationVariables = Exact<{
+  invitationId: string;
+}>;
+
+
+export type ResendInvitationMutation = { resendInvitation: { id: string, organizationId: string, email: string, organizationRole: string, workspaceId: string | null, workspaceName: string | null, workspaceRoleName: string | null, invitedByName: string | null, state: string, createdAt: string, expiresAt: string } };
+
+export type WorkspaceInvitationsQueryVariables = Exact<{
+  workspaceId: string;
+}>;
+
+
+export type WorkspaceInvitationsQuery = { workspaceInvitations: Array<{ id: string, organizationId: string, email: string, organizationRole: string, workspaceId: string | null, workspaceName: string | null, workspaceRoleName: string | null, invitedByName: string | null, state: string, createdAt: string, expiresAt: string }> };
+
+export type InviteMemberMutationVariables = Exact<{
+  workspaceId: string;
+  email: string;
+  roleId: string;
+}>;
+
+
+export type InviteMemberMutation = { inviteMember: { message: string } };
+
+export type RevokeWorkspaceInvitationMutationVariables = Exact<{
+  workspaceId: string;
+  invitationId: string;
+}>;
+
+
+export type RevokeWorkspaceInvitationMutation = { revokeWorkspaceInvitation: { id: string, organizationId: string, email: string, organizationRole: string, workspaceId: string | null, workspaceName: string | null, workspaceRoleName: string | null, invitedByName: string | null, state: string, createdAt: string, expiresAt: string } };
+
+export type ResendWorkspaceInvitationMutationVariables = Exact<{
+  workspaceId: string;
+  invitationId: string;
+}>;
+
+
+export type ResendWorkspaceInvitationMutation = { resendWorkspaceInvitation: { id: string, organizationId: string, email: string, organizationRole: string, workspaceId: string | null, workspaceName: string | null, workspaceRoleName: string | null, invitedByName: string | null, state: string, createdAt: string, expiresAt: string } };
+
+export type AdminOrganizationsQueryVariables = Exact<{
+  search?: string | null | undefined;
+}>;
+
+
+export type AdminOrganizationsQuery = { adminOrganizations: Array<{ id: string, name: string, createdAt: string, memberCount: number, workspaceCount: number, openInvitationCount: number, ownerNames: Array<string> }> };
+
+export type AdminCreateOrganizationMutationVariables = Exact<{
+  name: string;
+  ownerEmail: string;
+}>;
+
+
+export type AdminCreateOrganizationMutation = { adminCreateOrganization: { id: string, organizationId: string, email: string, organizationRole: string, workspaceId: string | null, workspaceName: string | null, workspaceRoleName: string | null, invitedByName: string | null, state: string, createdAt: string, expiresAt: string } };
+
+export type AdminInvitationsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AdminInvitationsQuery = { adminInvitations: Array<{ id: string, organizationId: string, email: string, organizationRole: string, workspaceId: string | null, workspaceName: string | null, workspaceRoleName: string | null, invitedByName: string | null, state: string, createdAt: string, expiresAt: string }> };
 
 export type LayoutFieldsFragment = { pageKey: string, version: number, updatedAt: string, items: Array<{ id: string, type: string, x: number, y: number, w: number, h: number, tabs: Array<string> | null, pinned: boolean | null, config: { title: string | null, accent: string | null, spaceId: string | null, limit: number | null, includeClosed: boolean | null, mine: boolean | null, priorities: Array<TaskPriority> | null, fields: Array<string> | null, categories: Array<StatusCategory> | null, chart: string | null, breakdownChart: string | null, assigneeIds: Array<string> | null, followContext: boolean | null } | null }> };
 
@@ -4595,6 +4701,21 @@ export const GithubConnectionFieldsFragmentDoc = new TypedDocumentString(`
   createdAt
 }
     `, {"fragmentName":"GithubConnectionFields"}) as unknown as TypedDocumentString<GithubConnectionFieldsFragment, unknown>;
+export const InvitationFieldsFragmentDoc = new TypedDocumentString(`
+    fragment InvitationFields on Invitation {
+  id
+  organizationId
+  email
+  organizationRole
+  workspaceId
+  workspaceName
+  workspaceRoleName
+  invitedByName
+  state
+  createdAt
+  expiresAt
+}
+    `, {"fragmentName":"InvitationFields"}) as unknown as TypedDocumentString<InvitationFieldsFragment, unknown>;
 export const LayoutFieldsFragmentDoc = new TypedDocumentString(`
     fragment LayoutFields on DashboardLayout {
   pageKey
@@ -7108,6 +7229,7 @@ export const SignInOptionsDocument = new TypedDocumentString(`
     query SignInOptions {
   signInOptions {
     github
+    signUp
   }
 }
     `) as unknown as TypedDocumentString<SignInOptionsQuery, SignInOptionsQueryVariables>;
@@ -7891,6 +8013,224 @@ export const GithubIssueRepositoriesDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<GithubIssueRepositoriesQuery, GithubIssueRepositoriesQueryVariables>;
+export const InvitationPreviewDocument = new TypedDocumentString(`
+    query InvitationPreview($token: String!) {
+  invitation(token: $token) {
+    organizationName
+    workspaceName
+    email
+    invitedByName
+    state
+    expiresAt
+    hasAccount
+  }
+}
+    `) as unknown as TypedDocumentString<InvitationPreviewQuery, InvitationPreviewQueryVariables>;
+export const AcceptInvitationDocument = new TypedDocumentString(`
+    mutation AcceptInvitation($token: String!) {
+  acceptInvitation(token: $token) {
+    organizationId
+    workspaceId
+  }
+}
+    `) as unknown as TypedDocumentString<AcceptInvitationMutation, AcceptInvitationMutationVariables>;
+export const OrganizationInvitationsDocument = new TypedDocumentString(`
+    query OrganizationInvitations($organizationId: ID!) {
+  organizationInvitations(organizationId: $organizationId) {
+    ...InvitationFields
+  }
+}
+    fragment InvitationFields on Invitation {
+  id
+  organizationId
+  email
+  organizationRole
+  workspaceId
+  workspaceName
+  workspaceRoleName
+  invitedByName
+  state
+  createdAt
+  expiresAt
+}`) as unknown as TypedDocumentString<OrganizationInvitationsQuery, OrganizationInvitationsQueryVariables>;
+export const InviteToOrganizationDocument = new TypedDocumentString(`
+    mutation InviteToOrganization($organizationId: ID!, $input: InviteInput!) {
+  inviteToOrganization(organizationId: $organizationId, input: $input) {
+    ...InvitationFields
+  }
+}
+    fragment InvitationFields on Invitation {
+  id
+  organizationId
+  email
+  organizationRole
+  workspaceId
+  workspaceName
+  workspaceRoleName
+  invitedByName
+  state
+  createdAt
+  expiresAt
+}`) as unknown as TypedDocumentString<InviteToOrganizationMutation, InviteToOrganizationMutationVariables>;
+export const RevokeInvitationDocument = new TypedDocumentString(`
+    mutation RevokeInvitation($invitationId: ID!) {
+  revokeInvitation(invitationId: $invitationId) {
+    ...InvitationFields
+  }
+}
+    fragment InvitationFields on Invitation {
+  id
+  organizationId
+  email
+  organizationRole
+  workspaceId
+  workspaceName
+  workspaceRoleName
+  invitedByName
+  state
+  createdAt
+  expiresAt
+}`) as unknown as TypedDocumentString<RevokeInvitationMutation, RevokeInvitationMutationVariables>;
+export const ResendInvitationDocument = new TypedDocumentString(`
+    mutation ResendInvitation($invitationId: ID!) {
+  resendInvitation(invitationId: $invitationId) {
+    ...InvitationFields
+  }
+}
+    fragment InvitationFields on Invitation {
+  id
+  organizationId
+  email
+  organizationRole
+  workspaceId
+  workspaceName
+  workspaceRoleName
+  invitedByName
+  state
+  createdAt
+  expiresAt
+}`) as unknown as TypedDocumentString<ResendInvitationMutation, ResendInvitationMutationVariables>;
+export const WorkspaceInvitationsDocument = new TypedDocumentString(`
+    query WorkspaceInvitations($workspaceId: ID!) {
+  workspaceInvitations(workspaceId: $workspaceId) {
+    ...InvitationFields
+  }
+}
+    fragment InvitationFields on Invitation {
+  id
+  organizationId
+  email
+  organizationRole
+  workspaceId
+  workspaceName
+  workspaceRoleName
+  invitedByName
+  state
+  createdAt
+  expiresAt
+}`) as unknown as TypedDocumentString<WorkspaceInvitationsQuery, WorkspaceInvitationsQueryVariables>;
+export const InviteMemberDocument = new TypedDocumentString(`
+    mutation InviteMember($workspaceId: ID!, $email: String!, $roleId: ID!) {
+  inviteMember(workspaceId: $workspaceId, email: $email, roleId: $roleId) {
+    message
+  }
+}
+    `) as unknown as TypedDocumentString<InviteMemberMutation, InviteMemberMutationVariables>;
+export const RevokeWorkspaceInvitationDocument = new TypedDocumentString(`
+    mutation RevokeWorkspaceInvitation($workspaceId: ID!, $invitationId: ID!) {
+  revokeWorkspaceInvitation(
+    workspaceId: $workspaceId
+    invitationId: $invitationId
+  ) {
+    ...InvitationFields
+  }
+}
+    fragment InvitationFields on Invitation {
+  id
+  organizationId
+  email
+  organizationRole
+  workspaceId
+  workspaceName
+  workspaceRoleName
+  invitedByName
+  state
+  createdAt
+  expiresAt
+}`) as unknown as TypedDocumentString<RevokeWorkspaceInvitationMutation, RevokeWorkspaceInvitationMutationVariables>;
+export const ResendWorkspaceInvitationDocument = new TypedDocumentString(`
+    mutation ResendWorkspaceInvitation($workspaceId: ID!, $invitationId: ID!) {
+  resendWorkspaceInvitation(
+    workspaceId: $workspaceId
+    invitationId: $invitationId
+  ) {
+    ...InvitationFields
+  }
+}
+    fragment InvitationFields on Invitation {
+  id
+  organizationId
+  email
+  organizationRole
+  workspaceId
+  workspaceName
+  workspaceRoleName
+  invitedByName
+  state
+  createdAt
+  expiresAt
+}`) as unknown as TypedDocumentString<ResendWorkspaceInvitationMutation, ResendWorkspaceInvitationMutationVariables>;
+export const AdminOrganizationsDocument = new TypedDocumentString(`
+    query AdminOrganizations($search: String) {
+  adminOrganizations(search: $search) {
+    id
+    name
+    createdAt
+    memberCount
+    workspaceCount
+    openInvitationCount
+    ownerNames
+  }
+}
+    `) as unknown as TypedDocumentString<AdminOrganizationsQuery, AdminOrganizationsQueryVariables>;
+export const AdminCreateOrganizationDocument = new TypedDocumentString(`
+    mutation AdminCreateOrganization($name: String!, $ownerEmail: String!) {
+  adminCreateOrganization(name: $name, ownerEmail: $ownerEmail) {
+    ...InvitationFields
+  }
+}
+    fragment InvitationFields on Invitation {
+  id
+  organizationId
+  email
+  organizationRole
+  workspaceId
+  workspaceName
+  workspaceRoleName
+  invitedByName
+  state
+  createdAt
+  expiresAt
+}`) as unknown as TypedDocumentString<AdminCreateOrganizationMutation, AdminCreateOrganizationMutationVariables>;
+export const AdminInvitationsDocument = new TypedDocumentString(`
+    query AdminInvitations {
+  adminInvitations {
+    ...InvitationFields
+  }
+}
+    fragment InvitationFields on Invitation {
+  id
+  organizationId
+  email
+  organizationRole
+  workspaceId
+  workspaceName
+  workspaceRoleName
+  invitedByName
+  state
+  createdAt
+  expiresAt
+}`) as unknown as TypedDocumentString<AdminInvitationsQuery, AdminInvitationsQueryVariables>;
 export const MyLayoutDocument = new TypedDocumentString(`
     query MyLayout($workspaceId: ID!, $pageKey: String!) {
   myLayout(workspaceId: $workspaceId, pageKey: $pageKey) {

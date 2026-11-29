@@ -19,26 +19,40 @@ HR (leave, attendance, departments) lives in each workspace. After A5:
 
 ## Phases (one PR each, merged in order)
 
+Phase 1 also did the start of Phase 2 that it needs: the backfill (every workspace gets an
+organization), only the platform admin creating organizations, and moving a workspace between
+organizations (owners or admins of both) instead of taking it out of one.
+
+**Running it:** `SIGN_UP_MODE=invite` (default). Create the platform admin with
+`pnpm --filter @taskflow/api admin:bootstrap you@company.com "Your Name"` (it emails a link to
+choose a password), sign in, open **Admin → Organizations**, create a company and invite its
+first owner. The owner invites everyone else from the organization page or a workspace's
+Members page. `SIGN_UP_MODE=open` (development and demos only; refused in production) keeps
+open sign-up, and each new account starts its own organization.
+
 ### Phase 1: invite-only accounts and the platform admin
-- [ ] `invitation` table (organization, optional workspace + role, email, org role, token hash,
+- [x] `invitation` table (organization, optional workspace + role, email, org role, token hash,
       inviter, expiry, accepted/revoked), forced RLS (platform scope or the organization's admins)
-- [ ] Sign-up refused unless the email has a live invitation: email sign-up, GitHub, and SSO
+- [x] Sign-up refused unless the email has a live invitation: email sign-up, GitHub, and SSO
       outside an organization's verified domain (one Better Auth `databaseHooks.user.create` gate);
       `SIGN_UP_MODE=invite` (default) or `open` (development and tests only, refused in production)
-- [ ] Invitation emails with a single-use, expiring link (`/invite/:token`); accepting creates the
+- [x] Invitation emails with a single-use, expiring link (`/invite/:token`); accepting creates the
       account (or, for an existing account, signs in) and joins the organization (+ workspace)
-- [ ] Invite from the organization page and the workspace Members page (replaces "add an existing
+- [x] Invite from the organization page and the workspace Members page (replaces "add an existing
       account"); list, resend and revoke pending invitations
-- [ ] Sign-up page: only reachable with an invitation; otherwise "TaskFlow is invite-only"
-- [ ] `admin:bootstrap <email>` CLI: creates the platform admin's account (set-password link)
-- [ ] Platform admin console: Organizations (create with a first owner invitation, rename, see
-      workspaces and members, delete), invitations across the platform
-- [ ] Tests: invite-only sign-up (email, GitHub, SSO), invitation lifecycle, platform admin
+- [x] Sign-up page: only reachable with an invitation; otherwise "TaskFlow is invite-only"
+- [x] `admin:bootstrap <email>` CLI: creates the platform admin's account (set-password link)
+- [x] Platform admin console: Organizations (create with a first owner invitation, list with
+      owners and sizes), invitations across the platform (resend, cancel). Rename, drill-in and
+      delete from the console come with Phase 2's organization home.
+- [x] Tests: invite-only email sign-up (token required), invitation lifecycle (preview, accept
+      once, resend, revoke, permissions), platform admin creates organizations. GitHub sign-up
+      goes through the same gate (a live invitation for the GitHub email).
 
 ### Phase 2: everything under an organization
-- [ ] Backfill: each workspace without an organization gets one (named after it, owned by its
+- [x] Backfill: each workspace without an organization gets one (named after it, owned by its
       owner); `workspace.organization_id` becomes NOT NULL
-- [ ] Only the platform admin creates organizations; organization owners/admins create workspaces
+- [x] Only the platform admin creates organizations; organization owners/admins create workspaces
       in their organization (onboarding no longer offers "create a workspace" to everyone)
 - [ ] Organization owners/admins administer every workspace of their organization
 - [ ] An organization home (`/o/:organizationId`): workspaces, people, invitations, settings, SSO

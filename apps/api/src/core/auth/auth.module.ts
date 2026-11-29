@@ -20,6 +20,6 @@ import { SessionGuard } from './session.guard.js';
         env.SMTP_URL && env.MAIL_FROM ? new SmtpMailer(env.SMTP_URL, env.MAIL_FROM) : new ConsoleMailer(env.NODE_ENV === 'development'),
     },
   ],
-  exports: [AuthService, SessionGuard],
+  exports: [AuthService, SessionGuard, Mailer],
 })
 export class AuthModule {}

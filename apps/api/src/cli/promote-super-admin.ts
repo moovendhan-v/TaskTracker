@@ -29,7 +29,7 @@ async function main(): Promise<void> {
         [email],
       );
       const user = rows[0];
-      if (!user) throw new Error('No account with that email. Ask the person to sign up first.');
+      if (!user) throw new Error('No account with that email. Invite them first, or run admin:bootstrap to create the platform admin account.');
       if (user.platformRole === 'SUPER_ADMIN') {
         console.log('That account is already a super admin.');
         return;

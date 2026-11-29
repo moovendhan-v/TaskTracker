@@ -1,6 +1,6 @@
 import { SignInOptionsDocument } from '@taskflow/sdk';
 import { graphql } from '@/core/api/graphql-client';
-import { authClient, captchaHeaders } from '@/core/auth/auth-client';
+import { authClient, captchaHeaders, INVITATION_HEADER } from '@/core/auth/auth-client';
 
 interface AuthResult {
   error: { message?: string | undefined; fields?: unknown } | null;
@@ -28,9 +28,11 @@ export const authApi = {
     return throwOnError(await authClient.signIn.email({ ...input, fetchOptions: { headers: captchaHeaders(captcha) } }));
   },
 
-  async signUp(input: { name: string; email: string; password: string }, captcha: string | null) {
-    // The confirmation link in the sign-up email brings the user back to the app.
-    return throwOnError(await authClient.signUp.email({ ...input, callbackURL: '/', fetchOptions: { headers: captchaHeaders(captcha) } }));
+  async signUp(input: { name: string; email: string; password: string }, captcha: string | null, invitation: string | null) {
+    // The confirmation link in the sign-up email brings the user back to the app. Accounts are
+    // invite-only (A5): the invitation link's token goes along, and the server checks it.
+    const headers = { ...captchaHeaders(captcha), ...(invitation ? { [INVITATION_HEADER]: invitation } : {}) };
+    return throwOnError(await authClient.signUp.email({ ...input, callbackURL: '/', fetchOptions: { headers } }));
   },
 
   async requestPasswordReset(email: string, captcha: string | null) {

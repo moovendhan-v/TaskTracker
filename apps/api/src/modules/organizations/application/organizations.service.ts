@@ -54,7 +54,12 @@ export class OrganizationsService {
     return (await this.organizations.listMine(userId)).map((record) => toResponse(record, record.role));
   }
 
+  /**
+   * A5: with invite-only accounts, organizations (companies) are created by the platform admin
+   * (adminCreateOrganization, with a first owner). Open sign-up (development) lets anyone start one.
+   */
   async create(actor: Actor, name: string): Promise<OrganizationResponse> {
+    if (this.env.SIGN_UP_MODE !== 'open' && actor.platformRole !== 'SUPER_ADMIN') throw DomainError.forbidden('Organizations are created by the platform admin');
     const id = randomUUID();
     const clean = validName(name);
     return this.inOrg(id, actor.userId, async () => {
@@ -120,8 +125,10 @@ export class OrganizationsService {
     const workspaces = await this.inOrg(organizationId, actor.userId, async () => {
       const organization = await this.found(organizationId);
       const inside = await this.organizations.workspaces(organizationId);
-      await this.record(actor, organizationId, 'organization.delete', { name: organization.name, workspaces: inside.length });
-      // Its workspaces stay, on their own (ON DELETE SET NULL); its SSO stops signing anyone in.
+      // A5: every workspace belongs to an organization; delete or move its workspaces first.
+      if (inside.length > 0) throw DomainError.conflict(`Delete its ${inside.length === 1 ? 'workspace' : `${inside.length} workspaces`} first: every workspace belongs to an organization`);
+      await this.record(actor, organizationId, 'organization.delete', { name: organization.name, workspaces: 0 });
+      // Its SSO stops signing anyone in.
       await this.organizations.delete(organizationId);
       await this.organizations.deleteSsoProviders(organizationId);
       return inside;
@@ -281,8 +288,9 @@ export class OrganizationsService {
   }
 
   /**
-   * Puts a workspace in an organization: you manage the workspace (checked by the resolver)
-   * and are an owner or admin of the organization (checked here and by a database trigger).
+   * Moves a workspace to an organization (A5: every workspace is in exactly one): you manage the
+   * workspace (checked by the resolver) and are an owner or admin of both organizations (checked
+   * here and by a database trigger).
    */
   @Announces('workspace.updated', workspaceFromAccess)
   async attachWorkspace(actor: Actor, access: WorkspaceAccess, organizationId: string): Promise<{ id: string; workspaceId: string }> {
@@ -290,32 +298,34 @@ export class OrganizationsService {
     if (!canManageOrg(role)) throw DomainError.forbidden('Only owners and admins of the organization can add workspaces to it');
     const current = await this.organizations.workspaceOrganization(access.workspaceId);
     if (current?.id === organizationId) return { id: access.workspaceId, workspaceId: access.workspaceId };
-    if (current) throw DomainError.conflict(`This workspace is in ${current.name}; take it out first`);
+    if (current && !canManageOrg(await this.organizations.myRole(current.id, actor.userId))) {
+      throw DomainError.forbidden(`Only owners and admins of ${current.name} can move this workspace out of it`);
+    }
     await this.organizations.setWorkspaceOrganization(access.workspaceId, organizationId);
-    await this.audit.record(actor, {
-      action: 'organization.workspace.add',
-      targetType: 'workspace',
-      targetId: access.workspaceId,
-      workspaceId: access.workspaceId,
-      organizationId,
-    });
-    return { id: access.workspaceId, workspaceId: access.workspaceId };
-  }
-
-  @Announces('workspace.updated', workspaceFromAccess)
-  async detachWorkspace(actor: Actor, access: WorkspaceAccess): Promise<{ id: string; workspaceId: string }> {
-    const current = await this.organizations.workspaceOrganization(access.workspaceId);
     if (current) {
-      await this.organizations.setWorkspaceOrganization(access.workspaceId, null);
       await this.audit.record(actor, {
         action: 'organization.workspace.remove',
         targetType: 'workspace',
         targetId: access.workspaceId,
         workspaceId: access.workspaceId,
         organizationId: current.id,
+        metadata: { movedTo: organizationId },
       });
     }
+    await this.audit.record(actor, {
+      action: 'organization.workspace.add',
+      targetType: 'workspace',
+      targetId: access.workspaceId,
+      workspaceId: access.workspaceId,
+      organizationId,
+      ...(current ? { metadata: { movedFrom: current.id } } : {}),
+    });
     return { id: access.workspaceId, workspaceId: access.workspaceId };
+  }
+
+  /** A5: a workspace always belongs to an organization: it can move to another one (attachWorkspace), not leave. */
+  detachWorkspace(_actor: Actor, _access: WorkspaceAccess): Promise<{ id: string; workspaceId: string }> {
+    return Promise.reject(DomainError.invalid('A workspace always belongs to an organization. Move it to another organization instead.'));
   }
 
   /** Your role, from your own membership row; not being a member reads as "not found". */

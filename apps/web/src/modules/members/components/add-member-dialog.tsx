@@ -40,13 +40,13 @@ export function AddMemberDialog({ workspaceId, roles }: { workspaceId: string; r
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button size="sm">
-          <UserPlusIcon /> Add member
+          <UserPlusIcon /> Invite
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add a member</DialogTitle>
-          <DialogDescription>They need a TaskFlow account already. You can only give roles with permissions you hold.</DialogDescription>
+          <DialogTitle>Invite someone</DialogTitle>
+          <DialogDescription>People with an account join right away; anyone else gets an email to create one (the link works for a week). You can only give roles with permissions you hold.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4" noValidate>
           <FormField id="member-email" label="Email" error={form.formState.errors.email?.message}>
@@ -61,7 +61,7 @@ export function AddMemberDialog({ workspaceId, roles }: { workspaceId: string; r
           </FormField>
           <DialogFooter>
             <Button type="submit" disabled={add.isPending}>
-              Add member
+              {add.isPending ? 'Inviting…' : 'Invite'}
             </Button>
           </DialogFooter>
         </form>

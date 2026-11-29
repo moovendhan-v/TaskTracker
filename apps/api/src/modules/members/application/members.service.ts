@@ -161,7 +161,8 @@ export class MembersService {
     return this.roleAccess.forRole(workspaceId, roleId);
   }
 
-  private async assertCanHandOut(access: WorkspaceAccess, roleId: string): Promise<void> {
+  /** Whether the caller may give someone this role (no handing out more than you hold). */
+  async assertCanHandOut(access: WorkspaceAccess, roleId: string): Promise<void> {
     const role = await this.roleAccess.forRole(access.workspaceId, roleId);
     RoleGrantPolicy.assertCanHandOutAccess(access, role ?? { permissions: [], readableFields: [], spaceRules: [] });
   }

@@ -12,4 +12,7 @@ export class WorkspaceOrmEntity extends BaseOrmEntity implements Workspace {
 
   @Column({ type: 'text' })
   ownerId: string;
+
+  @Column({ type: 'uuid' })
+  organizationId: string;
 }

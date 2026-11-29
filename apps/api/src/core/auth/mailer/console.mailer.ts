@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { Mailer } from './mailer.port.js';
+import { Mailer, type InvitationEmail } from './mailer.port.js';
 
 /**
  * Development mailer that prints reset links to the server log. Swap in a real
@@ -18,6 +18,10 @@ export class ConsoleMailer extends Mailer {
 
   async sendEmailVerification(to: string, url: string): Promise<void> {
     this.print('Email confirmation', to, url);
+  }
+
+  async sendInvitation(to: string, invitation: InvitationEmail): Promise<void> {
+    this.print(`Invitation to ${invitation.organizationName}`, to, invitation.url);
   }
 
   private print(kind: string, to: string, url: string): void {

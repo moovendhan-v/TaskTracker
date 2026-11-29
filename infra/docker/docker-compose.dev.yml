@@ -41,6 +41,8 @@ x-api-env: &api-env
   BETTER_AUTH_URL: http://localhost:${DEV_WEB_PORT:-5180}
   CORS_ORIGINS: http://localhost:${DEV_WEB_PORT:-5180}
   TRUST_PROXY: "0"
+  # A5: `invite` (accounts only from an invitation; the default) or `open` (anyone signs up; not in production).
+  SIGN_UP_MODE: ${SIGN_UP_MODE:-invite}
   SMTP_URL: smtp://mailpit:1025
   MAIL_FROM: TaskFlow <no-reply@taskflow.localhost>
   REDIS_URL: redis://:${REDIS_PASSWORD:?run ./scripts/dev.sh to create .env}@redis:6379/0

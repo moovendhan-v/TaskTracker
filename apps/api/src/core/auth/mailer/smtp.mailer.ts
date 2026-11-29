@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { createTransport, type Transporter } from 'nodemailer';
-import { Mailer } from './mailer.port.js';
+import { Mailer, type InvitationEmail } from './mailer.port.js';
 
 /** Production mailer: plain-text email over SMTP (SMTP_URL, e.g. smtps://user:pass@smtp.example.com:465). */
 export class SmtpMailer extends Mailer {
@@ -33,6 +33,17 @@ export class SmtpMailer extends Mailer {
       url,
       '',
       "If you didn't create a TaskFlow account, ignore this email.",
+    ]);
+  }
+
+  sendInvitation(to: string, invitation: InvitationEmail): Promise<void> {
+    const place = invitation.workspaceName ? `${invitation.workspaceName} (${invitation.organizationName})` : invitation.organizationName;
+    return this.send(to, `You're invited to ${invitation.organizationName} on TaskFlow`, [
+      `${invitation.invitedByName ?? 'Someone'} invited you to join ${place} on TaskFlow.`,
+      '',
+      `Accept the invitation here (it works once, for ${invitation.expiresInDays} days): ${invitation.url}`,
+      '',
+      "TaskFlow is invite-only: this link is how you create your account. If you weren't expecting it, ignore this email.",
     ]);
   }
 
