@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager, EntityTarget, ObjectLiteral, Repository } from 'typeorm';
 import { APPLY_SCOPE_SQL, toScopeSettings, type DataScope } from './data-scope.js';
@@ -9,6 +9,8 @@ interface TransactionContext {
   scope: DataScope | null;
   /** True for a GraphQL query: nothing in it writes, so cached reads are safe. */
   readOnly: boolean;
+  /** Work to run once the outermost transaction has committed (shared by nested scopes). */
+  afterCommit: (() => Promise<void>)[];
 }
 
 export interface ScopeOptions {
@@ -25,6 +27,7 @@ export interface ScopeOptions {
 @Injectable()
 export class TransactionalManager {
   private readonly storage = new AsyncLocalStorage<TransactionContext>();
+  private readonly logger = new Logger(TransactionalManager.name);
 
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
@@ -51,6 +54,18 @@ export class TransactionalManager {
     return store === undefined || store.readOnly;
   }
 
+  /**
+   * Runs `hook` once the current transaction has committed, before the work that
+   * opened it returns (so before the API answers); at once outside a transaction.
+   * Skipped if the transaction rolls back. A failing hook is logged, not thrown:
+   * the change is already committed.
+   */
+  async afterCommit(hook: () => Promise<void>): Promise<void> {
+    const store = this.storage.getStore();
+    if (store) store.afterCommit.push(hook);
+    else await this.runHooks([hook]);
+  }
+
   repository<T extends ObjectLiteral>(target: EntityTarget<T>): Repository<T> {
     return this.manager.getRepository(target);
   }
@@ -58,7 +73,7 @@ export class TransactionalManager {
   /** Runs work in a transaction. Inside one already, the work joins it and keeps its scope. */
   runInTransaction<T>(work: () => Promise<T>): Promise<T> {
     if (this.inTransaction) return work();
-    return this.dataSource.transaction((manager) => this.storage.run({ manager, scope: null, readOnly: false }, work));
+    return this.outermost((manager, afterCommit) => this.storage.run({ manager, scope: null, readOnly: false, afterCommit }, work));
   }
 
   /**
@@ -93,15 +108,15 @@ export class TransactionalManager {
   async runInScope<T>(scope: DataScope, work: () => Promise<T>, options: ScopeOptions = {}): Promise<T> {
     const current = this.storage.getStore();
     if (!current) {
-      return this.dataSource.transaction(async (manager) => {
+      return this.outermost(async (manager, afterCommit) => {
         await applyScope(manager, scope);
-        return this.storage.run({ manager, scope, readOnly: options.readOnly ?? false }, work);
+        return this.storage.run({ manager, scope, readOnly: options.readOnly ?? false, afterCommit }, work);
       });
     }
 
     await applyScope(current.manager, scope);
     try {
-      const result = await this.storage.run({ manager: current.manager, scope, readOnly: current.readOnly }, work);
+      const result = await this.storage.run({ ...current, scope }, work);
       await applyScope(current.manager, current.scope);
       return result;
     } catch (error) {
@@ -110,6 +125,25 @@ export class TransactionalManager {
       // query anyway, so that rejection is ignored and the original error is rethrown.
       await applyScope(current.manager, current.scope).catch(() => undefined);
       throw error;
+    }
+  }
+
+  /** A new top-level transaction; its after-commit hooks run once it has committed. */
+  private async outermost<T>(work: (manager: EntityManager, afterCommit: (() => Promise<void>)[]) => Promise<T>): Promise<T> {
+    const afterCommit: (() => Promise<void>)[] = [];
+    const result = await this.dataSource.transaction((manager) => work(manager, afterCommit));
+    // Outside any transaction context, so hooks that open one get their own.
+    await this.storage.exit(() => this.runHooks(afterCommit));
+    return result;
+  }
+
+  private async runHooks(hooks: readonly (() => Promise<void>)[]): Promise<void> {
+    for (const hook of hooks) {
+      try {
+        await hook();
+      } catch (error) {
+        this.logger.error(`After-commit work failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+      }
     }
   }
 }

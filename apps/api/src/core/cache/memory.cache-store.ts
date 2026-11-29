@@ -47,7 +47,7 @@ export class MemoryCacheStore extends CacheStore {
     return Promise.resolve();
   }
 
-  invalidateTags(tags: readonly string[]): Promise<void> {
+  protected dropTags(tags: readonly string[]): Promise<void> {
     for (const tag of tags) {
       for (const key of this.tags.get(tag) ?? []) this.entries.delete(key);
       this.tags.delete(tag);

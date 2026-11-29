@@ -1,4 +1,5 @@
 import { Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { TransactionalManager } from '../database/transactional-manager.js';
 import { EventBus } from '../events/event-bus.port.js';
 import { EventStream } from '../realtime/event-stream.js';
 import { entityTag, type CacheTopic } from './cache-keys.js';
@@ -28,10 +29,12 @@ export function tagsForChange(workspaceId: string, entityType: CacheTopic): stri
 }
 
 /**
- * Drops cached reads when their data changes. It listens twice: on the in-process
- * EventBus, so the instance that made the change stops serving the old value at
- * once, and on the post-commit realtime stream, which reaches every instance and
- * also clears anything a concurrent read cached before the commit.
+ * Drops cached reads when their data changes. On the in-process EventBus it drops
+ * them at once, so the instance making the change stops serving the old value,
+ * and again right after the commit, before the change's response goes out, so a
+ * read that ran alongside the change and cached the old rows is cleared before
+ * anyone can act on the response. The post-commit realtime stream reaches every
+ * instance and does the same for changes made elsewhere.
  */
 @Injectable()
 export class CacheInvalidator implements OnModuleInit, OnModuleDestroy {
@@ -41,11 +44,24 @@ export class CacheInvalidator implements OnModuleInit, OnModuleDestroy {
     private readonly cache: CacheStore,
     private readonly eventBus: EventBus,
     private readonly stream: EventStream,
+    private readonly transactional: TransactionalManager,
   ) {}
 
   onModuleInit(): void {
-    this.eventBus.subscribe((event) => this.cache.invalidateTags(tagsForChange(event.workspaceId, event.entityType)));
+    this.eventBus.subscribe((event) => this.invalidate(tagsForChange(event.workspaceId, event.entityType)));
     this.unlisten = this.stream.listen((event) => void this.cache.invalidateTags(tagsForChange(event.workspaceId, event.entityType)));
+  }
+
+  /**
+   * Drops entries filed under `tags` now and, inside a transaction, again once it
+   * commits (before the response goes out): a read running alongside the change
+   * can't see it until then, and may have cached the old rows in between. Use this,
+   * not CacheStore.invalidateTags, for changes that skip the EventBus.
+   */
+  async invalidate(tags: readonly string[]): Promise<void> {
+    if (tags.length === 0) return;
+    await this.cache.invalidateTags(tags);
+    if (this.transactional.inTransaction) await this.transactional.afterCommit(() => this.cache.invalidateTags(tags));
   }
 
   onModuleDestroy(): void {

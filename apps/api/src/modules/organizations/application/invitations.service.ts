@@ -19,7 +19,7 @@ import { Mailer } from '../../../core/auth/mailer/mailer.port.js';
 import { AuditLogger } from '../../../core/audit/audit-logger.port.js';
 import { TransactionalManager } from '../../../core/database/transactional-manager.js';
 import { entityTag } from '../../../core/cache/cache-keys.js';
-import { CacheStore } from '../../../core/cache/cache-store.port.js';
+import { CacheInvalidator } from '../../../core/cache/cache-invalidator.js';
 import { DomainError } from '../../../core/domain/domain-error.js';
 import { domainEvent } from '../../../core/events/domain-event.js';
 import { EventBus } from '../../../core/events/event-bus.port.js';
@@ -94,7 +94,7 @@ export class InvitationsService {
     private readonly members: MembersService,
     private readonly roles: RolesService,
     private readonly users: UsersService,
-    private readonly cache: CacheStore,
+    private readonly cacheInvalidator: CacheInvalidator,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -244,7 +244,7 @@ export class InvitationsService {
   async accept(actor: Actor, token: string): Promise<AcceptInvitationResponse> {
     const accepted = await this.acceptInScope(actor, token);
     // A5: an owner or admin runs all the organization's workspaces, at once.
-    if (accepted.workspaceIds.length > 0) await this.cache.invalidateTags(accepted.workspaceIds.map((id) => entityTag(id, 'access')));
+    if (accepted.workspaceIds.length > 0) await this.cacheInvalidator.invalidate(accepted.workspaceIds.map((id) => entityTag(id, 'access')));
     return accepted.response;
   }
 

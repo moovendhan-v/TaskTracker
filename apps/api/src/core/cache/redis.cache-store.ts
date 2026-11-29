@@ -60,7 +60,7 @@ export class RedisCacheStore extends CacheStore {
     }
   }
 
-  async invalidateTags(tags: readonly string[]): Promise<void> {
+  protected async dropTags(tags: readonly string[]): Promise<void> {
     if (tags.length === 0) return;
     try {
       await this.redis.eval(INVALIDATE_SCRIPT, tags.length, ...tags);
