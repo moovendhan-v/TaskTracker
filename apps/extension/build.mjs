@@ -1,6 +1,6 @@
 // Builds the extension for Chrome and Firefox (Manifest V3) into dist/chrome and dist/firefox.
 // Pages and the background are ES modules; scripts injected into web pages are self-contained IIFEs.
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
@@ -9,6 +9,20 @@ import { zipDirectory } from './zip.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const src = resolve(here, 'src');
 const out = resolve(here, 'dist/build');
+/**
+ * Copies a directory by creating folders and writing files. Not fs.cpSync: Node 22's native copy
+ * fails with EACCES on some mounted volumes (the Docker dev stack's bind mount on macOS).
+ */
+function copyDir(from, to) {
+  mkdirSync(to, { recursive: true });
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const source = resolve(from, entry.name);
+    const target = resolve(to, entry.name);
+    if (entry.isDirectory()) copyDir(source, target);
+    else writeFileSync(target, readFileSync(source));
+  }
+}
+
 const { version, description } = JSON.parse(readFileSync(resolve(here, 'package.json'), 'utf8'));
 
 rmSync(resolve(here, 'dist'), { recursive: true, force: true });
@@ -90,8 +104,7 @@ const manifests = {
 
 for (const [browser, manifest] of Object.entries(manifests)) {
   const target = resolve(here, 'dist', browser);
-  mkdirSync(target, { recursive: true });
-  cpSync(out, target, { recursive: true });
+  copyDir(out, target);
   writeFileSync(resolve(target, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 rmSync(out, { recursive: true, force: true });
@@ -104,7 +117,7 @@ for (const browser of Object.keys(manifests)) {
   const file = `taskflow-extension-${browser}-${version}.zip`;
   zipDirectory(resolve(here, 'dist', browser), resolve(packages, file));
   // The same bytes under a name that never changes, for /downloads/extension/latest.
-  cpSync(resolve(packages, file), resolve(packages, `taskflow-extension-${browser}.zip`));
+  writeFileSync(resolve(packages, `taskflow-extension-${browser}.zip`), readFileSync(resolve(packages, file)));
   latest.files[browser] = file;
 }
 writeFileSync(resolve(packages, 'latest.json'), `${JSON.stringify(latest, null, 2)}\n`);
