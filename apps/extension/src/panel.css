@@ -55,8 +55,14 @@ details.more[open] summary { margin-bottom: 8px; }
 .ai svg { color: var(--primary); }
 .prompt { margin: 0; max-height: 260px; overflow: auto; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; background: var(--soft); border-radius: 6px; padding: 8px; }
 /* Recording: the panel is a small bar at the corner of the page. */
-.mini { height: 100%; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px; background: #111318; color: #fff; }
+.mini { height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 14px 0 10px; background: #111318; color: #fff; }
+.mini > * { white-space: nowrap; flex: none; }
+.mini > .grow { flex: 1; }
 .mini .mono { color: #cbd5e1; }
+.mini .muted { color: #94a3b8; }
+.mini button.mini-tool { background: transparent; color: #e2e8f0; border-color: #334155; padding: 7px; }
+.mini button.mini-tool:hover { background: #1f2937; }
+.mini button.mini-tool[aria-pressed='true'] { background: #e5484d33; border-color: #e5484d; color: #fecaca; }
 .mini button.stop { background: var(--danger); color: #fff; border-color: transparent; font-weight: 600; padding: 8px 14px; }
 .mini button.stop:hover { background: var(--danger); filter: brightness(1.1); }
 /* Annotation editor: the panel covers the page. */

@@ -333,10 +333,49 @@ class Reporter {
     }
     this.recording = recording;
     const started = Date.now();
+    const stopNow = () => {
+      stop.disabled = true;
+      stop.lastChild!.textContent = 'Stopping…';
+      void recording.stop();
+    };
     // The bar stays the same element while recording, so Stop is always clickable.
-    stop.addEventListener('click', () => void recording.stop());
+    stop.addEventListener('click', stopNow);
+    // The toolbar button stops a recording too (the page's content script sends this).
+    const fromToolbar = (message: unknown) => {
+      const typed = message as { type?: string; tabId?: number } | null;
+      if (typed?.type === 'panelStopRecording' && typed.tabId === tabId) stopNow();
+      return false;
+    };
+    ext.runtime.onMessage.addListener(fromToolbar);
+    // While recording: screenshots, and drawing on the page (the video shows the marks).
+    const taken = h('span', { class: 'tiny muted', 'aria-live': 'polite' });
+    const snap = button('', { class: 'icon-only mini-tool', title: 'Take a screenshot', 'aria-label': 'Take a screenshot while recording' }, 'camera');
+    // Not through guard(): the recording itself holds it until it ends.
+    let snapping = false;
+    snap.addEventListener('click', () => {
+      if (snapping) return;
+      snapping = true;
+      void screenshotTab()
+        .then((image) => this.addShot(image, 'Screenshot'))
+        .then(() => (taken.textContent = count(this.shots.length, 'screenshot')))
+        .catch(() => (taken.textContent = 'Screenshot failed'))
+        .finally(() => (snapping = false));
+    });
+    let drawing = false;
+    const draw = button('', { class: 'icon-only mini-tool', title: 'Draw on the page', 'aria-label': 'Draw on the page', 'aria-pressed': 'false' }, 'pen');
+    draw.addEventListener('click', () => {
+      drawing = !drawing;
+      draw.setAttribute('aria-pressed', String(drawing));
+      void tabRequest({ type: 'panel:draw', action: drawing ? 'on' : 'off' });
+    });
+    const clear = button('', { class: 'icon-only mini-tool', title: 'Clear the drawing', 'aria-label': 'Clear the drawing' }, 'trash');
+    clear.addEventListener('click', () => {
+      drawing = false;
+      draw.setAttribute('aria-pressed', 'false');
+      void tabRequest({ type: 'panel:draw', action: 'clear' });
+    });
     window.clearInterval(this.pollTimer);
-    render(app, h('div', { class: 'mini', role: 'status', 'aria-label': 'Recording' }, h('span', { class: 'dot live' }), h('strong', {}, 'Recording'), time, h('span', { class: 'grow' }), stop));
+    render(app, h('div', { class: 'mini', role: 'status', 'aria-label': 'Recording' }, h('span', { class: 'dot live' }), h('strong', {}, 'Recording'), time, taken, h('span', { class: 'grow' }), snap, draw, clear, stop));
     await setMode('mini');
     try {
       const blob = await recording.ended;
@@ -344,6 +383,7 @@ class Reporter {
     } catch {
       this.video = null;
     } finally {
+      ext.runtime.onMessage.removeListener(fromToolbar);
       this.recording = null;
       this.show();
     }

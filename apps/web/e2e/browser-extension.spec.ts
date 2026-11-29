@@ -192,9 +192,36 @@ test('reports from the side panel on the page: capture, pick, area, quote, annot
   const stop = panel.getByRole('button', { name: 'Stop recording' });
   await expect(stop).toBeVisible({ timeout: 10_000 });
   await expect(panel.getByRole('status', { name: 'Recording' })).toContainText(/0:0[1-9] \/ 1:00/, { timeout: 5_000 });
+  // While recording: a screenshot, and drawing on the page (the marks are in the video).
+  await panel.getByRole('button', { name: 'Take a screenshot while recording' }).click();
+  await expect(panel.getByRole('status', { name: 'Recording' })).toContainText(/\d+ screenshots?/);
+  await panel.getByRole('button', { name: 'Draw on the page' }).click();
+  await expect(shop.getByText('Drawing on the page')).toBeVisible();
+  await shop.mouse.move(200, 300);
+  await shop.mouse.down();
+  await shop.mouse.move(420, 360, { steps: 6 });
+  await shop.mouse.up();
+  // The bar moves by its grip (the left edge of the bar).
+  const bar = (await (await panel.frameElement()).boundingBox())!;
+  await shop.mouse.move(bar.x - 9, bar.y + bar.height / 2);
+  await shop.mouse.down();
+  await shop.mouse.move(bar.x - 309, bar.y - 200, { steps: 8 });
+  await shop.mouse.up();
+  const moved = (await (await panel.frameElement()).boundingBox())!;
+  expect(moved.x).toBeLessThan(bar.x - 200);
+  expect(moved.y).toBeLessThan(bar.y - 100);
   await shot(shop, 'e6-extension-recording');
   await stop.click();
   await expect(panel.getByRole('listitem').filter({ hasText: 'Screen recording' })).toBeVisible({ timeout: 10_000 });
+  await expect(shop.getByText('Drawing on the page')).toHaveCount(0);
+
+  // The toolbar button, pressed while recording, stops it (and keeps the panel and the video).
+  await panel.getByRole('button', { name: 'Record screen' }).click();
+  await expect(panel.getByRole('button', { name: 'Stop recording' })).toBeVisible({ timeout: 10_000 });
+  await expect(panel.getByRole('status', { name: 'Recording' })).toContainText(/0:0[1-9] \/ 1:00/, { timeout: 5_000 });
+  expect(await toggle()).toEqual({ ok: true });
+  await expect(panel.getByRole('listitem').filter({ hasText: 'Screen recording' })).toBeVisible({ timeout: 10_000 });
+  await expect(panel.getByRole('button', { name: 'Record screen' })).toBeVisible();
 
   // Fill in the report and file it.
   await panel.getByLabel('Title').fill('Checkout fails with a 500');
