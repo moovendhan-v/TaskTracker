@@ -16,7 +16,7 @@
     "@taskflow/shared-types": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.10",
     "typescript": "6.0.3",
     "vite": "8.3.8"
   }
