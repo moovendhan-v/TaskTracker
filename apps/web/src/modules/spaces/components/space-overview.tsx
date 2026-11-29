@@ -26,7 +26,22 @@ const TONE: Record<Tone, string> = {
  * A count that pops when it changes: re-keyed on its value, so a live update (over the
  * WebSocket) replays the entrance. Hidden at zero unless `showZero`.
  */
-export function LiveCount({ value, tone = 'neutral', label, showZero = false, className }: { value: number; tone?: Tone; label: string; showZero?: boolean; className?: string }) {
+export function LiveCount({
+  value,
+  tone = 'neutral',
+  label,
+  word,
+  showZero = false,
+  className,
+}: {
+  value: number;
+  tone?: Tone;
+  label: string;
+  /** A short word shown after the number (e.g. "due"), when the count alone would be ambiguous. */
+  word?: string;
+  showZero?: boolean;
+  className?: string;
+}) {
   if (!value && !showZero) return null;
   return (
     <span
@@ -36,6 +51,7 @@ export function LiveCount({ value, tone = 'neutral', label, showZero = false, cl
       className={cn('inline-flex min-w-5 animate-in items-center justify-center rounded-full px-1.5 text-[11px] font-semibold leading-5 tabular-nums zoom-in-75 fade-in-0 duration-300', TONE[tone], className)}
     >
       {value > 999 ? '999+' : value}
+      {word ? <span className="ml-0.5 font-medium">{word}</span> : null}
     </span>
   );
 }
@@ -148,11 +164,11 @@ export function SpaceOverview({ workspaceId, spaceId, tasksView, counts }: { wor
 
       <nav aria-label="Project sections" className="grid gap-px">
         <SectionLink workspaceId={workspaceId} spaceId={spaceId} view={tasksView} icon={ListChecksIcon} tint="bg-chart-1/15 text-chart-1" label="Tasks">
-          {c?.dueSoonTasks ? <LiveCount value={c.dueSoonTasks} tone="warning" label="due this week" /> : null}
+          {c?.dueSoonTasks ? <LiveCount value={c.dueSoonTasks} tone="warning" label="due this week" word="due" /> : null}
           <LiveCount value={c?.openTasks ?? 0} label="open tasks" />
         </SectionLink>
         <SectionLink workspaceId={workspaceId} spaceId={spaceId} view="bugs" icon={BugIcon} tint="bg-critical/15 text-critical" label="Bugs">
-          {c?.urgentBugs ? <LiveCount value={c.urgentBugs} tone="danger" label="urgent bugs (P0/P1)" /> : null}
+          {c?.urgentBugs ? <LiveCount value={c.urgentBugs} tone="danger" label="urgent bugs (P0/P1)" word="urgent" /> : null}
           <LiveCount value={c?.openBugs ?? 0} label="open bugs" />
         </SectionLink>
         <SectionLink workspaceId={workspaceId} spaceId={spaceId} view="sprints" icon={RocketIcon} tint="bg-chart-1/15 text-chart-1" label="Sprints">
