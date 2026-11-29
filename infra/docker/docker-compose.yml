@@ -118,10 +118,24 @@ services:
 
   # S3-compatible object storage for uploads. Private: only the backend network reaches the API port;
   # the console is on localhost for inspection.
+  # The MinIO image runs as uid 65532; a data volume made by the old image (as root) can't be
+  # written until it's handed over. Runs on every start, and only changes anything the first time.
+  minio-volume:
+    image: cgr.dev/chainguard/minio:latest-dev@sha256:96ec578ca1b6769cdcc9f2aa437ed979cb301953165ca94debb8d7aa1164c024
+    user: "0:0"
+    entrypoint: ["sh", "-c", "[ \"$$(stat -c %u /data)\" = 65532 ] || chown -R 65532:65532 /data"]
+    volumes:
+      - miniodata:/data
+    restart: "no"
+    network_mode: none
+
   minio:
     # MinIO no longer publishes images on Docker Hub; Chainguard's are maintained and rebuilt for fixes.
     # Pinned by digest (their free tier only tags "latest"); the -dev variants have the shell the health check uses.
     image: cgr.dev/chainguard/minio:latest-dev@sha256:96ec578ca1b6769cdcc9f2aa437ed979cb301953165ca94debb8d7aa1164c024
+    depends_on:
+      minio-volume:
+        condition: service_completed_successfully
     restart: unless-stopped
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
