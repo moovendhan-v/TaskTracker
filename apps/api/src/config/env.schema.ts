@@ -32,6 +32,8 @@ const envSchema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   // An empty value (as in .env.example) means unset.
   TURNSTILE_SECRET_KEY: optionalString(z.string().trim().min(1)),
+  /** The public Turnstile site key, handed to the embeddable feedback widget and the feedback portal (E6.3). */
+  TURNSTILE_SITE_KEY: optionalString(z.string().trim().min(1).max(100)),
   /** "Sign in with GitHub" (A4): a GitHub OAuth app's client id and secret; both or neither. */
   GITHUB_CLIENT_ID: optionalString(z.string().trim().min(1).max(100)),
   GITHUB_CLIENT_SECRET: optionalString(z.string().trim().min(1).max(200)),
@@ -130,6 +132,22 @@ const envSchema = z.object({
   /** Leave both unset to use the AWS default credential chain (e.g. an instance role). */
   S3_ACCESS_KEY_ID: optionalString(z.string().trim().min(1)),
   S3_SECRET_ACCESS_KEY: optionalString(z.string().trim().min(1)),
+  /**
+   * AI (E5): comma-separated provider ids; each id has AI_<ID>_BASE_URL, AI_<ID>_API_KEY and
+   * AI_<ID>_MODELS (read by core/ai/ai-providers.config.ts). Empty turns AI off.
+   */
+  AI_PROVIDERS: optionalString(z.string().trim().max(200)),
+  /**
+   * Where TaskFlow reads md2slides' community templates, contributors, snippets and syntax guide
+   * (raw files of the md2slides repository). Empty uses only the bundled snapshot.
+   */
+  MD2SLIDES_SOURCE_URL: z.preprocess((value) => (value === undefined ? 'https://raw.githubusercontent.com/moovendhan-v/md2-slides/main' : value === '' ? undefined : value), z.string().url().refine((url) => url.startsWith('https://') || url.startsWith('http://localhost') || url.startsWith('http://127.0.0.1'), 'MD2SLIDES_SOURCE_URL must use https://').optional()),
+  /** Platform admins need two-step sign-in for the admin console. Defaults on in production. */
+  PLATFORM_ADMIN_REQUIRE_TWO_STEP: z.enum(['true', 'false']).optional().transform((value) => (value === undefined ? undefined : value === 'true')),
+  /** How long one AI request may take. */
+  AI_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(120).default(30),
+  /** Each person's AI budget per workspace and day (input + output tokens). */
+  AI_DAILY_TOKENS_PER_USER: z.coerce.number().int().min(1000).max(10_000_000).default(200_000),
 })
   .refine((env) => [env.LIVEKIT_URL, env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET].every((value) => value === undefined) || [env.LIVEKIT_URL, env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET].every((value) => value !== undefined), {
     path: ['LIVEKIT_API_SECRET'],
@@ -206,7 +224,7 @@ const envSchema = z.object({
     message: 'REDIS_URL is required when NODE_ENV=production',
   });
 
-export type Env = z.infer<typeof envSchema>;
+export type Env = Omit<z.infer<typeof envSchema>, 'PLATFORM_ADMIN_REQUIRE_TWO_STEP'> & { PLATFORM_ADMIN_REQUIRE_TWO_STEP: boolean };
 
 /** Parses process.env once at startup and fails fast on missing or invalid values. */
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
@@ -215,5 +233,6 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     const issues = result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
     throw new Error(`Invalid environment configuration:\n${issues.join('\n')}`);
   }
-  return result.data;
+  // Secure default: on in production unless explicitly turned off.
+  return { ...result.data, PLATFORM_ADMIN_REQUIRE_TWO_STEP: result.data.PLATFORM_ADMIN_REQUIRE_TWO_STEP ?? result.data.NODE_ENV === 'production' };
 }

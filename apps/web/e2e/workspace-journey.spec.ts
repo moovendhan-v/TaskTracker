@@ -17,11 +17,19 @@ const email = `dana+${run}@example.com`;
 let context: BrowserContext;
 let page: Page;
 const consoleErrors: string[] = [];
+const SANDBOX_REFUSAL = /^Blocked script execution in '[^']*' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$/;
+/** The GitHub webhook the journey connects, for playing GitHub later on. */
+const github = { url: '', secret: '' };
 
 test.beforeAll(async ({ browser }) => {
   context = await browser.newContext();
   page = await context.newPage();
-  page.on('console', (message) => message.type() === 'error' && consoleErrors.push(message.text()));
+  page.on('console', (message) => {
+    // The session replay plays in a frame sandboxed without allow-scripts, and Chrome reports each
+    // script it refuses there (the test's own probes into the frame included): the sandbox working,
+    // not a page error. Exactly that message; every other error still fails the run.
+    if (message.type() === 'error' && !SANDBOX_REFUSAL.test(message.text())) consoleErrors.push(message.text());
+  });
   page.on('pageerror', (error) => consoleErrors.push(error.message));
 });
 
@@ -318,6 +326,43 @@ test('limits work in progress per column, and splits the board into swimlanes', 
   await expect(page.getByRole('region', { name: 'Swimlane No priority' })).toHaveCount(0);
 });
 
+test('shows the project as a table and a month calendar', async () => {
+  // Due dates for a few tasks, set through the API as the signed-in user (dates later this month or next; none overdue,
+  // so the overdue automations later in the journey have nothing to act on).
+  const workspaceId = /\/w\/([0-9a-f-]+)/.exec(page.url())![1];
+  const gql = async <T,>(query: string, variables: Record<string, unknown>): Promise<T> => {
+    const response = await page.request.post('/api/graphql', { data: { query, variables }, headers: { origin: new URL(page.url()).origin } });
+    const body = (await response.json()) as { data: T; errors?: unknown[] };
+    expect(body.errors).toBeUndefined();
+    return body.data;
+  };
+  const { searchTasks } = await gql<{ searchTasks: { items: { id: string; title: string }[] } }>('query($w: ID!) { searchTasks(workspaceId: $w, query: { pageSize: 50 }) { items { id title } } }', { w: workspaceId });
+  const inDays = (days: number) => new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + days)).toISOString();
+  for (const [title, days] of [['Write release notes', 2], ['Design onboarding emails', 2], ['Book the launch venue', 5]] as const) {
+    const task = searchTasks.items.find((item) => item.title === title)!;
+    await gql('mutation($w: ID!, $t: ID!, $input: UpdateTaskInput!) { updateTask(workspaceId: $w, taskId: $t, input: $input) { id } }', { w: workspaceId, t: task.id, input: { dueDate: inDays(days) } });
+  }
+  // Changed behind the page's back: load afresh rather than wait on live updates.
+  await page.reload();
+
+  const views = page.getByRole('navigation', { name: 'Project views' });
+  await views.getByRole('link', { name: 'Table', exact: true }).click();
+  await expect(page.getByRole('columnheader', { name: /Due date/ })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'Write release notes' })).toBeVisible();
+  await shot('c1-table');
+
+  await views.getByRole('link', { name: 'Calendar', exact: true }).click();
+  const month = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date());
+  await expect(page.getByRole('heading', { name: month })).toBeVisible();
+  // Days near the end of the month may land in the next one.
+  if (new Date(inDays(5)).getUTCMonth() !== new Date().getMonth()) await page.getByRole('button', { name: 'Next month' }).click();
+  await expect(page.getByRole('button', { name: /Book the launch venue/ })).toBeVisible();
+  // Tasks without a date can't sit on a day, so the calendar says how many there are.
+  await expect(page.getByText(/\d+ tasks? (has|have) no date/)).toBeVisible();
+  await shot('c1-calendar');
+  await views.getByRole('link', { name: 'Board', exact: true }).click();
+});
+
 test('adds a named dashboard to the project page', async () => {
   await page.getByRole('navigation', { name: 'Project views' }).getByRole('button', { name: 'More views and tools' }).click();
   await page.getByRole('menuitem', { name: /^Dashboard/ }).click();
@@ -333,10 +378,20 @@ test('adds a named dashboard to the project page', async () => {
   await expect(tabs.getByText('Delivery health')).toBeVisible();
   await expect(page.getByText('Private: only you can see this dashboard.')).toBeVisible();
   await shot('c4-project-dashboard');
+  // Its range is saved with it (the owner's choice), and the overview remembers its own.
+  const period = page.getByRole('radiogroup', { name: 'Period' });
+  await period.getByRole('radio', { name: 'Last 30 days' }).click();
+  await expect(page.getByText(/saved with this dashboard/)).toBeVisible();
+  await tabs.getByRole('button', { name: 'Overview' }).click();
+  await period.getByRole('radio', { name: 'This year' }).click();
 
   // It belongs to this project: it's back after a reload, and Home doesn't list it.
   await page.reload();
   await expect(page.getByRole('navigation', { name: 'Dashboards' }).getByText('Delivery health')).toBeVisible();
+  await expect(period.getByRole('radio', { name: 'This year' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('navigation', { name: 'Dashboards' }).getByText('Delivery health').click();
+  await expect(period.getByRole('radio', { name: 'Last 30 days' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('navigation', { name: 'Dashboards' }).getByRole('button', { name: 'Overview' }).click();
   const projectUrl = page.url();
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
   await expect(page.getByRole('navigation', { name: 'Dashboards' }).getByRole('button', { name: 'My work' })).toBeVisible();
@@ -525,6 +580,51 @@ test('starts a page from a template, and saves a page as one', async () => {
   await expect(gallery.getByRole('button', { name: /^Team retro/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(gallery).toBeHidden();
+  await page.goto(handbook);
+  await expect(page.getByLabel('Document title')).toHaveValue(handbookTitle);
+});
+
+test('starts a slide page from an md2slides community template, adds md2slides blocks and opens it in md2slides', async () => {
+  const handbook = page.url();
+  const handbookTitle = await page.getByLabel('Document title').inputValue();
+  await page.getByRole('button', { name: 'New page from a template' }).click();
+  const gallery = page.getByRole('dialog', { name: 'New page from a template' });
+  await gallery.getByRole('tab', { name: 'md2slides community' }).click();
+  // Templates from the md2slides project, each credited, and the contributors ranked by what they made.
+  const credits = gallery.getByRole('region', { name: 'md2slides contributors' });
+  await expect(credits).toContainText(/\d+ templates by \d+ contributors?/);
+  await expect(credits.getByRole('link').first()).toHaveAttribute('href', /^https:\/\/github\.com\//);
+  const first = gallery.getByRole('list', { name: 'md2slides templates' }).getByRole('button').first();
+  const name = (await first.locator('span').first().textContent())!.trim();
+  await first.click();
+  await expect(gallery.getByText(/^Made by/)).toBeVisible();
+  await shot('b5-md2slides-community', gallery);
+  await gallery.getByRole('button', { name: 'Use template' }).click();
+  await expect(gallery).toBeHidden();
+  await expect(page.getByLabel('Document title')).toHaveValue(name);
+
+  // Every md2slides block, from md2slides' own list.
+  // The toolbar's Add block (the visual editor has one per block too).
+  await page.getByRole('button', { name: 'Add block' }).first().click();
+  await page.getByRole('menuitem', { name: 'All md2slides blocks…' }).click();
+  const blocks = page.getByRole('dialog', { name: 'md2slides blocks' });
+  await blocks.getByLabel('Search md2slides blocks').fill('chart');
+  await expect(blocks.getByRole('button', { name: /Donut chart/ })).toBeVisible();
+  await shot('c5-md2slides-blocks', blocks);
+  await blocks.getByRole('button', { name: /Donut chart/ }).click();
+  await expect(blocks).toBeHidden();
+  await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Markdown' }).click();
+  await expect(page.getByLabel('Page content (markdown)')).toHaveValue(/:::chart/);
+
+  // Opens in md2slides' own player, with the deck in the link's # fragment (the site is stubbed here).
+  await context.route('https://md2slides.cybertechmind.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>md2slides</title>' }));
+  const opened = context.waitForEvent('page');
+  await page.getByRole('button', { name: 'Export' }).click();
+  await page.getByRole('menuitem', { name: /Open in md2slides/ }).click();
+  const viewer = await opened;
+  await viewer.waitForURL(/^https:\/\/md2slides\.cybertechmind\.com\/v#[A-Za-z0-9_-]{20,}$/);
+  await viewer.close();
+  await context.unroute('https://md2slides.cybertechmind.com/**');
   await page.goto(handbook);
   await expect(page.getByLabel('Document title')).toHaveValue(handbookTitle);
 });
@@ -760,6 +860,9 @@ test('connects GitHub with a status mapping, a sync log and a pull request inbox
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
   const secret = page.getByRole('dialog', { name: 'Add the webhook to acme/web' });
   await expect(secret).toBeVisible();
+  // Kept for the next step, which plays GitHub sending a pull request.
+  github.url = await secret.getByRole('textbox').nth(0).inputValue();
+  github.secret = await secret.getByRole('textbox').nth(1).inputValue();
   await page.keyboard.press('Escape');
 
   const mapping = page.getByRole('table', { name: 'Status mapping' });
@@ -768,6 +871,152 @@ test('connects GitHub with a status mapping, a sync log and a pull request inbox
   await expect(page.getByRole('dialog', { name: 'acme/web: sync log' }).getByText('Nothing received yet.')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('region', { name: 'Pull requests without a task' })).toContainText('Every pull request mentions a task');
+});
+
+test('shows a linked pull request in the task table', async () => {
+  // A task of its own, so the status sync on "opened" moves nothing other steps rely on.
+  const workspaceId = /\/w\/([0-9a-f-]+)/.exec(page.url())![1];
+  const gql = async <T,>(query: string, variables: Record<string, unknown>): Promise<T> => {
+    const response = await page.request.post('/api/graphql', { data: { query, variables }, headers: { origin: new URL(page.url()).origin } });
+    const body = (await response.json()) as { data: T; errors?: unknown[] };
+    expect(body.errors).toBeUndefined();
+    return body.data;
+  };
+  // In the same list as the Product tasks the table shows.
+  const { searchTasks } = await gql<{ searchTasks: { items: { listId: string }[] } }>('query($w: ID!) { searchTasks(workspaceId: $w, query: { search: "Write release notes", pageSize: 1 }) { items { listId } } }', { w: workspaceId });
+  const { createTask } = await gql<{ createTask: { number: number } }>('mutation($w: ID!, $l: ID!) { createTask(workspaceId: $w, listId: $l, input: { title: "Wire up the GitHub app" }) { number } }', {
+    w: workspaceId,
+    l: searchTasks.items[0]!.listId,
+  });
+  const prefix = /Tasks are mentioned as ([A-Za-z]+)-42/.exec((await page.getByText(/Tasks are mentioned as/).first().textContent()) ?? '')![1];
+  const body = JSON.stringify({
+    action: 'opened',
+    repository: { full_name: 'acme/web' },
+    pull_request: { number: 7, title: `${prefix}-${createTask.number}: wire up the app`, body: '', html_url: 'https://github.com/acme/web/pull/7', state: 'open', merged: false, head: { ref: 'app' }, user: { login: 'dana' } },
+  });
+  const delivered = await fetch(github.url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request', 'x-github-delivery': randomUUID(), 'x-hub-signature-256': `sha256=${createHmac('sha256', github.secret).update(body).digest('hex')}` },
+    body,
+  });
+  expect(await delivered.json()).toEqual({ result: 'ok' });
+
+  await page.getByRole('complementary', { name: 'Workspace navigation' }).getByText('Product').click();
+  await page.getByRole('navigation', { name: 'Project views' }).getByRole('link', { name: 'Table', exact: true }).click();
+  // The task and its link came in through the API, behind the page's back: load the table afresh.
+  await page.reload();
+  const row = page.getByRole('row').filter({ hasText: 'Wire up the GitHub app' });
+  await expect(row).toContainText('Open');
+  await expect(page.getByRole('columnheader', { name: /Pull request/ })).toBeVisible();
+  await shot('c1-table-pull-requests');
+});
+
+test('turns on AI and summarises a task', async () => {
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  const card = page.getByRole('region', { name: 'AI settings' });
+  await card.getByLabel('Turn on AI for this workspace').click();
+  await card.getByLabel('AI model').click();
+  await page.getByRole('option', { name: 'fake-large' }).click();
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('AI is on, using Fake AI')).toBeVisible();
+  await shot('e5-ai-settings', card);
+
+  await page.getByRole('complementary', { name: 'Workspace navigation' }).getByText('Product').click();
+  await page.getByRole('navigation', { name: 'Project views' }).getByRole('link', { name: 'Table', exact: true }).click();
+  await page.getByRole('row').filter({ hasText: 'Write release notes' }).click();
+  await page.getByRole('button', { name: 'Summarise this task with AI' }).click();
+  const summary = page.getByRole('dialog', { name: 'AI summary of this task' });
+  // The fake model says what it was asked: the task's title came through, as plain text.
+  await expect(summary.getByTestId('ai-summary')).toContainText('summarize_task');
+  await expect(summary.getByTestId('ai-summary')).toContainText('Write release notes');
+  await expect(summary).toContainText('Fake AI · fake-large');
+  await shot('e5-ai-summary');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+});
+
+test('files a bug report with redacted diagnostics, spots a duplicate and moves it through QA', async () => {
+  await page.getByRole('complementary', { name: 'Workspace navigation' }).getByText('Product').click();
+  await page.getByRole('navigation', { name: 'Project views' }).getByRole('button', { name: /More views/ }).click();
+  await page.getByRole('menuitem', { name: 'Bugs' }).click();
+  await expect(page.getByText('No open reports')).toBeVisible();
+
+  // Something goes wrong on the page: an error with a secret in it, and a failed request.
+  await page.evaluate(async () => {
+    console.error('Checkout failed: token=abcdef1234567890');
+    await fetch('/api/definitely-missing?access_token=leaky').catch(() => undefined);
+  });
+  // Those were on purpose: keep them out of the "no browser errors" check at the end.
+  await expect.poll(() => consoleErrors.some((text) => text.includes('Checkout failed'))).toBe(true);
+  for (let index = consoleErrors.length - 1; index >= 0; index -= 1) {
+    if (/Checkout failed|definitely-missing|404 \(Not Found\)/.test(consoleErrors[index]!)) consoleErrors.splice(index, 1);
+  }
+
+  await page.getByRole('button', { name: 'Report a bug' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Report a bug or give feedback' });
+  await dialog.getByLabel('Title').fill('Checkout button does nothing');
+  await dialog.getByLabel('Severity').click();
+  await page.getByRole('option', { name: 'P1 · Critical' }).click();
+  await dialog.getByLabel('Expected result').fill('The order is placed');
+  await dialog.getByLabel('Actual result').fill('Nothing happens and the console shows an error');
+  await dialog.getByLabel(/Steps to reproduce/).fill('Add an item to the cart\nClick “Checkout”');
+  await expect(dialog).toContainText(/console lines? \(\d+ errors?\)/);
+  await shot('e6-report-bug', dialog);
+  await dialog.getByRole('button', { name: 'File report' }).click();
+
+  // The report opens: steps, environment and the redacted console and network.
+  const detail = page.getByRole('dialog').filter({ hasText: 'Steps to reproduce' });
+  await expect(detail.getByRole('heading', { name: 'Checkout button does nothing' })).toBeVisible();
+  await expect(detail).toContainText('Click “Checkout”');
+  const consoleLog = detail.getByRole('list', { name: 'Console' });
+  await expect(consoleLog).toContainText('Checkout failed');
+  await expect(consoleLog).not.toContainText('abcdef1234567890');
+  await detail.getByRole('tab', { name: /Network/ }).click();
+  const network = detail.getByRole('list', { name: 'Network' });
+  await expect(network).toContainText('404');
+  await expect(network).not.toContainText('leaky');
+  // The session replay of the page plays in rrweb's sandboxed frame (no scripts).
+  const replay = detail.getByTestId('session-replay');
+  await expect(replay.locator('iframe')).toHaveCount(1, { timeout: 15_000 });
+  await expect(replay.locator('iframe')).toHaveAttribute('sandbox', 'allow-same-origin');
+  // The recorded page is on screen before playing: the app as the reporter saw it.
+  await expect(replay.frameLocator('iframe').locator('body')).toContainText('Product', { timeout: 15_000 });
+  await replay.getByRole('button', { name: 'Play replay' }).click();
+  await expect(replay.getByRole('button', { name: 'Pause replay' })).toBeVisible();
+  await replay.getByRole('button', { name: 'Pause replay' }).click();
+  await shot('e6-bug-detail', detail);
+  await shot('e6-session-replay', replay);
+  // Fix with AI: the report as a brief for an assistant (the same as the bugFixContext agent tool).
+  const ai = detail.getByRole('region', { name: 'Fix with AI' });
+  await ai.getByText(/^Preview/).click();
+  await expect(ai.getByTestId('ai-fix-prompt')).toContainText('# Fix bug #');
+  await expect(ai.getByTestId('ai-fix-prompt')).toContainText('## What to do');
+  await shot('e6-fix-with-ai', ai);
+
+  // QA: confirm, fix, ask for a retest, verify.
+  await detail.getByRole('button', { name: 'Confirm' }).click();
+  await detail.getByRole('button', { name: 'Mark fixed' }).click();
+  await detail.getByRole('button', { name: 'Ask for a retest' }).click();
+  await detail.getByRole('button', { name: 'Verify' }).click();
+  await expect(detail).toContainText('Verified');
+  await page.keyboard.press('Escape');
+
+  // A second, similar report: the dialog points at the first one, and it can be linked as a duplicate.
+  await page.getByRole('button', { name: 'Report a bug' }).first().click();
+  await dialog.getByLabel('Title').fill('Checkout button does nothing at all');
+  await expect(dialog.getByRole('status')).toContainText('Checkout button does nothing');
+  await dialog.getByRole('button', { name: 'File report' }).click();
+  await expect(detail.getByRole('heading', { name: 'Checkout button does nothing at all' })).toBeVisible();
+  await detail.getByRole('button', { name: 'Duplicate of this' }).first().click();
+  await expect(detail).toContainText('Duplicate of');
+  await page.keyboard.press('Escape');
+
+  // The list: open reports only by default; any state shows both.
+  const list = page.getByRole('list', { name: 'Bug reports' });
+  await page.getByLabel('QA state').click();
+  await page.getByRole('option', { name: 'Any state' }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await shot('e6-bugs-list');
 });
 
 test('opens the platform admin console after promotion by the operator CLI', async () => {
@@ -1232,6 +1481,31 @@ test('builds a repeating schedule and a sprint automation', async () => {
   await expect(page.getByText(/When a sprint is completed, for each task in it, then/)).toBeVisible();
   await sprintRule.getByRole('button', { name: 'Cancel' }).click();
   await expect(sprintRule).toBeHidden();
+});
+
+test('builds a weekly recurring task from a template', async () => {
+  await page.getByRole('button', { name: 'New automation' }).click();
+  const builder = page.getByRole('dialog', { name: 'New automation' });
+  await builder.getByLabel('Start from a template').click();
+  await page.getByRole('option', { name: /Weekly recurring task/ }).click();
+  await expect(builder.getByLabel('Automation name')).toHaveValue('Weekly recurring task');
+  // It runs once (not per task), so its first step makes the task.
+  await expect(builder.getByLabel('Runs for')).toContainText('Once (it creates a task)');
+  await builder.getByRole('treeitem').filter({ hasText: /create/i }).first().click();
+  await expect(builder.getByLabel('New task title')).toHaveValue('Weekly check-in {{date}}');
+  await builder.getByLabel('List to create it in').click();
+  const list = (await page.getByRole('option').first().textContent())!.trim();
+  await page.getByRole('option').first().click();
+  await builder.getByLabel('Assign the new task to').click();
+  await page.getByRole('option', { name: 'Nobody' }).click();
+  await expect(page.getByText(new RegExp(`When it's 09:00 every Monday \\([^)]+\\), then create “Weekly check-in \\{\\{date\\}\\}” in ${list}`))).toBeVisible();
+  await expect(builder.getByText(/The steps after this one act on the new task/)).toBeVisible();
+  await shot('e1-automation-create-task', builder);
+  await builder.getByRole('button', { name: 'Create automation' }).click();
+  await expect(builder).toBeHidden();
+  // The newest card is at the bottom, where the "created" toast can cover its switch: click the switch itself.
+  await page.getByRole('switch', { name: 'Weekly recurring task is on' }).dispatchEvent('click');
+  await expect(page.getByRole('switch', { name: 'Weekly recurring task is off' })).not.toBeChecked();
 });
 
 test('opens an empty inbox', async () => {
