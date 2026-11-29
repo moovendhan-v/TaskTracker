@@ -81,6 +81,7 @@ export class ReportBugInput {
   @Field(() => ID) @IsUUID('4') spaceId: string;
   @Field(() => ID, { nullable: true }) @IsOptional() @IsUUID('4') listId?: string | null;
   @Field() @IsString() @MaxLength(BUG_LIMITS.title) title: string;
+  @Field(() => String, { nullable: true, description: 'What happened, in the reporter’s words' }) @IsOptional() @IsString() @MaxLength(BUG_LIMITS.text) description?: string | null;
   @Field(() => String, { nullable: true }) @IsOptional() @IsIn(BUG_KINDS) kind?: BugKind | null;
   @Field(() => String, { nullable: true }) @IsOptional() @IsIn(BUG_SEVERITIES) severity?: BugSeverity | null;
   @Field(() => String, { nullable: true }) @IsOptional() @IsIn(BUG_ENVIRONMENTS) environment?: BugEnvironment | null;

@@ -51,6 +51,8 @@ export interface ReportBugRequest {
   /** A list of the project; its default list when left out. */
   listId?: string | null;
   title: string;
+  /** What happened, in the reporter's words (the task's description). */
+  description?: string | null;
   kind?: BugKind | null;
   severity?: BugSeverity | null;
   environment?: BugEnvironment | null;

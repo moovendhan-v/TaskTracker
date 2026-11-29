@@ -100,6 +100,14 @@ export class ExtensionController {
     return { ...bug, url: `/w/${connection.owner.workspaceId}/p/${bug.spaceId}/bugs?task=${bug.taskId}` };
   }
 
+  /** The filed report as a brief for an AI assistant (redacted), so the reporter can hand it over at once. */
+  @Get('bugs/:taskId/fix-context')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async fixContext(@Param('taskId', new ParseUUIDPipe({ version: '4' })) taskId: string, @Req() request: Request): Promise<{ prompt: string }> {
+    const connection = await this.connect(request, 'bugs:read', ['task.view']);
+    return { prompt: await this.inScope(connection, () => this.bugs.fixContext(connection.access, taskId)) };
+  }
+
   @Post('bugs/:taskId/uploads')
   @HttpCode(201)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })

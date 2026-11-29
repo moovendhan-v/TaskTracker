@@ -82,3 +82,7 @@ mutation MarkBugDuplicate($workspaceId: ID!, $taskId: ID!, $ofTaskId: ID!) {
     ...BugFields
   }
 }
+
+query BugFixContext($workspaceId: ID!, $taskId: ID!) {
+  bugFixContext(workspaceId: $workspaceId, taskId: $taskId)
+}

@@ -980,6 +980,12 @@ test('files a bug report with redacted diagnostics, spots a duplicate and moves 
   await replay.getByRole('button', { name: 'Pause replay' }).click();
   await shot('e6-bug-detail', detail);
   await shot('e6-session-replay', replay);
+  // Fix with AI: the report as a brief for an assistant (the same as the bugFixContext agent tool).
+  const ai = detail.getByRole('region', { name: 'Fix with AI' });
+  await ai.getByText(/^Preview/).click();
+  await expect(ai.getByTestId('ai-fix-prompt')).toContainText('# Fix bug #');
+  await expect(ai.getByTestId('ai-fix-prompt')).toContainText('## What to do');
+  await shot('e6-fix-with-ai', ai);
 
   // QA: confirm, fix, ask for a retest, verify.
   await detail.getByRole('button', { name: 'Confirm' }).click();

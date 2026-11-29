@@ -25,6 +25,7 @@ export * from './contracts/api-token.contract.js';
 export * from './contracts/bug-intake.contract.js';
 export * from './contracts/qa.contract.js';
 export * from './domain/bug.js';
+export * from './domain/bug-prompt.js';
 export * from './domain/qa.js';
 export * from './domain/redaction.js';
 export * from './contracts/md2slides.contract.js';
