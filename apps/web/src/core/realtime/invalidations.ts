@@ -7,13 +7,13 @@ export function keysToRefresh(workspaceId: string, entityType: RealtimeEntityTyp
   switch (entityType) {
     case 'task':
     case 'sprint':
-      return [queryKeys.tasksRoot(workspaceId), queryKeys.sprintsRoot(workspaceId), queryKeys.dashboardRoot(workspaceId)];
+      return [queryKeys.tasksRoot(workspaceId), queryKeys.sprintsRoot(workspaceId), queryKeys.dashboardRoot(workspaceId), queryKeys.spaceCounts(workspaceId)];
     case 'comment':
       return [queryKeys.commentsRoot(workspaceId)];
     case 'document':
-      return [queryKeys.documentsRoot(workspaceId)];
+      return [queryKeys.documentsRoot(workspaceId), queryKeys.spaceCounts(workspaceId)];
     case 'space':
-      return [queryKeys.spaces(workspaceId), queryKeys.lists(workspaceId)];
+      return [queryKeys.spaces(workspaceId), queryKeys.lists(workspaceId), queryKeys.spaceCounts(workspaceId)];
     case 'list':
     case 'folder':
       return [queryKeys.lists(workspaceId)];
@@ -34,11 +34,11 @@ export function keysToRefresh(workspaceId: string, entityType: RealtimeEntityTyp
       return [queryKeys.hrRoot(workspaceId)];
     case 'status':
     case 'custom_field':
-      return [queryKeys.tasksRoot(workspaceId), queryKeys.spaces(workspaceId)];
+      return [queryKeys.tasksRoot(workspaceId), queryKeys.spaces(workspaceId), queryKeys.spaceCounts(workspaceId)];
     case 'integration':
       return [queryKeys.integrations(workspaceId)];
     case 'automation':
-      return [queryKeys.automationsRoot(workspaceId)];
+      return [queryKeys.automationsRoot(workspaceId), queryKeys.spaceCounts(workspaceId)];
     case 'time_entry':
       return [queryKeys.timeRoot(workspaceId), queryKeys.dashboardRoot(workspaceId)];
     case 'chat_channel':

@@ -1,4 +1,4 @@
-import { Field, ID, InputType, ObjectType } from '@nestjs/graphql';
+import { Field, ID, InputType, Int, ObjectType } from '@nestjs/graphql';
 import { IsIn, IsString, Matches, MaxLength } from 'class-validator';
 import {
   COLOR_PATTERN,
@@ -9,6 +9,7 @@ import {
   type CreateSpaceRequest,
   type CustomFieldValues,
   type SpaceResponse,
+  type SpaceSidebarCountsResponse,
   type SpaceStatus,
   type UpdateSpaceRequest,
 } from '@taskflow/shared-types';
@@ -94,4 +95,22 @@ export class UpdateSpaceInput implements Omit<UpdateSpaceRequest, 'customFields'
   @IsCalendarDate()
   @OnOrAfter('startDate')
   dueDate?: string | null;
+}
+
+@ObjectType('SpaceSidebarCounts', { description: "A project's counts for the sidebar" })
+export class SpaceSidebarCountsGql implements SpaceSidebarCountsResponse {
+  @Field(() => ID) spaceId: string;
+  @Field(() => Int) openTasks: number;
+  @Field(() => Int) overdueTasks: number;
+  @Field(() => Int, { description: 'Due in the next 7 days' }) dueSoonTasks: number;
+  @Field(() => Int, { description: 'Open and assigned to you' }) myOpenTasks: number;
+  @Field(() => Int) openBugs: number;
+  @Field(() => Int, { description: 'Open P0 and P1 bugs' }) urgentBugs: number;
+  @Field(() => String, { nullable: true }) activeSprintName: string | null;
+  @Field(() => String, { nullable: true, description: 'yyyy-mm-dd' }) activeSprintEndDate: string | null;
+  @Field(() => Int) activeSprintDone: number;
+  @Field(() => Int) activeSprintTotal: number;
+  @Field(() => Int) enabledAutomations: number;
+  @Field(() => Int) openQaPlans: number;
+  @Field(() => Int) docs: number;
 }

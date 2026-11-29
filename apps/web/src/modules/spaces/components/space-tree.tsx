@@ -1,23 +1,20 @@
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   ChevronRightIcon,
-  ClockIcon,
   FileTextIcon,
   FolderIcon,
   FolderInputIcon,
   FolderPlusIcon,
-  LayoutDashboardIcon,
   LayoutTemplateIcon,
   ListPlusIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
-  RocketIcon,
   SettingsIcon,
   TrashIcon,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import type { DocumentSummaryResponse, FolderResponse, SpaceResponse, TaskListResponse } from '@taskflow/shared-types';
+import type { DocumentSummaryResponse, FolderResponse, SpaceResponse, SpaceSidebarCountsResponse, TaskListResponse } from '@taskflow/shared-types';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { EntityIcon } from '@/components/common/entity-icon';
 import { NameDialog, type NameDialogValues } from '@/components/common/name-dialog';
@@ -41,7 +38,8 @@ import { useDocumentMutations, useDocumentTree } from '@/modules/documents';
 import { useFolderMutations, useFolders, useListMutations, useLists } from '@/modules/lists';
 import { TemplateGallery } from '@/modules/templates';
 import { usePermissions } from '@/modules/workspaces';
-import { useSpaceMutations, useSpaces } from '../hooks/use-spaces';
+import { useSpaceMutations, useSpaceSidebarCounts, useSpaces } from '../hooks/use-spaces';
+import { AttentionDot, LiveCount, SpaceOverview } from './space-overview';
 
 const iconButton =
   'rounded p-0.5 text-sidebar-muted opacity-0 transition hover:bg-sidebar-border hover:text-sidebar-foreground group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100';
@@ -57,25 +55,19 @@ function useMenu() {
 /** "No colour" comes back from the dialog as an empty string. */
 const appearance = (values: NameDialogValues) => ({ name: values.name, icon: values.icon, color: values.color || null });
 
-/** Live counts the sidebar shows under an open project. */
-export interface SpaceStats {
-  open: number;
-  overdue: number;
-  dueSoon: number;
-}
-
 interface SpaceTreeProps {
   workspaceId: string;
-  stats?: Record<string, SpaceStats>;
   /** Only projects whose name contains this. */
   filter?: string;
   /** The view a project opens in (the user's default task view). */
   defaultView: string;
 }
 
-/** Sidebar tree of projects (spaces): counts, quick links, and the folders, lists and docs inside each. */
-export function SpaceTree({ workspaceId, stats = {}, filter = '', defaultView }: SpaceTreeProps) {
+/** Sidebar tree of projects (spaces): live counts, every section, and the folders, lists and docs inside each. */
+export function SpaceTree({ workspaceId, filter = '', defaultView }: SpaceTreeProps) {
   const { data: spaces = [] } = useSpaces(workspaceId);
+  const { data: counts = [] } = useSpaceSidebarCounts(workspaceId);
+  const countsBySpace = new Map(counts.map((row) => [row.spaceId, row]));
   const { data: lists = [] } = useLists(workspaceId);
   const { data: folders = [] } = useFolders(workspaceId);
   const { data: docs = [] } = useDocumentTree(workspaceId);
@@ -127,7 +119,7 @@ export function SpaceTree({ workspaceId, stats = {}, filter = '', defaultView }:
             key={space.id}
             workspaceId={workspaceId}
             space={space}
-            stats={stats[space.id]}
+            counts={countsBySpace.get(space.id)}
             defaultView={defaultView}
             lists={lists.filter((list) => list.spaceId === space.id)}
             folders={folders.filter((folder) => folder.spaceId === space.id)}
@@ -141,7 +133,7 @@ export function SpaceTree({ workspaceId, stats = {}, filter = '', defaultView }:
 interface SpaceNodeProps {
   workspaceId: string;
   space: SpaceResponse;
-  stats: SpaceStats | undefined;
+  counts: SpaceSidebarCountsResponse | undefined;
   defaultView: string;
   lists: TaskListResponse[];
   folders: FolderResponse[];
@@ -158,7 +150,7 @@ interface TreeContext {
   canManage: boolean;
 }
 
-function SpaceNode({ workspaceId, space, stats, defaultView, lists, folders, docs }: SpaceNodeProps) {
+function SpaceNode({ workspaceId, space, counts, defaultView, lists, folders, docs }: SpaceNodeProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const inside = pathname.includes(`/p/${space.id}`);
   const [expanded, setExpanded] = useState(inside);
@@ -190,7 +182,10 @@ function SpaceNode({ workspaceId, space, stats, defaultView, lists, folders, doc
         >
           <EntityIcon variant="badge" icon={space.icon} color={space.color} fallback={{ letter: space.name }} />
           <span className="truncate font-medium">{space.name}</span>
+          <AttentionDot counts={counts} />
         </Link>
+        {/* The open count, until the row's own buttons take its place on hover. */}
+        <LiveCount value={counts?.openTasks ?? 0} label="open tasks" className="group-hover:hidden group-focus-within:hidden" />
         {canIn(space.id, 'list.manage') || canIn(space.id, 'doc.create') ? (
           <DropdownMenu open={addMenu.open} onOpenChange={addMenu.onOpenChange}>
             <DropdownMenuTrigger className={iconButton} aria-label={`Add to ${space.name}`}>
@@ -267,42 +262,11 @@ function SpaceNode({ workspaceId, space, stats, defaultView, lists, folders, doc
       </div>
       {expanded ? (
         <div className="ml-4 grid gap-0.5 border-l border-sidebar-border pl-2">
-          {stats ? (
-            <div className="flex items-center gap-2 px-2 py-1 text-xs text-sidebar-muted">
-              <span>{stats.open} open</span>
-              {stats.overdue ? <span className="text-critical">{stats.overdue} overdue</span> : null}
-              {stats.dueSoon ? <span className="text-warning">{stats.dueSoon} due soon</span> : null}
-            </div>
-          ) : null}
-          <div className="grid gap-0.5 pb-1">
-            <SidebarLink
-              to="/w/$workspaceId/p/$spaceId/$view"
-              params={{ workspaceId, spaceId: space.id, view: 'dashboard' }}
-              icon={<LayoutDashboardIcon className="size-4 text-primary" />}
-              className="py-1 text-xs"
-            >
-              Dashboard
-            </SidebarLink>
-            <SidebarLink
-              to="/w/$workspaceId/p/$spaceId/$view"
-              params={{ workspaceId, spaceId: space.id, view: 'sprints' }}
-              icon={<RocketIcon className="size-4 text-chart-1" />}
-              className="py-1 text-xs"
-            >
-              Sprints
-            </SidebarLink>
-            <SidebarLink
-              to="/w/$workspaceId/p/$spaceId/$view"
-              params={{ workspaceId, spaceId: space.id, view: 'time' }}
-              icon={<ClockIcon className="size-4 text-warning" />}
-              className="py-1 text-xs"
-            >
-              Time
-            </SidebarLink>
-          </div>
+          <SpaceOverview workspaceId={workspaceId} spaceId={space.id} tasksView={defaultView} counts={counts} />
+          {lists.length > 0 || folders.length > 0 ? <TreeHeading>Lists</TreeHeading> : null}
           <FolderChildren context={context} parentId={null} />
           {lists.length === 0 && folders.length === 0 ? <p className="px-2 py-1 text-xs text-sidebar-muted">No lists</p> : null}
-          {docs.length > 0 ? <SpaceDocs workspaceId={workspaceId} docs={docs} /> : null}
+          {docs.length > 0 ? <SpaceDocs workspaceId={workspaceId} docs={docs} count={counts?.docs} /> : null}
         </div>
       ) : null}
     </div>
@@ -563,8 +527,13 @@ function NewFolderDialog({ context, parentId, onCreated }: { context: TreeContex
   );
 }
 
+/** A small heading between a project's parts (sections, lists, docs). */
+function TreeHeading({ children }: { children: ReactNode }) {
+  return <p className="mt-1 px-1.5 pt-1 text-[10px] font-semibold tracking-wider text-sidebar-muted/80 uppercase">{children}</p>;
+}
+
 /** The space's docs, as a small tree of links into Docs. */
-function SpaceDocs({ workspaceId, docs }: { workspaceId: string; docs: DocumentSummaryResponse[] }) {
+function SpaceDocs({ workspaceId, docs, count }: { workspaceId: string; docs: DocumentSummaryResponse[]; count?: number | undefined }) {
   const [expanded, setExpanded] = useState(true);
   const ids = new Set(docs.map((doc) => doc.id));
   // Pages whose parent is in another space (or nowhere) start a branch here.
@@ -588,6 +557,7 @@ function SpaceDocs({ workspaceId, docs }: { workspaceId: string; docs: DocumentS
         aria-expanded={expanded}
       >
         <ChevronRightIcon className={cn('size-3 transition-transform', expanded && 'rotate-90')} /> Docs
+        {count ? <LiveCount value={count} label="docs" className="ml-auto normal-case" /> : null}
       </button>
       {expanded ? roots.map((doc) => renderDoc(doc, 0)) : null}
     </div>

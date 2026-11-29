@@ -5,11 +5,17 @@ import { UuidArg, WorkspaceIdArg } from '../../../../core/graphql/args.js';
 import { CurrentActor } from '../../../../core/http/decorators/current-actor.decorator.js';
 import type { Actor, WorkspaceAccess } from '../../../../core/http/types/authenticated-request.js';
 import { SpacesService } from '../../application/spaces.service.js';
-import { CreateSpaceInput, SpaceGql, UpdateSpaceInput } from './space.types.js';
+import { CreateSpaceInput, SpaceGql, SpaceSidebarCountsGql, UpdateSpaceInput } from './space.types.js';
 
 @Resolver(() => SpaceGql)
 export class SpacesResolver {
   constructor(private readonly spacesService: SpacesService) {}
+
+  @Query(() => [SpaceSidebarCountsGql], { description: "The sidebar's live counts per project, for the signed-in user" })
+  @RequirePermissions()
+  spaceSidebarCounts(@WorkspaceIdArg() _workspaceId: string, @CurrentAccess() access: WorkspaceAccess, @CurrentActor() actor: Actor): Promise<SpaceSidebarCountsGql[]> {
+    return this.spacesService.sidebarCounts(access.workspaceId, actor.userId);
+  }
 
   @Query(() => [SpaceGql])
   @RequirePermissions()

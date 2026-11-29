@@ -26,8 +26,7 @@ import { PREFERENCE_LIMITS } from '@taskflow/shared-types';
 import { SidebarLink } from '@/components/layout/sidebar-link';
 import { SidebarSection } from '@/components/layout/sidebar-section';
 import { usePreferenceMutations, usePreferences } from '@/core/preferences/use-preferences';
-import { useDashboard, dashboardInput } from '@/modules/dashboard';
-import { SpaceTree, type SpaceStats } from '@/modules/spaces';
+import { SpaceTree } from '@/modules/spaces';
 import { useChatUnread } from '@/modules/chat';
 import { usePermissions } from '@/modules/workspaces';
 
@@ -57,9 +56,7 @@ export function WorkspaceSidebar({ workspaceId, unread, variant = 'docked' }: { 
   const startX = useRef(0);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const title = TITLES.find(([pattern]) => pattern.test(pathname))?.[1] ?? 'Home';
-  const { weekStart, defaultTaskView } = preferences;
-  const { data: dashboard } = useDashboard(workspaceId, dashboardInput('this_week', weekStart));
-  const stats: Record<string, SpaceStats> = Object.fromEntries((dashboard?.projects ?? []).map((project) => [project.spaceId, { open: project.open, overdue: project.overdue, dueSoon: project.dueSoon }]));
+  const { defaultTaskView } = preferences;
   const width = liveWidth ?? preferences.sidebarWidth;
 
   const resize = (event: ReactPointerEvent) => {
@@ -115,7 +112,7 @@ export function WorkspaceSidebar({ workspaceId, unread, variant = 'docked' }: { 
       ) : null}
     </div>
   );
-  const spaceTree = <SpaceTree workspaceId={workspaceId} stats={stats} filter={filter} defaultView={defaultTaskView} />;
+  const spaceTree = <SpaceTree workspaceId={workspaceId} filter={filter} defaultView={defaultTaskView} />;
   const workspaceSection = (
     <SidebarSection title="Workspace">
       <SidebarLink to="/w/$workspaceId/members" params={params} icon={<UsersIcon />}>
