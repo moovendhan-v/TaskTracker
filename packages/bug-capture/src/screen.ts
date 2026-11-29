@@ -53,8 +53,14 @@ export interface Recording {
   readonly mimeType: string;
 }
 
-function pickMimeType(): string {
-  const candidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+/**
+ * Asks only for what the stream has: naming an audio codec for a stream without sound makes
+ * Firefox record nothing (a 0-byte video).
+ */
+function pickMimeType(withAudio: boolean): string {
+  const candidates = withAudio
+    ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+    : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
   return candidates.find((type) => MediaRecorder.isTypeSupported(type)) ?? '';
 }
 
@@ -71,7 +77,7 @@ export async function startRecording(options: { microphone?: boolean; maxSeconds
     }
   }
   const stream = new MediaStream([...display.getVideoTracks(), ...(mic?.getAudioTracks() ?? [])]);
-  const mimeType = pickMimeType();
+  const mimeType = pickMimeType(stream.getAudioTracks().length > 0);
   const recorder = new MediaRecorder(stream, { mimeType: mimeType || undefined, videoBitsPerSecond: RECORDING_LIMITS.videoBitsPerSecond, audioBitsPerSecond: RECORDING_LIMITS.audioBitsPerSecond });
   const chunks: Blob[] = [];
   recorder.ondataavailable = (event) => {
@@ -120,7 +126,16 @@ export async function startRecording(options: { microphone?: boolean; maxSeconds
       }
     }
     window.clearTimeout(fallback);
-    fallback = window.setTimeout(finish, 2_000);
+    // Settle once the browser reports the stop; if it doesn't, settle anyway after a moment, but
+    // keep waiting (up to ~8 s) while nothing has been recorded yet, so a slow browser's last
+    // data isn't lost.
+    let waited = 0;
+    const settleSoon = () => {
+      waited += 1;
+      if (chunks.length === 0 && waited < 4) fallback = window.setTimeout(settleSoon, 2_000);
+      else finish();
+    };
+    fallback = window.setTimeout(settleSoon, 2_000);
   };
   const started = Date.now();
   const max = Math.min(options.maxSeconds ?? RECORDING_LIMITS.maxSeconds, RECORDING_LIMITS.maxSeconds);

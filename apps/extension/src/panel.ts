@@ -145,6 +145,7 @@ class Reporter {
   private quote: string | null = null;
   private video: { blob: Blob; seconds: number } | null = null;
   private recording: Recording | null = null;
+  private recordingNote: string | null = null;
   private counts: Counts = { console: 0, errors: 0, network: 0, failed: 0, actions: 0 };
   private busy = false;
   private pollTimer = 0;
@@ -382,13 +383,17 @@ class Reporter {
     await setMode('mini');
     try {
       const blob = await recording.ended;
-      this.video = { blob, seconds: Math.round((Date.now() - started) / 1000) };
+      // A browser can hand back nothing (0 bytes): say so rather than fail the upload later.
+      this.video = blob.size > 0 ? { blob, seconds: Math.round((Date.now() - started) / 1000) } : null;
+      if (!this.video) this.recordingNote = 'The recording came out empty (the browser captured nothing). Try again, sharing this tab or window.';
     } catch {
       this.video = null;
     } finally {
       ext.runtime.onMessage.removeListener(fromToolbar);
       this.recording = null;
       this.show();
+      if (this.recordingNote) render(this.toolStatus, h('span', { class: 'error' }, this.recordingNote));
+      this.recordingNote = null;
     }
   }
 
@@ -678,6 +683,10 @@ class Reporter {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
     const problems: string[] = [];
     const upload = async (what: string, file: Blob, name: string) => {
+      if (file.size === 0) {
+        problems.push(`${what}: it was empty`);
+        return;
+      }
       render(this.status, `Uploading the ${what}…`);
       const result = await bridge.upload(taskId, file, name).catch((error: unknown) => ({ attachment: null, error: error instanceof Error ? error.message : 'failed' }));
       if (result.error) problems.push(`${what}: ${result.error}`);
