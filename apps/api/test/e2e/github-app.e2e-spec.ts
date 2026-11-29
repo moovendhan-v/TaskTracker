@@ -20,16 +20,17 @@ const CREATE_ISSUE = 'mutation($w: ID!, $t: ID!, $c: ID!) { createGithubIssue(wo
 const ISSUES = 'query($w: ID!, $t: ID!) { taskGithubIssues(workspaceId: $w, taskId: $t) { number closed pending lastError } }';
 
 /**
- * Polls until `accept` passes. Once a second: the API allows a user 120 requests a minute, and a
- * slow sync polled faster than that (with the test's other calls) is refused as too many requests.
+ * Polls until `accept` passes: quickly at first, then backing off to once a second. The API allows
+ * a user 120 requests a minute, so a slow sync polled every 250 ms all along (with the test's other
+ * calls) was refused as too many requests; a fixed second made the quick cases slow instead.
  */
 async function eventually<T>(read: () => Promise<T>, accept: (value: T) => boolean, timeoutMs = 30_000): Promise<T> {
   const end = Date.now() + timeoutMs;
-  for (;;) {
+  for (let attempt = 0; ; attempt += 1) {
     const value = await read();
     if (accept(value)) return value;
     if (Date.now() > end) throw new Error(`Timed out; last value: ${JSON.stringify(value)}`);
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await new Promise((resolve) => setTimeout(resolve, Math.min(1_000, 200 * 1.5 ** attempt)));
   }
 }
 

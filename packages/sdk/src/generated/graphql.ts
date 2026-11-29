@@ -644,6 +644,8 @@ export type ReportBugInput = {
   /** Captured console, network and actions as JSON ({console, network, actions}); redacted again on the server */
   captureJson?: string | null | undefined;
   context?: BugContextInput | null | undefined;
+  /** What happened, in the reporter’s words */
+  description?: string | null | undefined;
   environment?: string | null | undefined;
   expected?: string | null | undefined;
   kind?: string | null | undefined;
@@ -1548,6 +1550,14 @@ export type MarkBugDuplicateMutationVariables = Exact<{
 
 
 export type MarkBugDuplicateMutation = { markBugDuplicate: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
+
+export type BugFixContextQueryVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+}>;
+
+
+export type BugFixContextQuery = { bugFixContext: string };
 
 export type ChatChannelFieldsFragment = { id: string, kind: string, name: string | null, topic: string, archived: boolean, myRole: string | null, muted: boolean, memberCount: number, unreadCount: number, lastMessageAt: string | null, createdAt: string, dmMembers: Array<{ id: string, name: string }> };
 
@@ -6015,6 +6025,11 @@ export const MarkBugDuplicateDocument = new TypedDocumentString(`
   createdAt
   updatedAt
 }`) as unknown as TypedDocumentString<MarkBugDuplicateMutation, MarkBugDuplicateMutationVariables>;
+export const BugFixContextDocument = new TypedDocumentString(`
+    query BugFixContext($workspaceId: ID!, $taskId: ID!) {
+  bugFixContext(workspaceId: $workspaceId, taskId: $taskId)
+}
+    `) as unknown as TypedDocumentString<BugFixContextQuery, BugFixContextQueryVariables>;
 export const ChatChannelsDocument = new TypedDocumentString(`
     query ChatChannels($workspaceId: ID!) {
   chatChannels(workspaceId: $workspaceId) {

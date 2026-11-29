@@ -26,11 +26,14 @@ export interface ExtensionApi {
     sendMessage<T>(message: unknown): Promise<T>;
     onMessage: { addListener(listener: (message: unknown, sender: unknown, respond: (response: unknown) => void) => boolean | void): void };
     onInstalled: { addListener(listener: () => void): void };
+    onStartup: { addListener(listener: () => void): void };
     getManifest(): { version: string; name: string };
   };
-  storage: { local: StorageArea; session: StorageArea };
+  storage: { local: StorageArea; session: StorageArea; onChanged: { addListener(listener: (changes: Record<string, unknown>, area: string) => void): void } };
   tabs: {
     query(query: { active?: boolean; currentWindow?: boolean }): Promise<Tab[]>;
+    get(tabId: number): Promise<Tab>;
+    sendMessage<T>(tabId: number, message: unknown): Promise<T>;
     create(properties: { url: string; active?: boolean }): Promise<Tab>;
     captureVisibleTab(windowId: number, options: { format: 'png' | 'jpeg'; quality?: number }): Promise<string>;
     onRemoved: { addListener(listener: (tabId: number) => void): void };
@@ -52,6 +55,9 @@ export interface ExtensionApi {
     onAlarm: { addListener(listener: (alarm: { name: string }) => void): void };
   };
   action: {
+    onClicked: { addListener(listener: (tab: Tab) => void): void };
+    setPopup(details: { popup: string; tabId?: number }): Promise<void>;
+    openPopup?: () => Promise<void>;
     setBadgeText(details: { text: string; tabId?: number }): Promise<void>;
     setBadgeBackgroundColor(details: { color: string; tabId?: number }): Promise<void>;
   };

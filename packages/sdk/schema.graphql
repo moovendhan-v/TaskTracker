@@ -2850,6 +2850,11 @@ type Query {
   The report’s captured console, network and actions as JSON (already redacted)
   """
   bugCapture(taskId: ID!, workspaceId: ID!): String!
+
+  """
+  A ready-to-paste brief for an AI assistant to fix this bug: report, steps, errors with stacks, failed requests and recorded actions (redacted)
+  """
+  bugFixContext(taskId: ID!, workspaceId: ID!): String!
   bugIntake(spaceId: ID!, workspaceId: ID!): BugIntake
 
   """Active read-only links to a report"""
@@ -3289,6 +3294,9 @@ input ReportBugInput {
   """
   captureJson: String
   context: BugContextInput
+
+  """What happened, in the reporter’s words"""
+  description: String
   environment: String
   expected: String
   kind: String

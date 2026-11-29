@@ -25,6 +25,7 @@ import { attachmentsApi } from '@/modules/tasks';
 import { useBug, useBugCapture, useBugMutations, useSimilarBugs } from '../hooks/use-bugs';
 import { isReplayFile } from '@taskflow/bug-capture';
 import { isVideo, QA_ACTION, QA_TONE, SEVERITY_TONE } from '../lib/bug-meta';
+import { AiFixSection } from './ai-fix-section';
 import { BugShareSection } from './bug-share-section';
 import { CaptureView } from './capture-view';
 import { SessionReplay } from './session-replay';
@@ -90,6 +91,7 @@ function BugBody({ workspaceId, bug, onOpenTask, onOpenBug }: { workspaceId: str
       </header>
 
       <div className="grid min-h-0 flex-1 gap-6 overflow-y-auto px-6 py-5">
+        <AiFixSection workspaceId={workspaceId} taskId={bug.taskId} />
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Field label="Severity" value={bug.severity} options={BUG_SEVERITIES.map((value) => [value, BUG_SEVERITY_LABELS[value]])} onChange={(value) => update({ severity: value })} />
           <Field label="Environment" value={bug.environment} options={BUG_ENVIRONMENTS.map((value) => [value, BUG_ENVIRONMENT_LABELS[value]])} onChange={(value) => update({ environment: value })} />

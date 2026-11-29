@@ -40,10 +40,15 @@ else
   step "Dependencies up-to-date (cached)"
 fi
 
-step "Building shared packages and the API"
+step "Building shared packages, the API, the feedback widget and the extension"
 pnpm --filter @taskflow/shared-types build
 pnpm --filter @taskflow/sdk build
 pnpm --filter @taskflow/api build
+# The capture core, then what TaskFlow serves from it: the feedback widget (/embed/v1/feedback.js)
+# and the browser extension packages (/downloads/extension/), so downloads match this checkout.
+pnpm --filter @taskflow/bug-capture build
+pnpm --filter @taskflow/feedback-widget build
+pnpm --filter @taskflow/extension build
 
 step "Applying database migrations (as the schema owner)"
 node apps/api/dist/cli/run-migrations.js
@@ -62,7 +67,8 @@ fi
 step "Fixing build output and web node_modules ownership for uid ${DEV_UID:-1000}"
 rm -rf apps/web/node_modules/.vite-temp 2>/dev/null || true
 chown -R "${DEV_UID:-1000}:${DEV_GID:-1000}" \
-  apps/api/dist packages/shared-types/dist packages/sdk/dist apps/web/node_modules 2>/dev/null || true
+  apps/api/dist packages/shared-types/dist packages/sdk/dist packages/bug-capture/dist packages/feedback-widget/dist \
+  apps/extension/dist apps/web/node_modules 2>/dev/null || true
 chown "${DEV_UID:-1000}:${DEV_GID:-1000}" \
   node_modules apps/api/node_modules packages/sdk/node_modules packages/shared-types/node_modules 2>/dev/null || true
 
