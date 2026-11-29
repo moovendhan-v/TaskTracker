@@ -7,9 +7,9 @@ import { FullPageSpinner } from '@/components/common/full-page-spinner';
 import { fetchCurrentUser } from '@/core/api/current-user.api';
 import { hasSession } from '@/core/auth/session';
 import { queryKeys } from '@/lib/query-keys';
-import { AdminAuditLogPage, AdminLayout, AdminUsersPage, AdminWorkspacesPage } from '@/modules/admin';
+import { AdminAuditLogPage, AdminLayout, AdminOrganizationsPage, AdminUsersPage, AdminWorkspacesPage } from '@/modules/admin';
 import { WorkspaceAuditLogPage } from '@/modules/audit-log';
-import { ForgotPasswordPage, ResetPasswordPage, SecurityPage, SignInPage, SignUpPage, TwoFactorPage } from '@/modules/auth';
+import { ForgotPasswordPage, InvitationPage, pendingInvitation, ResetPasswordPage, SecurityPage, SignInPage, SignUpPage, TwoFactorPage } from '@/modules/auth';
 import { OrganizationPage, OrganizationsPage } from '@/modules/organizations';
 import { OfficePage } from '@/modules/office';
 import { DocumentsPage } from '@/modules/documents';
@@ -65,6 +65,15 @@ const sharedBugRoute = createRoute({
   },
 });
 
+/* A5: an invitation link. Signed in or not: it leads to creating the account, or accepts it. */
+const invitationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/invite/$token',
+  component: function InvitationRoute() {
+    return <InvitationPage token={invitationRoute.useParams().token} />;
+  },
+});
+
 /* Public pages: signed-in users are sent into the app. */
 const publicLayout = createRoute({
   getParentRoute: () => rootRoute,
@@ -115,6 +124,9 @@ const indexRoute = createRoute({
   getParentRoute: () => appLayout,
   path: '/',
   beforeLoad: async ({ context }) => {
+    // Just signed in or created the account from an invitation link (A5): accept it first.
+    const invitation = pendingInvitation();
+    if (invitation) throw redirect({ to: '/invite/$token', params: { token: invitation } });
     const workspaces = await context.queryClient.ensureQueryData({ queryKey: queryKeys.workspaces, queryFn: workspacesApi.list });
     const last = useWorkspaceUiStore.getState().lastWorkspaceId;
     const target = workspaces.find((workspace) => workspace.id === last) ?? workspaces[0];
@@ -153,9 +165,10 @@ const adminIndexRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: '/',
   beforeLoad: () => {
-    throw redirect({ to: '/admin/users' });
+    throw redirect({ to: '/admin/organizations' });
   },
 });
+const adminOrganizationsRoute = createRoute({ getParentRoute: () => adminRoute, path: '/organizations', component: AdminOrganizationsPage });
 const adminUsersRoute = createRoute({ getParentRoute: () => adminRoute, path: '/users', component: AdminUsersPage });
 const adminWorkspacesRoute = createRoute({ getParentRoute: () => adminRoute, path: '/workspaces', component: AdminWorkspacesPage });
 const adminAuditRoute = createRoute({ getParentRoute: () => adminRoute, path: '/audit-log', component: AdminAuditLogPage });
@@ -434,12 +447,13 @@ const routeTree = rootRoute.addChildren([
   feedbackPortalRoute,
   trackingRoute,
   sharedBugRoute,
+  invitationRoute,
   publicLayout.addChildren([signInRoute, signUpRoute, forgotPasswordRoute, resetPasswordRoute, twoFactorRoute]),
   appLayout.addChildren([
     indexRoute,
     onboardingRoute,
     connectExtensionRoute,
-    adminRoute.addChildren([adminIndexRoute, adminUsersRoute, adminWorkspacesRoute, adminAuditRoute]),
+    adminRoute.addChildren([adminIndexRoute, adminOrganizationsRoute, adminUsersRoute, adminWorkspacesRoute, adminAuditRoute]),
     workspaceRoute.addChildren([
       workspaceHomeRoute,
       inboxRoute,

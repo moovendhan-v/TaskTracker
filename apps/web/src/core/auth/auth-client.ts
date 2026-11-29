@@ -8,6 +8,9 @@ export const authClient = createAuthClient({ basePath: '/api/auth', plugins: [tw
 /** Header Better Auth's captcha plugin reads the Turnstile token from. */
 export const CAPTCHA_HEADER = 'x-captcha-response';
 
+/** Header carrying the invitation link's token on sign-up (A5: accounts are invite-only). */
+export const INVITATION_HEADER = 'x-invitation-token';
+
 export function captchaHeaders(token: string | null): Record<string, string> {
   return token ? { [CAPTCHA_HEADER]: token } : {};
 }

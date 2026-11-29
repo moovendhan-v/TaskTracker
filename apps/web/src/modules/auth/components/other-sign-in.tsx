@@ -18,6 +18,9 @@ const ERRORS: Record<string, string> = {
   account_already_linked_to_different_user: 'That GitHub account is already connected to another TaskFlow account.',
   email_not_found: 'GitHub did not share an email address. Add a verified email on GitHub and try again.',
   sso_account_unconfirmed: 'An unconfirmed account uses that email. Confirm it (or reset its password) first, then use single sign-on.',
+  // A5: accounts are invite-only, so GitHub can't create one without an invitation for its email.
+  invitation_required: 'TaskFlow is invite-only. Ask your organization’s admin to invite the email your GitHub account uses.',
+  unable_to_create_user: 'TaskFlow is invite-only. Ask your organization’s admin to invite the email your GitHub account uses.',
   sso_email_outside_domain: 'Your identity provider signed you in with an email outside your organization’s domain.',
 };
 

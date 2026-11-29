@@ -6,7 +6,11 @@ import { AppModule } from '../app.module.js';
 import { ENV } from '../config/config.module.js';
 import type { Env } from '../config/env.schema.js';
 import { AccessService } from '../core/access/access.service.js';
-import { AuthService } from '../core/auth/auth.service.js';
+import { createAuth } from '../core/auth/better-auth.factory.js';
+import { Mailer } from '../core/auth/mailer/mailer.port.js';
+import { PG_POOL } from '../core/database/pg-pool.provider.js';
+import type { Pool } from 'pg';
+import { randomUUID } from 'node:crypto';
 import { TransactionalManager } from '../core/database/transactional-manager.js';
 import { UnitOfWork } from '../core/database/unit-of-work.port.js';
 import type { Actor, SessionUser, WorkspaceAccess } from '../core/http/types/authenticated-request.js';
@@ -80,7 +84,17 @@ async function seed(app: INestApplicationContext): Promise<void> {
   const actorOf = (user: SessionUser): Actor => ({ userId: user.id, platformRole: user.platformRole, ip: null });
   const ownerActor = actorOf(owner);
 
-  const workspace = await app.get(WorkspacesService).create(ownerActor, { name: 'Northwind Studio', color: '#0ea5e9' });
+  // A5: the company first. Northwind is an organization run by the owner (and the admin); the
+  // demo people are its members.
+  const organizationId = randomUUID();
+  await app.get(UnitOfWork).runInScope({ kind: 'platform' }, async () => {
+    const query = (sql: string, params: unknown[]) => app.get(TransactionalManager).manager.query(sql, params);
+    await query(`INSERT INTO organization (id, name, created_by) VALUES ($1, 'Northwind', $2)`, [organizationId, owner.id]);
+    for (const [user, role] of [[owner, 'owner'], [admin, 'admin'], [member, 'member'], [engineer, 'member']] as const) {
+      await query(`INSERT INTO organization_member (organization_id, user_id, role) VALUES ($1, $2, $3)`, [organizationId, user.id, role]);
+    }
+  });
+  const workspace = await app.get(WorkspacesService).create(ownerActor, { name: 'Northwind Studio', color: '#0ea5e9', organizationId });
   const workspaceId = workspace.id;
   const access = await resolveAccess(app, owner, workspaceId);
 
@@ -286,7 +300,9 @@ async function userExists(app: INestApplicationContext, email: string): Promise<
 }
 
 async function signUp(app: INestApplicationContext, user: { name: string; email: string }, password: string): Promise<SessionUser> {
-  const { user: created } = await app.get(AuthService).auth.api.signUpEmail({ body: { ...user, password } });
+  // Demo accounts skip invitations (development only, see the production check above).
+  const auth = createAuth(app.get<Env>(ENV), app.get<Pool>(PG_POOL), app.get(Mailer), { openSignUp: true });
+  const { user: created } = await auth.api.signUpEmail({ body: { ...user, password } });
   // Demo addresses can't receive mail, so mark them confirmed directly (development only, see the
   // production check above). Better Auth's "user" table has no row-level security.
   await app.get(TransactionalManager).manager.query('UPDATE "user" SET "emailVerified" = true WHERE id = $1', [created.id]);

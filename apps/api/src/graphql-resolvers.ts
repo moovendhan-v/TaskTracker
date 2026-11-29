@@ -14,6 +14,7 @@ import { BugIntakeResolver } from './modules/bug-intake/presentation/graphql/bug
 import { QaResolver } from './modules/qa/presentation/graphql/qa.resolver.js';
 import { BugsResolver } from './modules/bugs/presentation/graphql/bugs.resolver.js';
 import { OrganizationsResolver } from './modules/organizations/presentation/graphql/organizations.resolver.js';
+import { InvitationsResolver } from './modules/organizations/presentation/graphql/invitations.resolver.js';
 import { OfficeResolver } from './modules/office/presentation/graphql/office.resolver.js';
 import { DepartmentsResolver } from './modules/hr/departments/presentation/graphql/departments.resolver.js';
 import { EmployeesResolver } from './modules/hr/employees/presentation/graphql/employees.resolver.js';
@@ -78,6 +79,7 @@ export const RESOLVERS = [
   BugIntakeResolver,
   QaResolver,
   OrganizationsResolver,
+  InvitationsResolver,
   OfficeResolver,
   DepartmentsResolver,
   EmployeesResolver,

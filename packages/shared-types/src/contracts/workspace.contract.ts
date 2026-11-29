@@ -18,6 +18,8 @@ export interface WorkspaceResponse {
 export interface CreateWorkspaceRequest {
   name: string;
   color?: string;
+  /** A5: the organization to create it in (its owners and admins create workspaces). */
+  organizationId?: string | null;
 }
 
-export type UpdateWorkspaceRequest = Partial<CreateWorkspaceRequest>;
+export type UpdateWorkspaceRequest = Partial<Pick<CreateWorkspaceRequest, 'name' | 'color'>>;

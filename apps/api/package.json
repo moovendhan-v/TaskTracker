@@ -12,6 +12,7 @@
     "test:e2e": "pnpm build && vitest run -c vitest.e2e.config.ts",
     "migration:run": "pnpm build && node --env-file-if-exists=../../.env dist/cli/run-migrations.js",
     "admin:promote": "pnpm build && node --env-file-if-exists=../../.env dist/cli/promote-super-admin.js",
+    "admin:bootstrap": "pnpm build && node --env-file-if-exists=../../.env dist/cli/bootstrap-platform-admin.js",
     "graphql:export": "pnpm build && node dist/cli/export-graphql-schema.js ../../packages/sdk/schema.graphql",
     "seed": "pnpm build && node --env-file-if-exists=../../.env dist/cli/seed-demo.js",
     "github-app:check": "pnpm build && node --env-file-if-exists=../../.env dist/cli/check-github-app.js"

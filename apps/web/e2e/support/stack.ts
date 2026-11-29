@@ -49,6 +49,8 @@ export function apiEnv(): NodeJS.ProcessEnv {
   return {
     PATH: process.env['PATH'],
     NODE_ENV: 'test',
+    // A5: accounts are invite-only by default; the browser journeys sign people up on their own (and the API tests cover invite-only).
+    SIGN_UP_MODE: 'open',
     PORT: String(API_PORT),
     DATABASE_URL: runtime,
     MIGRATION_DATABASE_URL: testDatabaseUrl('E2E_MIGRATION_DATABASE_URL') ?? runtime,

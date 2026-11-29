@@ -1,3 +1,8 @@
+type AcceptedInvitation {
+  organizationId: ID!
+  workspaceId: ID
+}
+
 """Why a member can or can’t do something"""
 type AccessExplanation {
   allowed: Boolean!
@@ -78,6 +83,17 @@ input AddQaPlanCasesInput {
   allReady: Boolean
   caseIds: [ID!]
   suiteId: ID
+}
+
+"""An organization as the platform admin sees it"""
+type AdminOrganization {
+  createdAt: String!
+  id: ID!
+  memberCount: Float!
+  name: String!
+  openInvitationCount: Float!
+  ownerNames: [String!]!
+  workspaceCount: Float!
 }
 
 type AdminUser {
@@ -942,6 +958,11 @@ input CreateTaskStatusInput {
 input CreateWorkspaceInput {
   color: String
   name: String!
+
+  """
+  A5: the organization to create it in; you must be one of its owners or admins
+  """
+  organizationId: ID
 }
 
 type CreatedApiToken {
@@ -1626,6 +1647,47 @@ input ImportTemplateInput {
   name: String!
 }
 
+"""
+A5: an invitation to an organization (and maybe one of its workspaces); accounts are invite-only
+"""
+type Invitation {
+  createdAt: String!
+  email: String!
+  expiresAt: String!
+  id: ID!
+  invitedByName: String
+  organizationId: ID!
+  organizationRole: String!
+
+  """open, accepted, revoked or expired"""
+  state: String!
+  workspaceId: ID
+  workspaceName: String
+  workspaceRoleName: String
+}
+
+"""What an invitation link shows before it is accepted"""
+type InvitationPreview {
+  email: String!
+  expiresAt: String!
+
+  """
+  Whether that email already has an account (sign in to accept) or not (create one)
+  """
+  hasAccount: Boolean!
+  invitedByName: String
+  organizationName: String!
+  state: String!
+  workspaceName: String
+}
+
+input InviteInput {
+  email: String!
+  organizationRole: String
+  workspaceId: ID
+  workspaceRoleId: ID
+}
+
 """A JSON object (read-only)"""
 scalar JSONObject
 
@@ -1832,6 +1894,8 @@ input MoveTaskListInput {
 }
 
 type Mutation {
+  """Accept an invitation as the invited (signed-in) account"""
+  acceptInvitation(token: String!): AcceptedInvitation!
   addChatChannelMembers(channelId: ID!, userIds: [ID!]!, workspaceId: ID!): [ChatMember!]!
 
   """Adds a step at the end of the task checklist"""
@@ -1844,6 +1908,9 @@ type Mutation {
 
   """Needs workspace.manage here and owner or admin in the organization"""
   addWorkspaceToOrganization(organizationId: ID!, workspaceId: ID!): Boolean!
+
+  """Start an organization (a company) and invite its first owner"""
+  adminCreateOrganization(name: String!, ownerEmail: String!): Invitation!
 
   """
   Lets the browser extension that opened this page act as you here (it picks up its token within 10 minutes)
@@ -2060,6 +2127,14 @@ type Mutation {
   """Adds a template from an exported JSON file"""
   importTemplate(input: ImportTemplateInput!, workspaceId: ID!): ProjectTemplate!
 
+  """
+  Add someone who has an account, or email them an invitation to create one
+  """
+  inviteMember(email: String!, roleId: ID!, workspaceId: ID!): AddMemberResult!
+
+  """Invite an email into an organization (and maybe one of its workspaces)"""
+  inviteToOrganization(input: InviteInput!, organizationId: ID!): Invitation!
+
   """Joins the channel's call, starting one if none is going"""
   joinCall(channelId: ID!, workspaceId: ID!): CallJoin!
   joinChatChannel(channelId: ID!, workspaceId: ID!): ChatChannel!
@@ -2166,6 +2241,10 @@ type Mutation {
   """
   requestTaskUpload(input: RequestTaskUploadInput!, workspaceId: ID!): TaskUploadTicket!
 
+  """A fresh link and a fresh week; the old link stops working"""
+  resendInvitation(invitationId: ID!): Invitation!
+  resendWorkspaceInvitation(invitationId: ID!, workspaceId: ID!): Invitation!
+
   """
   Drops your own layout for a page: you're back on the workspace default, or the built-in one
   """
@@ -2191,6 +2270,8 @@ type Mutation {
   """Disconnects a client at once"""
   revokeApiToken(tokenId: ID!, workspaceId: ID!): Boolean!
   revokeBugShare(shareId: ID!, workspaceId: ID!): Boolean!
+  revokeInvitation(invitationId: ID!): Invitation!
+  revokeWorkspaceInvitation(invitationId: ID!, workspaceId: ID!): Invitation!
 
   """Replaces the public key; the old one stops working"""
   rotateBugIntakeKey(spaceId: ID!, workspaceId: ID!): BugIntake!
@@ -2812,6 +2893,12 @@ type Query {
     pageSize: Int
     workspaceId: ID
   ): AuditLogPage!
+
+  """Every invitation on the platform, newest first"""
+  adminInvitations: [Invitation!]!
+
+  """Every organization on the platform, with its size"""
+  adminOrganizations(search: String): [AdminOrganization!]!
   adminUsers(
     page: Int
 
@@ -2952,6 +3039,7 @@ type Query {
 
   """What the latest webhook deliveries did, newest first"""
   githubSyncLog(connectionId: ID!, workspaceId: ID!): [GithubSyncEvent!]!
+  invitation(token: String!): InvitationPreview
 
   """
   The team leave calendar: who is away when (approved leave, dates and people only)
@@ -3034,6 +3122,7 @@ type Query {
 
   """Latest organization activity; owners and admins only"""
   organizationActivity(organizationId: ID!): [OrganizationActivity!]!
+  organizationInvitations(organizationId: ID!): [Invitation!]!
   organizationMembers(organizationId: ID!): [OrganizationMember!]!
 
   """SSO for the organization (owners and admins)"""
@@ -3215,6 +3304,9 @@ type Query {
     pageSize: Int
     workspaceId: ID!
   ): AuditLogPage!
+
+  """Open invitations into this workspace"""
+  workspaceInvitations(workspaceId: ID!): [Invitation!]!
 
   """The workspace's default for a page; null means the built-in layout"""
   workspaceLayout(pageKey: String!, workspaceId: ID!): WorkspaceLayout
@@ -3535,6 +3627,11 @@ input SetWorkspaceLayoutInput {
 type SignInOptions {
   """Sign in with GitHub is configured"""
   github: Boolean!
+
+  """
+  A5: invite (accounts only from an invitation) or open (anyone can sign up)
+  """
+  signUp: String!
 }
 
 type SimilarBug {

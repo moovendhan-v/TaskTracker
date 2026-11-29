@@ -1,0 +1,18 @@
+fragment InvitationFields on Invitation { id organizationId email organizationRole workspaceId workspaceName workspaceRoleName invitedByName state createdAt expiresAt }
+
+query InvitationPreview($token: String!) { invitation(token: $token) { organizationName workspaceName email invitedByName state expiresAt hasAccount } }
+mutation AcceptInvitation($token: String!) { acceptInvitation(token: $token) { organizationId workspaceId } }
+
+query OrganizationInvitations($organizationId: ID!) { organizationInvitations(organizationId: $organizationId) { ...InvitationFields } }
+mutation InviteToOrganization($organizationId: ID!, $input: InviteInput!) { inviteToOrganization(organizationId: $organizationId, input: $input) { ...InvitationFields } }
+mutation RevokeInvitation($invitationId: ID!) { revokeInvitation(invitationId: $invitationId) { ...InvitationFields } }
+mutation ResendInvitation($invitationId: ID!) { resendInvitation(invitationId: $invitationId) { ...InvitationFields } }
+
+query WorkspaceInvitations($workspaceId: ID!) { workspaceInvitations(workspaceId: $workspaceId) { ...InvitationFields } }
+mutation InviteMember($workspaceId: ID!, $email: String!, $roleId: ID!) { inviteMember(workspaceId: $workspaceId, email: $email, roleId: $roleId) { message } }
+mutation RevokeWorkspaceInvitation($workspaceId: ID!, $invitationId: ID!) { revokeWorkspaceInvitation(workspaceId: $workspaceId, invitationId: $invitationId) { ...InvitationFields } }
+mutation ResendWorkspaceInvitation($workspaceId: ID!, $invitationId: ID!) { resendWorkspaceInvitation(workspaceId: $workspaceId, invitationId: $invitationId) { ...InvitationFields } }
+
+query AdminOrganizations($search: String) { adminOrganizations(search: $search) { id name createdAt memberCount workspaceCount openInvitationCount ownerNames } }
+mutation AdminCreateOrganization($name: String!, $ownerEmail: String!) { adminCreateOrganization(name: $name, ownerEmail: $ownerEmail) { ...InvitationFields } }
+query AdminInvitations { adminInvitations { ...InvitationFields } }

@@ -144,6 +144,12 @@ const envSchema = z.object({
   MD2SLIDES_SOURCE_URL: z.preprocess((value) => (value === undefined ? 'https://raw.githubusercontent.com/moovendhan-v/md2-slides/main' : value === '' ? undefined : value), z.string().url().refine((url) => url.startsWith('https://') || url.startsWith('http://localhost') || url.startsWith('http://127.0.0.1'), 'MD2SLIDES_SOURCE_URL must use https://').optional()),
   /** Platform admins need two-step sign-in for the admin console. Defaults on in production. */
   PLATFORM_ADMIN_REQUIRE_TWO_STEP: z.enum(['true', 'false']).optional().transform((value) => (value === undefined ? undefined : value === 'true')),
+  /**
+   * A5: who can create an account. `invite` (the default, and the only choice in production): only an
+   * email an organization (or the platform admin) invited. `open`: anyone, and new people start their
+   * own organization (local development and demos).
+   */
+  SIGN_UP_MODE: z.enum(['invite', 'open']).default('invite'),
   /** How long one AI request may take. */
   AI_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(120).default(30),
   /** Each person's AI budget per workspace and day (input + output tokens). */
@@ -160,6 +166,10 @@ const envSchema = z.object({
   .refine((env) => env.NODE_ENV !== 'production' || env.LIVEKIT_URL === undefined || env.LIVEKIT_URL.startsWith('wss://'), {
     path: ['LIVEKIT_URL'],
     message: 'LIVEKIT_URL must use wss:// in production',
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || env.SIGN_UP_MODE === 'invite', {
+    path: ['SIGN_UP_MODE'],
+    message: 'SIGN_UP_MODE must be invite in production: accounts are created from invitations only',
   })
   .refine((env) => (env.GITHUB_CLIENT_ID === undefined) === (env.GITHUB_CLIENT_SECRET === undefined), {
     path: ['GITHUB_CLIENT_SECRET'],

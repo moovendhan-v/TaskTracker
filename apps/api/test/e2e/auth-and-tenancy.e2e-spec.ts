@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PASSWORD, TestUser, uniqueEmail } from './support/api-client.js';
 import { createWorkspace } from './support/fixtures.js';
+import { invitationFor } from './support/organizations.js';
 
 describe('authentication', () => {
   it('rejects operations without a session', async () => {
@@ -16,7 +17,7 @@ describe('authentication', () => {
 
   it('ignores platformRole sent at sign-up (mass assignment)', async () => {
     const user = new TestUser('Mallory');
-    await user.auth('sign-up/email', { name: 'Mallory', email: user.email, password: PASSWORD, platformRole: 'SUPER_ADMIN' });
+    await user.auth('sign-up/email', { name: 'Mallory', email: user.email, password: PASSWORD, platformRole: 'SUPER_ADMIN' }, { 'x-invitation-token': await invitationFor(user.email) });
     const { me } = await user.data<{ me: { platformRole: string } }>('{ me { platformRole } }');
     expect(me.platformRole).toBe('USER');
   });
@@ -26,7 +27,7 @@ describe('authentication', () => {
     const statuses: number[] = [];
     for (let attempt = 0; attempt < 4; attempt++) {
       const user = new TestUser('Burst', uniqueEmail('burst'), ip);
-      statuses.push((await user.auth('sign-up/email', { name: 'Burst', email: user.email, password: PASSWORD })).status);
+      statuses.push((await user.auth('sign-up/email', { name: 'Burst', email: user.email, password: PASSWORD }, { 'x-invitation-token': await invitationFor(user.email) })).status);
     }
     expect(statuses.slice(0, 3).every((status) => status === 200)).toBe(true);
     expect(statuses[3]).toBe(429);

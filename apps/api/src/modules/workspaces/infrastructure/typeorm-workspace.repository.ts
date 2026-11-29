@@ -42,6 +42,19 @@ export class TypeOrmWorkspaceRepository extends WorkspaceRepository {
     return isTwoStepRequirement(row?.two_step_required) ? row.two_step_required : 'off';
   }
 
+  async managedOrganizations(userId: string): Promise<{ id: string; name: string }[]> {
+    return (await this.transactional.manager.query(
+      `SELECT o.id, o.name FROM organization_member m JOIN organization o ON o.id = m.organization_id
+       WHERE m.user_id = $1 AND m.role IN ('owner', 'admin') ORDER BY lower(o.name) LIMIT 100`,
+      [userId],
+    )) as { id: string; name: string }[];
+  }
+
+  async createOrganization(organization: { id: string; name: string; ownerId: string }): Promise<void> {
+    await this.transactional.manager.query(`INSERT INTO organization (id, name, created_by) VALUES ($1, $2, $3)`, [organization.id, organization.name, organization.ownerId]);
+    await this.transactional.manager.query(`INSERT INTO organization_member (organization_id, user_id, role) VALUES ($1, $2, 'owner')`, [organization.id, organization.ownerId]);
+  }
+
   async organizationTwoStep(id: string): Promise<{ name: string; require: TwoStepRequirement } | null> {
     const [row] = (await this.transactional.manager.query(
       `SELECT o.name, o.two_step_required FROM workspace w JOIN organization o ON o.id = w.organization_id WHERE w.id = $1`,

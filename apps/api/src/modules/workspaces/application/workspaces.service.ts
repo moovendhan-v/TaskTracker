@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { CreateWorkspaceRequest, TwoStepPolicyResponse, TwoStepRequirement, UpdateWorkspaceRequest, WorkspaceResponse } from '@taskflow/shared-types';
+import { ENV } from '../../../config/config.module.js';
+import type { Env } from '../../../config/env.schema.js';
 import { AccessService } from '../../../core/access/access.service.js';
 import { AuditLogger } from '../../../core/audit/audit-logger.port.js';
 import { UnitOfWork } from '../../../core/database/unit-of-work.port.js';
@@ -26,6 +28,7 @@ export class WorkspacesService {
     private readonly unitOfWork: UnitOfWork,
     private readonly auditLogger: AuditLogger,
     private readonly accessService: AccessService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   async listForUser(userId: string): Promise<WorkspaceResponse[]> {
@@ -50,12 +53,14 @@ export class WorkspacesService {
    */
   async create(actor: Actor, request: CreateWorkspaceRequest): Promise<WorkspaceResponse> {
     const workspaceId = randomUUID();
+    const organizationId = await this.organizationFor(actor, request);
     return this.unitOfWork.runInScope({ kind: 'workspace', workspaceId, userId: actor.userId }, async () => {
       const workspace = await this.workspaces.create({
         id: workspaceId,
         name: request.name.trim(),
         color: request.color ?? DEFAULT_WORKSPACE_COLOR,
         ownerId: actor.userId,
+        organizationId,
       });
       const roles = await this.rolesService.seedSystemRoles(workspace.id);
       const ownerRole = roles.find((role) => role.systemKey === 'owner');
@@ -64,6 +69,28 @@ export class WorkspacesService {
 
       await this.audit(actor, 'workspace.create', workspace);
       return WorkspaceMapper.toResponse(workspace, ownerRole.name, ownerRole.permissions);
+    });
+  }
+
+  /**
+   * A5: a workspace is created inside an organization by its owners or admins (or the platform
+   * admin). Without one named, the only organization the person runs is used; with open sign-up
+   * (development), someone who runs none starts their own, named after the workspace.
+   */
+  private async organizationFor(actor: Actor, request: CreateWorkspaceRequest): Promise<string> {
+    return this.unitOfWork.runInScope({ kind: 'platform' }, async () => {
+      const managed = await this.workspaces.managedOrganizations(actor.userId);
+      if (request.organizationId) {
+        if (managed.some((organization) => organization.id === request.organizationId)) return request.organizationId;
+        if (actor.platformRole === 'SUPER_ADMIN') return request.organizationId;
+        throw DomainError.forbidden('Only the organization’s owners and admins can create its workspaces');
+      }
+      if (managed.length === 1) return managed[0]!.id;
+      if (managed.length > 1) throw DomainError.invalid('Pick the organization to create the workspace in');
+      if (this.env.SIGN_UP_MODE !== 'open') throw DomainError.forbidden('Workspaces are created by your organization’s owners and admins. Ask them to add you to one.');
+      const id = randomUUID();
+      await this.workspaces.createOrganization({ id, name: request.name.trim().slice(0, 80), ownerId: actor.userId });
+      return id;
     });
   }
 

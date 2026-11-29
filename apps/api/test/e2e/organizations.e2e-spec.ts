@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { PASSWORD, TestUser } from './support/api-client.js';
 import { runtimeDatabase, withScope } from './support/database.js';
 import { addMember, createWorkspace, type WorkspaceFixture } from './support/fixtures.js';
+import { invitationTokenFromEmail, makePlatformAdmin, organizationOwnedBy } from './support/organizations.js';
 import { totp } from './support/totp.js';
 
 const CREATE = 'mutation($n: String!) { createOrganization(name: $n) { id name role twoStepRequired } }';
@@ -20,6 +21,8 @@ const ORG_TWO_STEP = 'mutation($o: ID!, $r: String!) { setOrganizationTwoStep(or
 const WS_POLICY = 'query($w: ID!) { twoStepPolicy(workspaceId: $w) { require organizationRequire organizationName } }';
 const WORKSPACE = 'query($w: ID!) { workspace(workspaceId: $w) { permissions twoStepMissing } }';
 const DELETE = 'mutation($o: ID!) { deleteOrganization(organizationId: $o) }';
+const ADMIN_CREATE = 'mutation($n: String!, $e: String!) { adminCreateOrganization(name: $n, ownerEmail: $e) { organizationId email organizationRole state } }';
+const ACCEPT = 'mutation($t: String!) { acceptInvitation(token: $t) { organizationId workspaceId } }';
 
 async function turnOnTwoStep(user: TestUser): Promise<void> {
   const { totpURI } = (await (await user.auth('two-factor/enable', { password: PASSWORD })).json()) as { totpURI: string };
@@ -43,15 +46,26 @@ describe('organizations', () => {
     stranger = await TestUser.signUp('Org stranger');
   });
 
-  it('is created by anyone, who becomes its owner, and is invisible to others', async () => {
-    const created = (await owner.data<{ createOrganization: { id: string; role: string; twoStepRequired: string } }>(CREATE, { n: '  Northwind  ' })).createOrganization;
-    o = created.id;
-    expect(created).toMatchObject({ role: 'owner', twoStepRequired: 'off' });
+  it('is created by the platform admin, whose invitation makes its first owner, and is invisible to others', async () => {
+    // A5: not by anyone else.
+    expect((await owner.error(CREATE, { n: 'Northwind' })).code).toBe('FORBIDDEN');
+    const platform = await TestUser.signUp('Platform admin');
+    await makePlatformAdmin(platform.id);
+    expect((await owner.error(ADMIN_CREATE, { n: 'Northwind', e: owner.email })).code).toBe('NOT_FOUND');
+    const invitation = (await platform.data<{ adminCreateOrganization: { organizationId: string; email: string; organizationRole: string; state: string } }>(ADMIN_CREATE, { n: '  Northwind  ', e: owner.email }))
+      .adminCreateOrganization;
+    expect(invitation).toMatchObject({ email: owner.email.toLowerCase(), organizationRole: 'owner', state: 'open' });
+    o = invitation.organizationId;
+    // The owner accepts from the email.
+    expect((await owner.error(ORG, { o })).code).toBe('NOT_FOUND');
+    await owner.data(ACCEPT, { t: await invitationTokenFromEmail(owner.email) });
+    const created = (await owner.data<{ organization: { id: string; name: string; role: string } }>(ORG, { o })).organization;
+    expect(created).toMatchObject({ name: 'Northwind', role: 'owner' });
     expect((await owner.data<{ organizations: { name: string }[] }>(MINE)).organizations.map((org) => org.name)).toContain('Northwind');
     expect((await stranger.error(ORG, { o })).code).toBe('NOT_FOUND');
     expect((await stranger.error(MEMBERS, { o })).code).toBe('NOT_FOUND');
     expect((await stranger.data<{ organizations: unknown[] }>(MINE)).organizations).toEqual([]);
-    expect((await owner.error(CREATE, { n: ' ' })).message).toMatch(/name of up to 80/);
+    expect((await platform.error(ADMIN_CREATE, { n: ' ', e: owner.email })).message).toMatch(/name of up to 80/);
   });
 
   it('adds people with confirmed accounts, and only owners make owners', async () => {
@@ -82,7 +96,7 @@ describe('organizations', () => {
     expect((await leaver.error(ORG, { o })).code).toBe('NOT_FOUND');
   });
 
-  it('takes in a workspace only from someone who runs both', async () => {
+  it('takes in a workspace only from someone who runs it and both organizations', async () => {
     // A workspace admin who isn't an owner or admin of the organization can't.
     await addMember(ws, member, 'Admin');
     expect((await member.error(ATTACH, { w: ws.workspaceId, o })).code).toBe('FORBIDDEN');
@@ -101,7 +115,7 @@ describe('organizations', () => {
   });
 
   it("limits each organization's scope to its own rows", async () => {
-    const other = (await stranger.data<{ createOrganization: { id: string } }>(CREATE, { n: 'Other org' })).createOrganization.id;
+    const other = await organizationOwnedBy(stranger.id, 'Other org');
     const pool = runtimeDatabase();
     try {
       const seen = await withScope(pool, { userId: owner.id }, async (client) => {
@@ -112,13 +126,16 @@ describe('organizations', () => {
           tasks: (await client.query('SELECT id FROM task')).rowCount,
         };
       });
-      expect(seen.orgs).toEqual([o]);
-      expect(seen.members).toEqual([o]);
+      // This organization, plus the ones the owner belongs to themselves; never someone else's.
+      expect(seen.orgs.sort()).toEqual([o, ws.organizationId].sort());
+      expect(seen.orgs).not.toContain(other);
+      expect(seen.members).toContain(o);
+      expect(seen.members).not.toContain(other);
       // Its workspaces' data stays theirs.
       expect(seen.tasks).toBe(0);
-      // Outside any organization, only your own memberships.
+      // Outside any organization, only your own memberships (Northwind and the workspace's first one).
       const outside = await withScope(pool, { userId: owner.id }, async (client) => (await client.query<{ organization_id: string }>('SELECT organization_id FROM organization_member')).rows);
-      expect(outside.map((row) => row.organization_id)).toEqual([o]);
+      expect(outside.map((row) => row.organization_id).sort()).toEqual([o, ws.organizationId].sort());
       expect(outside).not.toContainEqual({ organization_id: other });
     } finally {
       await pool.end();
@@ -135,12 +152,14 @@ describe('organizations', () => {
     expect(held.twoStepMissing).toBe(true);
     expect(held.permissions).not.toContain('workspace.manage');
 
-    // Out of the organization, the workspace's own rule is back.
-    await owner.data(DETACH, { w: ws.workspaceId });
+    // A workspace can't leave its organization (A5), only move to another one…
+    expect((await owner.error(DETACH, { w: ws.workspaceId })).message).toMatch(/always belongs to an organization/);
+    // …and there, the workspace's own rule is back.
+    await owner.data(ATTACH, { w: ws.workspaceId, o: ws.organizationId });
     expect((await member.data<{ workspace: { twoStepMissing: boolean } }>(WORKSPACE, { w: ws.workspaceId })).workspace.twoStepMissing).toBe(false);
   });
 
-  it('records what happened, and deleting it keeps its workspaces', async () => {
+  it('records what happened, and is deleted only once its workspaces have moved out', async () => {
     await owner.data(ATTACH, { w: ws.workspaceId, o });
     const activity = (await admin.data<{ organizationActivity: { action: string }[] }>(ACTIVITY, { o })).organizationActivity.map((entry) => entry.action);
     expect(activity).toEqual(
@@ -154,8 +173,10 @@ describe('organizations', () => {
       ]),
     );
     expect((await admin.error(DELETE, { o })).code).toBe('FORBIDDEN');
+    expect((await owner.error(DELETE, { o })).message).toMatch(/every workspace belongs to an organization/);
+    await owner.data(ATTACH, { w: ws.workspaceId, o: ws.organizationId });
     expect((await owner.data<{ deleteOrganization: boolean }>(DELETE, { o })).deleteOrganization).toBe(true);
-    expect((await owner.data<{ workspaceOrganization: unknown }>(OF_WORKSPACE, { w: ws.workspaceId })).workspaceOrganization).toBeNull();
+    expect((await owner.data<{ workspaceOrganization: { id: string } }>(OF_WORKSPACE, { w: ws.workspaceId })).workspaceOrganization.id).toBe(ws.organizationId);
     expect((await owner.gql(WORKSPACE, { w: ws.workspaceId })).errors).toBeUndefined();
   });
 });

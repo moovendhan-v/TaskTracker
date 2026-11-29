@@ -1,5 +1,5 @@
 import { Field, ID, InputType, ObjectType } from '@nestjs/graphql';
-import { IsString, Matches, MaxLength } from 'class-validator';
+import { IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
 import {
   COLOR_PATTERN,
   NAME_MAX,
@@ -39,6 +39,11 @@ export class CreateWorkspaceInput implements CreateWorkspaceRequest {
   @IsOmittable()
   @Matches(new RegExp(COLOR_PATTERN))
   color?: string;
+
+  @Field(() => ID, { nullable: true, description: 'A5: the organization to create it in; you must be one of its owners or admins' })
+  @IsOptional()
+  @IsUUID('4')
+  organizationId?: string | null;
 }
 
 @FormSchema('workspace.update')

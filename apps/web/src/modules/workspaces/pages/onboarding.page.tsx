@@ -16,7 +16,7 @@ export function OnboardingPage() {
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle>Set up your workspace</CardTitle>
-          <CardDescription>You can invite your team and add more workspaces later.</CardDescription>
+          <CardDescription>Workspaces belong to your organization: its owners and admins create them and invite the team. Waiting to join one? Ask your admin to add you.</CardDescription>
         </CardHeader>
         <CardContent>
           <WorkspaceForm

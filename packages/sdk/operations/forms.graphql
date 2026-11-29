@@ -1,2 +1,2 @@
 query FormSchemas($names: [String!]) { formSchemas(names: $names) { ...FormSchemaFields } }
-query SignInOptions { signInOptions { github } }
+query SignInOptions { signInOptions { github signUp } }

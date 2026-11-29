@@ -41,6 +41,7 @@ export * from './domain/iam.js';
 export * from './domain/access-grants.js';
 export * from './domain/two-step.js';
 export * from './domain/organization.js';
+export * from './contracts/invitation.contract.js';
 export * from './domain/calls.js';
 export * from './domain/office.js';
 export * from './contracts/policy.contract.js';
