@@ -2,6 +2,8 @@ import { isTwoStepRequirement, parsePermissions, parseSpaceRules, type CreateWor
 import {
   CreateWorkspaceDocument,
   DeleteWorkspaceDocument,
+  OrganizationsDocument,
+  SignInOptionsDocument,
   SetTwoStepRequirementDocument,
   TwoStepPolicyDocument,
   UpdateWorkspaceDocument,
@@ -35,4 +37,16 @@ export const workspacesApi = {
   twoStepPolicy: async (workspaceId: string) => toTwoStep((await graphql(TwoStepPolicyDocument, { workspaceId })).twoStepPolicy),
   setTwoStep: async (workspaceId: string, require: TwoStepRequirement) => toTwoStep((await graphql(SetTwoStepRequirementDocument, { workspaceId, require })).setTwoStepRequirement),
   remove: async (workspaceId: string) => (await graphql(DeleteWorkspaceDocument, { workspaceId })).deleteWorkspace,
+  /**
+   * A5, for onboarding: the organizations you run (owner or admin), where you can start a
+   * workspace, and whether this server lets anyone start one (open sign-up).
+   */
+  onboarding: async () => {
+    const [organizations, options] = await Promise.all([graphql(OrganizationsDocument, {}), graphql(SignInOptionsDocument, {})]);
+    return {
+      runs: organizations.organizations.filter((organization) => organization.role === 'owner' || organization.role === 'admin').map(({ id, name }) => ({ id, name })),
+      memberOf: organizations.organizations.map(({ id, name }) => ({ id, name })),
+      openSignUp: options.signInOptions.signUp === 'open',
+    };
+  },
 };

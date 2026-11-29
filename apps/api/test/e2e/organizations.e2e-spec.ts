@@ -109,9 +109,10 @@ describe('organizations', () => {
 
     expect((await owner.data<{ addWorkspaceToOrganization: boolean }>(ATTACH, { w: ws.workspaceId, o })).addWorkspaceToOrganization).toBe(true);
     expect((await member.data<{ workspaceOrganization: { name: string } }>(OF_WORKSPACE, { w: ws.workspaceId })).workspaceOrganization.name).toBe('Northwind');
-    // Organization members see it by name; that doesn't let them in.
+    // A5: the organization's admins run its workspaces, member or not (plain members don't:
+    // organization-admins.e2e-spec covers that).
     expect((await admin.data<{ organizationWorkspaces: { name: string }[] }>(WORKSPACES, { o })).organizationWorkspaces.map((w) => w.name)).toEqual(['Org workspace']);
-    expect((await admin.error(WORKSPACE, { w: ws.workspaceId })).code).toBe('NOT_FOUND');
+    expect((await admin.data<{ workspace: { permissions: string[] } }>(WORKSPACE, { w: ws.workspaceId })).workspace.permissions).toContain('workspace.manage');
   });
 
   it("limits each organization's scope to its own rows", async () => {

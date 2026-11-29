@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2Icon, PlusIcon, RotateCwIcon, XIcon } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
 import { useDeferredValue, useState } from 'react';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { PageHeader } from '@/components/common/page-header';
@@ -61,7 +62,11 @@ export function AdminOrganizationsPage() {
             <tbody className="divide-y">
               {organizations.data?.map((organization) => (
                 <tr key={organization.id}>
-                  <td className="px-4 py-2 font-medium">{organization.name}</td>
+                  <td className="px-4 py-2 font-medium">
+                    <Link to="/o/$organizationId" params={{ organizationId: organization.id }} className="hover:underline">
+                      {organization.name}
+                    </Link>
+                  </td>
                   <td className="px-4 py-2">{organization.ownerNames.join(', ') || <span className="text-muted-foreground">Owner invited</span>}</td>
                   <td className="px-4 py-2 tabular-nums">{organization.memberCount}</td>
                   <td className="px-4 py-2 tabular-nums">{organization.workspaceCount}</td>

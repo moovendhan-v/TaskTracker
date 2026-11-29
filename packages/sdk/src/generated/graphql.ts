@@ -1146,12 +1146,13 @@ export type RevokeAccessGrantMutation = { revokeAccessGrant: boolean };
 
 export type AdminUsersQueryVariables = Exact<{
   search?: string | null | undefined;
+  organizationId?: string | null | undefined;
   page?: number | null | undefined;
   pageSize?: number | null | undefined;
 }>;
 
 
-export type AdminUsersQuery = { adminUsers: { page: number, pageSize: number, total: number, items: Array<{ id: string, name: string, email: string, platformRole: PlatformRole, suspended: boolean, workspaceCount: number, createdAt: string }> } };
+export type AdminUsersQuery = { adminUsers: { page: number, pageSize: number, total: number, items: Array<{ id: string, name: string, email: string, platformRole: PlatformRole, suspended: boolean, workspaceCount: number, organizationNames: Array<string>, createdAt: string }> } };
 
 export type UpdateAdminUserMutationVariables = Exact<{
   userId: string;
@@ -1159,16 +1160,17 @@ export type UpdateAdminUserMutationVariables = Exact<{
 }>;
 
 
-export type UpdateAdminUserMutation = { updateAdminUser: { id: string, name: string, email: string, platformRole: PlatformRole, suspended: boolean, workspaceCount: number, createdAt: string } };
+export type UpdateAdminUserMutation = { updateAdminUser: { id: string, name: string, email: string, platformRole: PlatformRole, suspended: boolean, workspaceCount: number, organizationNames: Array<string>, createdAt: string } };
 
 export type AdminWorkspacesQueryVariables = Exact<{
   search?: string | null | undefined;
+  organizationId?: string | null | undefined;
   page?: number | null | undefined;
   pageSize?: number | null | undefined;
 }>;
 
 
-export type AdminWorkspacesQuery = { adminWorkspaces: { page: number, pageSize: number, total: number, items: Array<{ id: string, name: string, ownerId: string, ownerName: string, memberCount: number, createdAt: string }> } };
+export type AdminWorkspacesQuery = { adminWorkspaces: { page: number, pageSize: number, total: number, items: Array<{ id: string, name: string, ownerId: string, ownerName: string, memberCount: number, organizationId: string, organizationName: string, createdAt: string }> } };
 
 export type AdminAuditLogQueryVariables = Exact<{
   workspaceId?: string | null | undefined;
@@ -2102,9 +2104,9 @@ export type LeaveBalanceFieldsFragment = { leaveTypeId: string, leaveTypeName: s
 
 export type AuditLogEntryFieldsFragment = { id: string, actorId: string, actorName: string, action: string, targetType: string, targetId: string | null, workspaceId: string | null, ip: string | null, metadata: Record<string, unknown> | null, createdAt: string };
 
-export type AdminUserFieldsFragment = { id: string, name: string, email: string, platformRole: PlatformRole, suspended: boolean, workspaceCount: number, createdAt: string };
+export type AdminUserFieldsFragment = { id: string, name: string, email: string, platformRole: PlatformRole, suspended: boolean, workspaceCount: number, organizationNames: Array<string>, createdAt: string };
 
-export type AdminWorkspaceFieldsFragment = { id: string, name: string, ownerId: string, ownerName: string, memberCount: number, createdAt: string };
+export type AdminWorkspaceFieldsFragment = { id: string, name: string, ownerId: string, ownerName: string, memberCount: number, organizationId: string, organizationName: string, createdAt: string };
 
 export type NotificationFieldsFragment = { id: string, kind: NotificationKind, actorId: string | null, actorName: string | null, entityType: string, entityId: string, taskId: string | null, subject: string, excerpt: string, readAt: string | null, snoozedUntil: string | null, createdAt: string };
 
@@ -4511,6 +4513,7 @@ export const AdminUserFieldsFragmentDoc = new TypedDocumentString(`
   platformRole
   suspended
   workspaceCount
+  organizationNames
   createdAt
 }
     `, {"fragmentName":"AdminUserFields"}) as unknown as TypedDocumentString<AdminUserFieldsFragment, unknown>;
@@ -4521,6 +4524,8 @@ export const AdminWorkspaceFieldsFragmentDoc = new TypedDocumentString(`
   ownerId
   ownerName
   memberCount
+  organizationId
+  organizationName
   createdAt
 }
     `, {"fragmentName":"AdminWorkspaceFields"}) as unknown as TypedDocumentString<AdminWorkspaceFieldsFragment, unknown>;
@@ -5028,8 +5033,13 @@ export const RevokeAccessGrantDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<RevokeAccessGrantMutation, RevokeAccessGrantMutationVariables>;
 export const AdminUsersDocument = new TypedDocumentString(`
-    query AdminUsers($search: String, $page: Int, $pageSize: Int) {
-  adminUsers(search: $search, page: $page, pageSize: $pageSize) {
+    query AdminUsers($search: String, $organizationId: ID, $page: Int, $pageSize: Int) {
+  adminUsers(
+    search: $search
+    organizationId: $organizationId
+    page: $page
+    pageSize: $pageSize
+  ) {
     items {
       ...AdminUserFields
     }
@@ -5045,6 +5055,7 @@ export const AdminUsersDocument = new TypedDocumentString(`
   platformRole
   suspended
   workspaceCount
+  organizationNames
   createdAt
 }`) as unknown as TypedDocumentString<AdminUsersQuery, AdminUsersQueryVariables>;
 export const UpdateAdminUserDocument = new TypedDocumentString(`
@@ -5060,11 +5071,17 @@ export const UpdateAdminUserDocument = new TypedDocumentString(`
   platformRole
   suspended
   workspaceCount
+  organizationNames
   createdAt
 }`) as unknown as TypedDocumentString<UpdateAdminUserMutation, UpdateAdminUserMutationVariables>;
 export const AdminWorkspacesDocument = new TypedDocumentString(`
-    query AdminWorkspaces($search: String, $page: Int, $pageSize: Int) {
-  adminWorkspaces(search: $search, page: $page, pageSize: $pageSize) {
+    query AdminWorkspaces($search: String, $organizationId: ID, $page: Int, $pageSize: Int) {
+  adminWorkspaces(
+    search: $search
+    organizationId: $organizationId
+    page: $page
+    pageSize: $pageSize
+  ) {
     items {
       ...AdminWorkspaceFields
     }
@@ -5079,6 +5096,8 @@ export const AdminWorkspacesDocument = new TypedDocumentString(`
   ownerId
   ownerName
   memberCount
+  organizationId
+  organizationName
   createdAt
 }`) as unknown as TypedDocumentString<AdminWorkspacesQuery, AdminWorkspacesQueryVariables>;
 export const AdminAuditLogDocument = new TypedDocumentString(`

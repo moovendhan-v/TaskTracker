@@ -42,6 +42,20 @@ export class TypeOrmWorkspaceRepository extends WorkspaceRepository {
     return isTwoStepRequirement(row?.two_step_required) ? row.two_step_required : 'off';
   }
 
+  async findInOrganizations(organizationIds: readonly string[], userId: string): Promise<{ workspace: Workspace; role: 'owner' | 'admin' }[]> {
+    if (organizationIds.length === 0) return [];
+    const workspaces = await this.repository.find({ where: { organizationId: In([...organizationIds]) }, order: { name: 'ASC' }, take: 500 });
+    const roles = (await this.transactional.manager.query(
+      `SELECT organization_id, role FROM organization_member WHERE user_id = $1 AND organization_id = ANY($2::uuid[]) AND role IN ('owner', 'admin')`,
+      [userId, [...organizationIds]],
+    )) as { organization_id: string; role: 'owner' | 'admin' }[];
+    const byOrganization = new Map(roles.map((row) => [row.organization_id, row.role]));
+    return workspaces.flatMap((workspace) => {
+      const role = byOrganization.get(workspace.organizationId);
+      return role ? [{ workspace, role }] : [];
+    });
+  }
+
   async managedOrganizations(userId: string): Promise<{ id: string; name: string }[]> {
     return (await this.transactional.manager.query(
       `SELECT o.id, o.name FROM organization_member m JOIN organization o ON o.id = m.organization_id

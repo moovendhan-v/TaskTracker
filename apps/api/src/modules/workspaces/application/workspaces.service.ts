@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
+import { PERMISSIONS } from '@taskflow/shared-types';
 import type { CreateWorkspaceRequest, TwoStepPolicyResponse, TwoStepRequirement, UpdateWorkspaceRequest, WorkspaceResponse } from '@taskflow/shared-types';
 import { ENV } from '../../../config/config.module.js';
 import type { Env } from '../../../config/env.schema.js';
@@ -18,6 +19,8 @@ import { WorkspaceRepository } from '../domain/workspace.repository.js';
 import { WorkspaceMapper } from './workspace.mapper.js';
 
 const PLATFORM_ADMIN_ROLE_NAME = 'Platform admin';
+/** A5: what an organization's owners and admins are in its workspaces they aren't members of. */
+const ORGANIZATION_ROLE_NAME = { owner: 'Organization owner', admin: 'Organization admin' } as const;
 
 @Injectable()
 export class WorkspacesService {
@@ -43,6 +46,16 @@ export class WorkspacesService {
       // Sequential on purpose: one transaction connection. Each lookup is cached per role.
       const access = await this.membersService.roleAccessFor(membership.workspaceId, membership.roleId);
       result.push(WorkspaceMapper.toResponse(workspace, membership.roleName, access?.permissions ?? [], access?.spaceRules));
+    }
+    // A5: the workspaces of organizations they run (owner or admin), where they aren't members.
+    const mine = new Set(result.map((workspace) => workspace.id));
+    const run = await this.unitOfWork.runInScope({ kind: 'platform' }, async () => {
+      const organizations = await this.workspaces.managedOrganizations(userId);
+      return organizations.length ? this.workspaces.findInOrganizations(organizations.map((organization) => organization.id), userId) : [];
+    });
+    for (const { workspace, role } of run) {
+      if (mine.has(workspace.id)) continue;
+      result.push(WorkspaceMapper.toResponse(workspace, ORGANIZATION_ROLE_NAME[role], PERMISSIONS));
     }
     return result;
   }
@@ -163,6 +176,7 @@ export class WorkspacesService {
 
   private async roleName(access: WorkspaceAccess, userId: string): Promise<string> {
     if (access.viaPlatformRole) return PLATFORM_ADMIN_ROLE_NAME;
+    if (access.viaOrganizationId && access.organizationRole) return ORGANIZATION_ROLE_NAME[access.organizationRole];
     const memberships = await this.membersService.listMembershipsForUser(userId);
     return memberships.find((m) => m.workspaceId === access.workspaceId)?.roleName ?? '';
   }

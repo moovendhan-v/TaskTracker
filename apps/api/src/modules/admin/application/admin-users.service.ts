@@ -19,7 +19,7 @@ export class AdminUsersService {
 
   async list(query: AdminUserQuery): Promise<Paginated<AdminUserResponse>> {
     const page = toPageRequest(query);
-    const result = await this.users.page(query.search?.trim() || undefined, page);
+    const result = await this.users.page(query.search?.trim() || undefined, page, query.organizationId);
     return { items: result.items.map(AdminMapper.user), total: result.total, ...page };
   }
 

@@ -18,6 +18,8 @@ import type { Env } from '../../../config/env.schema.js';
 import { Mailer } from '../../../core/auth/mailer/mailer.port.js';
 import { AuditLogger } from '../../../core/audit/audit-logger.port.js';
 import { TransactionalManager } from '../../../core/database/transactional-manager.js';
+import { entityTag } from '../../../core/cache/cache-keys.js';
+import { CacheStore } from '../../../core/cache/cache-store.port.js';
 import { DomainError } from '../../../core/domain/domain-error.js';
 import { domainEvent } from '../../../core/events/domain-event.js';
 import { EventBus } from '../../../core/events/event-bus.port.js';
@@ -92,6 +94,7 @@ export class InvitationsService {
     private readonly members: MembersService,
     private readonly roles: RolesService,
     private readonly users: UsersService,
+    private readonly cache: CacheStore,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -239,6 +242,13 @@ export class InvitationsService {
    * opened the link sent to it). Single use.
    */
   async accept(actor: Actor, token: string): Promise<AcceptInvitationResponse> {
+    const accepted = await this.acceptInScope(actor, token);
+    // A5: an owner or admin runs all the organization's workspaces, at once.
+    if (accepted.workspaceIds.length > 0) await this.cache.invalidateTags(accepted.workspaceIds.map((id) => entityTag(id, 'access')));
+    return accepted.response;
+  }
+
+  private async acceptInScope(actor: Actor, token: string): Promise<{ response: AcceptInvitationResponse; workspaceIds: string[] }> {
     return this.inPlatform(async () => {
       const [row] = await this.query<InvitationRow>(`${SELECT} WHERE i.token_hash = $1 FOR UPDATE OF i`, [hashToken(token)]);
       if (!row) throw DomainError.notFound('Invitation');
@@ -267,7 +277,9 @@ export class InvitationsService {
       await this.query(`UPDATE invitation SET accepted_at = now(), accepted_by = $2 WHERE id = $1`, [row.id, actor.userId]);
       await this.query(`UPDATE "user" SET "emailVerified" = true WHERE id = $1 AND "emailVerified" = false`, [actor.userId]);
       await this.record(actor, row.organization_id, 'invitation.accept', { email: row.email, invitationId: row.id, workspaceId: row.workspace_id });
-      return { organizationId: row.organization_id, workspaceId: row.workspace_id };
+      const runsWorkspaces = role === 'owner' || role === 'admin';
+      const workspaceIds = runsWorkspaces ? (await this.query<{ id: string }>(`SELECT id FROM workspace WHERE organization_id = $1 LIMIT 500`, [row.organization_id])).map((workspace) => workspace.id) : [];
+      return { response: { organizationId: row.organization_id, workspaceId: row.workspace_id }, workspaceIds };
     });
   }
 

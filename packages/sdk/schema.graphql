@@ -101,6 +101,9 @@ type AdminUser {
   email: String!
   id: ID!
   name: String!
+
+  """The organizations they belong to"""
+  organizationNames: [String!]!
   platformRole: PlatformRole!
   suspended: Boolean!
   workspaceCount: Int!
@@ -118,6 +121,8 @@ type AdminWorkspace {
   id: ID!
   memberCount: Int!
   name: String!
+  organizationId: ID!
+  organizationName: String!
   ownerId: ID!
   ownerName: String!
 }
@@ -2900,6 +2905,8 @@ type Query {
   """Every organization on the platform, with its size"""
   adminOrganizations(search: String): [AdminOrganization!]!
   adminUsers(
+    """A5: only this organization"""
+    organizationId: ID
     page: Int
 
     """1 to 100"""
@@ -2907,6 +2914,8 @@ type Query {
     search: String
   ): AdminUserPage!
   adminWorkspaces(
+    """A5: only this organization"""
+    organizationId: ID
     page: Int
 
     """1 to 100"""

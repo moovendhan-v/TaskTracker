@@ -8,12 +8,16 @@ export interface AdminUserResponse {
   platformRole: PlatformRole;
   suspended: boolean;
   workspaceCount: number;
+  /** A5: the organizations they belong to, by name. */
+  organizationNames: string[];
   createdAt: string;
 }
 
 export interface AdminUserQuery extends PageQuery {
   /** Matches name or email. */
   search?: string;
+  /** A5: only people in this organization. */
+  organizationId?: string;
 }
 
 /** Super admins change these; they can't change their own account. */
@@ -28,11 +32,16 @@ export interface AdminWorkspaceResponse {
   ownerId: string;
   ownerName: string;
   memberCount: number;
+  /** A5: every workspace belongs to an organization. */
+  organizationId: string;
+  organizationName: string;
   createdAt: string;
 }
 
 export interface AdminWorkspaceQuery extends PageQuery {
   search?: string;
+  /** A5: only this organization's workspaces. */
+  organizationId?: string;
 }
 
 export interface AuditLogEntryResponse {

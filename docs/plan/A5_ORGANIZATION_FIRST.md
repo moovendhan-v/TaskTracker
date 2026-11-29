@@ -54,9 +54,16 @@ open sign-up, and each new account starts its own organization.
       owner); `workspace.organization_id` becomes NOT NULL
 - [x] Only the platform admin creates organizations; organization owners/admins create workspaces
       in their organization (onboarding no longer offers "create a workspace" to everyone)
-- [ ] Organization owners/admins administer every workspace of their organization
-- [ ] An organization home (`/o/:organizationId`): workspaces, people, invitations, settings, SSO
-- [ ] Admin console: organization column and filters for workspaces and users
+- [x] Organization owners/admins administer every workspace of their organization (all
+      permissions, member or not; held back by two-step rules like anyone; writes audited as
+      `organization_admin.workspace_write`; listed in their workspace switcher; a role change
+      counts at once)
+- [x] An organization home (`/o/:organizationId`): workspaces (open any, start new ones),
+      people, invitations, security (two-step, SSO, rename, delete), activity
+- [x] Admin console: organization column and filters for workspaces and users; organization
+      names open their home, where the platform admin acts as an owner
+- [x] Onboarding by role: the platform admin goes to Admin → Organizations, owners/admins start
+      a workspace in their organization (picking one if they run several), everyone else waits
 
 ### Phase 3: HR per organization
 - [ ] Migrate `department`, `employee_profile`, `leave_type`, `leave_request`, `leave_balance`,
