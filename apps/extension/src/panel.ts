@@ -10,7 +10,6 @@ import {
   type AnnotationTool,
   type Point,
   type Recording,
-  type ReplayEvent,
 } from '@taskflow/bug-capture';
 import {
   BUG_ENVIRONMENT_LABELS,
@@ -21,15 +20,14 @@ import {
   BUG_SEVERITIES,
   BUG_SEVERITY_LABELS,
   redactUrl,
-  type BugCaptureInput,
   type ExtensionSessionResponse,
 } from '@taskflow/shared-types';
-import { api, NotConnectedError } from './api.js';
 import type { BackgroundMessage } from './background.js';
 import { ext } from './browser.js';
 import { getConnection, type Connection } from './config.js';
 import { h, render } from './dom.js';
 import { icon, type IconName } from './icons.js';
+import { BridgeNotConnectedError, panelBridge, type CaptureCounts } from './panel-bridge.js';
 import type { Area, PageInfo, PanelMode, PanelRequest } from './inject/panel.js';
 import type { PickedElement } from '@taskflow/bug-capture';
 
@@ -62,15 +60,10 @@ interface Shot {
   thumb: string;
 }
 
-interface Counts {
-  console: number;
-  errors: number;
-  network: number;
-  failed: number;
-  actions: number;
-}
+type Counts = CaptureCounts;
 
-const tabRequest = <T>(message: PanelRequest) => ext.tabs.sendMessage<T>(tabId, message);
+const bridge = panelBridge(tabId);
+const tabRequest = <T>(message: PanelRequest) => bridge.tab<T>(message);
 const setMode = (mode: PanelMode) => tabRequest({ type: 'panel:mode', mode });
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -86,40 +79,11 @@ function button(label: string | Node, props: Record<string, unknown> = {}, iconN
   return h('button', { type: 'button', ...props }, iconName ? icon(iconName) : null, label);
 }
 
-/** Reads what the recorder on the page has captured (in the page itself; nothing is sent anywhere). */
-async function readCapture(full: boolean): Promise<{ counts: Counts; capture: BugCaptureInput | null; replay: ReplayEvent[] | null }> {
-  const [result] = await ext.scripting.executeScript({
-    target: { tabId },
-    world: 'MAIN',
-    args: [full],
-    func: ((wantAll: boolean) => {
-      const holder = window as unknown as { __taskflowCapture?: { snapshot(): { console?: { level: string }[]; network?: { status: number; error?: string | null }[]; actions?: unknown[] } }; __taskflowReplay?: { snapshot(): unknown[] } };
-      const snapshot = holder.__taskflowCapture?.snapshot() ?? null;
-      const failed = (entry: { status: number; error?: string | null }) => entry.status === 0 || entry.status >= 400 || Boolean(entry.error);
-      const counts = {
-        console: snapshot?.console?.length ?? 0,
-        errors: snapshot?.console?.filter((entry) => entry.level === 'error').length ?? 0,
-        network: snapshot?.network?.length ?? 0,
-        failed: snapshot?.network?.filter(failed).length ?? 0,
-        actions: snapshot?.actions?.length ?? 0,
-      };
-      return { counts, capture: wantAll ? snapshot : null, replay: wantAll ? (holder.__taskflowReplay?.snapshot() ?? null) : null };
-    }) as (...args: never[]) => unknown,
-  });
-  const value = (result?.result ?? null) as { counts: Counts; capture: BugCaptureInput | null; replay: ReplayEvent[] | null } | null;
-  return value ?? { counts: { console: 0, errors: 0, network: 0, failed: 0, actions: 0 }, capture: null, replay: null };
-}
+/** What the recorder on the page captured (read in the page by the background). */
+const readCapture = (full: boolean) => bridge.readCapture(full);
 
 /** The visible page, without the panel in the way. */
-async function screenshotTab(): Promise<string> {
-  const tab = await ext.tabs.get(tabId);
-  await tabRequest({ type: 'panel:hide' });
-  try {
-    return await ext.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
-  } finally {
-    await tabRequest({ type: 'panel:show' });
-  }
-}
+const screenshotTab = () => bridge.screenshot();
 
 async function crop(dataUrl: string, area: Area, ratio: number): Promise<string> {
   const image = await loadImage(dataUrl);
@@ -160,9 +124,9 @@ async function main(): Promise<void> {
   if (!connection) return fail('The extension isn’t connected to TaskFlow. Click the TaskFlow button in the toolbar to connect it.');
   let session: ExtensionSessionResponse;
   try {
-    session = await api.session();
+    session = await bridge.session();
   } catch (error) {
-    return fail(error instanceof NotConnectedError ? 'This connection was disconnected or expired. Click the TaskFlow button in the toolbar to connect again.' : error instanceof Error ? error.message : 'TaskFlow can’t be reached');
+    return fail(error instanceof BridgeNotConnectedError ? 'This connection was disconnected or expired. Click the TaskFlow button in the toolbar to connect again.' : error instanceof Error ? error.message : 'TaskFlow can’t be reached');
   }
   if (!session.projects.length) return fail('There’s no project in this workspace you can file into.');
   // Capture console, network, clicks and a replay on the page from now on (kept in the page's memory).
@@ -467,7 +431,7 @@ class Reporter {
   private async lookUpSimilar(): Promise<void> {
     const text = this.title.value.trim();
     if (text.length < 4) return render(this.similar);
-    const found = await api.similar(this.project.value, text).catch(() => []);
+    const found = await bridge.similar(this.project.value, text).catch(() => []);
     render(
       this.similar,
       found.length
@@ -560,21 +524,25 @@ class Reporter {
 
   // ── Settings ──────────────────────────────────────────────────────────────
   private async showSettings(): Promise<void> {
-    const always = await ext.permissions.contains({ origins: ALL_SITES }).catch(() => false);
+    // Chrome gives the panel the permissions API; Firefox doesn't (the background checks there).
+    const permissions = (ext as { permissions?: typeof ext.permissions }).permissions;
+    const state = (await ext.runtime.sendMessage({ type: 'alwaysCaptureState' } satisfies BackgroundMessage).catch(() => null)) as { on?: boolean } | null;
     const message = h('p', { class: 'small', role: 'status' });
-    const toggle = h('input', { type: 'checkbox', checked: always, onchange: async (event: Event) => {
-      const on = (event.target as HTMLInputElement).checked;
+    const toggle = h('input', { type: 'checkbox', checked: Boolean(state?.on), onchange: async (event: Event) => {
+      const box = event.target as HTMLInputElement;
+      const on = box.checked;
       try {
-        if (on && !(await ext.permissions.request({ origins: ALL_SITES }))) {
-          (event.target as HTMLInputElement).checked = false;
+        if (on && permissions && !(await permissions.request({ origins: ALL_SITES }))) {
+          box.checked = false;
           return;
         }
-        await ext.runtime.sendMessage({ type: 'setAlwaysCapture', on } satisfies BackgroundMessage);
-        if (!on) await ext.permissions.remove({ origins: ALL_SITES });
+        const result = (await ext.runtime.sendMessage({ type: 'setAlwaysCapture', on } satisfies BackgroundMessage)) as { ok: boolean; error?: string };
+        if (!result.ok) throw new Error(result.error ?? 'Could not change it');
+        if (!on && permissions) await permissions.remove({ origins: ALL_SITES }).catch(() => false);
         render(message, on ? 'Capturing on every site from the next page load.' : 'Turned off.');
-      } catch {
-        (event.target as HTMLInputElement).checked = !on;
-        render(message, h('span', { class: 'error' }, 'Turn this on from the extension’s popup instead (your browser didn’t allow it here).'));
+      } catch (error) {
+        box.checked = !on;
+        render(message, h('span', { class: 'error' }, error instanceof Error ? error.message : 'Could not change it'));
       }
     } });
     render(
@@ -586,9 +554,9 @@ class Reporter {
         h('div', { class: 'card stack' }, h('strong', {}, this.session.workspace.name), h('p', { class: 'small muted' }, `${this.session.user.name} · ${new URL(this.connection.server).host}`)),
         h('label', { class: 'row small card' }, toggle, h('span', { class: 'grow' }, h('strong', {}, 'Capture on every site'), h('br'), h('span', { class: 'muted' }, 'Console, network, clicks and a replay are kept in memory on every page, so they’re there when a bug happens. Nothing is sent unless you file a report.'))),
         message,
-        button('Open TaskFlow', { onclick: () => void ext.tabs.create({ url: this.connection.server }) }, 'external'),
+        button('Open TaskFlow', { onclick: () => void bridge.open(this.connection.server) }, 'external'),
         button('Disconnect this browser', { class: 'danger', onclick: async () => {
-          await api.disconnect();
+          await bridge.disconnect();
           await tabRequest({ type: 'panel:close' });
         } }),
       ),
@@ -618,7 +586,7 @@ class Reporter {
       const manual = this.steps.value.split('\n').map((line) => line.trim()).filter(Boolean).slice(0, BUG_LIMITS.steps);
       if (this.element) manual.push(`Look at “${this.element.description}” (${this.element.selector})`.slice(0, BUG_LIMITS.stepText));
       const description = [this.description.value.trim(), this.quote ? `> ${this.quote.replace(/\n/g, ' ')}` : ''].filter(Boolean).join('\n\n').slice(0, BUG_LIMITS.text);
-      const bug = await api.report({
+      const bug = await bridge.report({
         spaceId: this.project.value,
         title: this.title.value.trim(),
         description: description || null,
@@ -635,7 +603,7 @@ class Reporter {
       const problems: string[] = [];
       const upload = async (what: string, file: Blob, name: string) => {
         render(this.status, `Uploading the ${what}…`);
-        const result = await api.upload(bug.taskId, file, name).catch((error: unknown) => ({ attachment: null, error: error instanceof Error ? error.message : 'failed' }));
+        const result = await bridge.upload(bug.taskId, file, name).catch((error: unknown) => ({ attachment: null, error: error instanceof Error ? error.message : 'failed' }));
         if (result.error) problems.push(`${what}: ${result.error}`);
       };
       for (const [index, shot] of this.shots.entries()) await upload(shot.label.toLowerCase(), await annotatedPng(shot), `${shot.label.toLowerCase()}-${stamp}-${index + 1}.png`);
@@ -647,7 +615,7 @@ class Reporter {
       this.done(bug.number, bug.taskId, bug.title, `${this.connection.server}${bug.url}`, problems);
     } catch (error) {
       if (submit) submit.disabled = false;
-      render(this.status, h('span', { class: 'error' }, error instanceof NotConnectedError ? 'The connection was disconnected. Connect again from the toolbar button, then file.' : error instanceof Error ? error.message : 'Filing failed'));
+      render(this.status, h('span', { class: 'error' }, error instanceof BridgeNotConnectedError ? 'The connection was disconnected. Connect again from the toolbar button, then file.' : error instanceof Error ? error.message : 'Filing failed'));
     }
   }
 
@@ -656,7 +624,7 @@ class Reporter {
     const prompt = h('pre', { class: 'prompt', 'data-testid': 'ai-prompt' }, 'Building the prompt…');
     const copyState = h('span', {}, 'Copy prompt for AI');
     let text = '';
-    void api
+    void bridge
       .fixContext(taskId)
       .then((value) => {
         text = value;
@@ -671,7 +639,7 @@ class Reporter {
         { class: 'body stack' },
         h('h1', { class: 'title' }, title),
         problems.length ? h('div', { class: 'notice error small' }, icon('alert'), h('p', {}, `Some files didn’t upload (${problems.join('; ')}). Add them on the task.`)) : null,
-        h('div', { class: 'row' }, button('Open in TaskFlow', { class: 'primary', onclick: () => void ext.tabs.create({ url: link }) }, 'external'), button('Report another', { onclick: () => location.reload() })),
+        h('div', { class: 'row' }, button('Open in TaskFlow', { class: 'primary', onclick: () => void bridge.open(link) }, 'external'), button('Report another', { onclick: () => location.reload() })),
         h(
           'section',
           { class: 'card stack ai', 'aria-label': 'Fix with AI' },
