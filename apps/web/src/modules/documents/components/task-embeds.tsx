@@ -6,6 +6,7 @@ import { UserAvatar } from '@/components/common/user-avatar';
 import { useCurrentUser } from '@/core/auth/use-current-user';
 import { StatusPill } from '@/components/kit/status-pill';
 import { cn } from '@/lib/cn';
+import { usePendingCaret } from '@/lib/use-pending-caret';
 import { formatNumericDate } from '@/lib/periods';
 import { useMemberName } from '@/modules/members';
 import { tasksApi, useOpenTask, useTaskSearch } from '@/modules/tasks';
@@ -194,6 +195,7 @@ export function TaskMentionTextarea({
 }) {
   const workspaceId = useDocWorkspace();
   const ref = useRef<HTMLTextAreaElement | null>(null);
+  const placeCaret = usePendingCaret(ref);
   // Closes suggestions a moment after blur; cancelled when focus comes back, so a quick
   // click away and back doesn't close suggestions that were just opened.
   const closeTimer = useRef<number | undefined>(undefined);
@@ -220,8 +222,7 @@ export function TaskMentionTextarea({
     const next = `${value.slice(0, mention.start)}#${task.number} ${value.slice(caret)}`;
     onValueChange(next);
     setMention(null);
-    const position = mention.start + String(task.number).length + 2;
-    requestAnimationFrame(() => element.setSelectionRange(position, position));
+    placeCaret(mention.start + String(task.number).length + 2);
   };
 
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
