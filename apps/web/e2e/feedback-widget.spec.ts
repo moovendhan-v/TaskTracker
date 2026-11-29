@@ -110,7 +110,9 @@ test('the widget on another site files a report with that page’s errors', asyn
   });
   await new Promise<void>((resolve) => shopServer!.listen(SHOP_PORT, '127.0.0.1', resolve));
 
-  const shop = await context.newPage();
+  // A visitor's own browser: no test-only X-Forwarded-For, which a cross-origin preflight would refuse.
+  const visitorContext = await context.browser()!.newContext({ viewport: { width: 1280, height: 860 } });
+  const shop = await visitorContext.newPage();
   await shop.goto(`${SHOP_ORIGIN}/__shop`);
   const launcher = shop.getByRole('button', { name: 'Report a problem' });
   await expect(launcher).toBeVisible();
@@ -138,7 +140,7 @@ test('the widget on another site files a report with that page’s errors', asyn
   const capture = (await graphql<{ bugCapture: string }>('query($w: ID!, $t: ID!) { bugCapture(workspaceId: $w, taskId: $t) }', { w: workspaceId, t: bugs[0]!.taskId })).bugCapture;
   expect(capture).not.toContain('sk_live_abcdef1234567890');
   expect(capture).toContain('gateway down');
-  await shop.close();
+  await visitorContext.close();
 });
 
 test('the feedback page takes a report from someone signed out, who follows it with their link', async ({ browser }) => {

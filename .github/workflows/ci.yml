@@ -36,6 +36,9 @@ jobs:
         run: |
           pnpm sdk:generate
           git diff --exit-code -- packages/sdk || (echo "::error::Run 'pnpm sdk:generate' and commit the result." && exit 1)
+      # Libraries other packages import through their built types (dist/).
+      - name: Build workspace libraries
+        run: pnpm --filter @taskflow/bug-capture build
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
