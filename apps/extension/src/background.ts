@@ -1,6 +1,7 @@
 import { browserName, ext, type Tab } from './browser.js';
 import { clearPending, getConnection, getPending, normalizeServer, PENDING_TTL_MS, saveConnection, savePending } from './config.js';
-import { api } from './api.js';
+import { api, NotConnectedError } from './api.js';
+import { fromBase64, type CaptureRead, type PanelCall, type PanelReply } from './panel-bridge.js';
 import { challengeFor, createVerifier } from './pkce.js';
 import type { PanelRequest } from './inject/panel.js';
 
@@ -12,7 +13,9 @@ export type BackgroundMessage =
   | { type: 'finishConnect' }
   | { type: 'startCapture'; tabId: number }
   | { type: 'togglePanel'; tabId: number }
-  | { type: 'setAlwaysCapture'; on: boolean };
+  | { type: 'setAlwaysCapture'; on: boolean }
+  | { type: 'alwaysCaptureState' }
+  | { type: 'panelCall'; tabId: number; call: PanelCall };
 
 /** Swaps the verifier for the token once the person allowed the connection in TaskFlow. */
 async function finishConnect(): Promise<'connected' | 'pending' | 'none'> {
@@ -51,6 +54,10 @@ async function startCapture(tabId: number): Promise<void> {
 
 /** Always-on capture: the recorder starts with every page, before its own scripts. Needs access to all sites, asked for in the popup. */
 async function setAlwaysCapture(on: boolean): Promise<void> {
+  // Firefox's panel can't ask for access itself: say where to grant it.
+  if (on && !(await ext.permissions.contains({ origins: ['http://*/*', 'https://*/*'] }))) {
+    throw new Error(`Allow TaskFlow to access all websites first: ${browserName() === 'Firefox' ? 'about:addons → TaskFlow bug reporter → Permissions' : 'the extension’s site access settings'}, then turn this on again.`);
+  }
   const registered = await ext.scripting.getRegisteredContentScripts({ ids: [ALWAYS_ID] });
   if (registered.length) await ext.scripting.unregisterContentScripts({ ids: [ALWAYS_ID] });
   if (on) await ext.scripting.registerContentScripts([{ id: ALWAYS_ID, matches: ['http://*/*', 'https://*/*'], js: ['inject/recorder.js'], runAt: 'document_start', world: 'MAIN', persistAcrossSessions: true }]);
@@ -85,9 +92,89 @@ async function onAction(tab: Tab): Promise<void> {
   });
 }
 
-ext.runtime.onMessage.addListener((message, _sender, respond) => {
+/** What the recorder on the page captured (read in the page; nothing is sent anywhere by this). */
+async function readCapture(tabId: number, full: boolean): Promise<CaptureRead> {
+  const [result] = await ext.scripting.executeScript({
+    target: { tabId },
+    world: 'MAIN',
+    args: [full],
+    func: ((wantAll: boolean) => {
+      const holder = window as unknown as { __taskflowCapture?: { snapshot(): { console?: { level: string }[]; network?: { status: number; error?: string | null }[]; actions?: unknown[] } }; __taskflowReplay?: { snapshot(): unknown[] } };
+      const snapshot = holder.__taskflowCapture?.snapshot() ?? null;
+      const failed = (entry: { status: number; error?: string | null }) => entry.status === 0 || entry.status >= 400 || Boolean(entry.error);
+      const counts = {
+        console: snapshot?.console?.length ?? 0,
+        errors: snapshot?.console?.filter((entry) => entry.level === 'error').length ?? 0,
+        network: snapshot?.network?.length ?? 0,
+        failed: snapshot?.network?.filter(failed).length ?? 0,
+        actions: snapshot?.actions?.length ?? 0,
+      };
+      return { counts, capture: wantAll ? snapshot : null, replay: wantAll ? (holder.__taskflowReplay?.snapshot() ?? null) : null };
+    }) as (...args: never[]) => unknown,
+  });
+  const value = result?.result as CaptureRead | null | undefined;
+  return value ?? { counts: { console: 0, errors: 0, network: 0, failed: 0, actions: 0 }, capture: null, replay: null };
+}
+
+/** The visible page, with the panel stepped aside for the capture. */
+async function screenshot(tabId: number): Promise<string> {
+  const tab = await ext.tabs.get(tabId);
+  await ext.tabs.sendMessage(tabId, { type: 'panel:hide' } satisfies PanelRequest);
+  try {
+    return await ext.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+  } finally {
+    await ext.tabs.sendMessage(tabId, { type: 'panel:show' } satisfies PanelRequest);
+  }
+}
+
+/** Does what the side panel asks, for the tab it's shown on (see panel-bridge.ts). */
+async function panelCall(tabId: number, call: PanelCall): Promise<unknown> {
+  switch (call.name) {
+    case 'relay':
+      return ext.tabs.sendMessage(tabId, call.request);
+    case 'screenshot':
+      return screenshot(tabId);
+    case 'readCapture':
+      return readCapture(tabId, call.full);
+    case 'session':
+      return api.session();
+    case 'similar':
+      return api.similar(call.spaceId, call.title);
+    case 'report':
+      return api.report(call.input);
+    case 'upload':
+      return api.upload(call.taskId, fromBase64(call.base64, call.mimeType), call.fileName);
+    case 'fixContext':
+      return api.fixContext(call.taskId);
+    case 'disconnect':
+      return api.disconnect();
+    case 'open':
+      // Only TaskFlow links: the panel opens its own reports and TaskFlow itself.
+      {
+        const server = (await getConnection())?.server;
+        if (!server || (call.url !== server && !call.url.startsWith(`${server}/`))) throw new Error('Not a TaskFlow link');
+        await ext.tabs.create({ url: call.url });
+        return undefined;
+      }
+  }
+}
+
+ext.runtime.onMessage.addListener((message, sender, respond) => {
+  const typed = message as BackgroundMessage;
+  if (typed?.type === 'panelCall') {
+    // Only from the extension's own panel page, for the tab it's shown on.
+    const from = sender as { url?: string; tab?: Tab };
+    if (!from.url?.startsWith(ext.runtime.getURL('panel.html')) || (from.tab?.id !== undefined && from.tab.id !== typed.tabId)) {
+      respond({ ok: false, error: 'Not allowed' } satisfies PanelReply);
+      return false;
+    }
+    panelCall(typed.tabId, typed.call).then(
+      (value) => respond({ ok: true, value: value ?? null } satisfies PanelReply),
+      (error: unknown) => respond({ ok: false, error: error instanceof Error ? error.message : String(error), notConnected: error instanceof NotConnectedError } satisfies PanelReply),
+    );
+    return true;
+  }
   const run = async () => {
-    const typed = message as BackgroundMessage;
     switch (typed.type) {
       case 'connect':
         await connect(typed.server);
@@ -103,6 +190,10 @@ ext.runtime.onMessage.addListener((message, _sender, respond) => {
       case 'setAlwaysCapture':
         await setAlwaysCapture(typed.on);
         return { ok: true };
+      case 'alwaysCaptureState':
+        return { ok: true, on: (await ext.scripting.getRegisteredContentScripts({ ids: [ALWAYS_ID] })).length > 0 };
+      default:
+        return { ok: false, error: 'Unknown request' };
     }
   };
   run().then(respond, (error: unknown) => respond({ ok: false, error: error instanceof Error ? error.message : String(error) }));
