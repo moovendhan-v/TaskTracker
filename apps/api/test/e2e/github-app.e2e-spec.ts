@@ -19,13 +19,18 @@ const UPDATE_TASK = 'mutation($w: ID!, $t: ID!, $input: UpdateTaskInput!) { upda
 const CREATE_ISSUE = 'mutation($w: ID!, $t: ID!, $c: ID!) { createGithubIssue(workspaceId: $w, taskId: $t, connectionId: $c) { number url closed pending repo } }';
 const ISSUES = 'query($w: ID!, $t: ID!) { taskGithubIssues(workspaceId: $w, taskId: $t) { number closed pending lastError } }';
 
-async function eventually<T>(read: () => Promise<T>, accept: (value: T) => boolean, timeoutMs = 15_000): Promise<T> {
+/**
+ * Polls until `accept` passes: quickly at first, then backing off to once a second. The API allows
+ * a user 120 requests a minute, so a slow sync polled every 250 ms all along (with the test's other
+ * calls) was refused as too many requests; a fixed second made the quick cases slow instead.
+ */
+async function eventually<T>(read: () => Promise<T>, accept: (value: T) => boolean, timeoutMs = 30_000): Promise<T> {
   const end = Date.now() + timeoutMs;
-  for (;;) {
+  for (let attempt = 0; ; attempt += 1) {
     const value = await read();
     if (accept(value)) return value;
     if (Date.now() > end) throw new Error(`Timed out; last value: ${JSON.stringify(value)}`);
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise((resolve) => setTimeout(resolve, Math.min(1_000, 200 * 1.5 ** attempt)));
   }
 }
 
@@ -116,7 +121,7 @@ describe('GitHub App sync', () => {
 
     github.pull('acme/app', { number: 6, title: `TF-${fresh.number}: fresh work` });
     await eventually(() => task(fresh.id), (value) => value.status.name === 'In review');
-    github.pull('acme/app', { number: 6, state: 'closed', merged: true });
+    github.pull('acme/app', { number: 6, title: `TF-${fresh.number}: fresh work`, state: 'closed', merged: true });
     await eventually(() => task(fresh.id), (value) => value.status.name === 'Done');
   });
 

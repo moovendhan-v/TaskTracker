@@ -64,6 +64,9 @@ export function MentionTextarea({
 }) {
   const { data: members = [] } = useMembers(workspaceId);
   const field = useRef<HTMLTextAreaElement | null>(null);
+  // Closes the suggestions a moment after the box loses focus (so a click on one still lands);
+  // cancelled when focus comes back, or a quick click away and back would close fresh suggestions.
+  const closeTimer = useRef<number | undefined>(undefined);
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
   const [index, setIndex] = useState(0);
   const query = mention?.query.toLowerCase() ?? '';
@@ -113,12 +116,16 @@ export function MentionTextarea({
         aria-expanded={options.length > 0}
         aria-autocomplete="list"
         onChange={(event) => {
+          window.clearTimeout(closeTimer.current);
           onChange(event.target.value);
           setMention(personAt(event.target.value, event.target.selectionStart ?? event.target.value.length));
           setIndex(0);
         }}
         onKeyDown={keys}
-        onBlur={() => setTimeout(() => setMention(null), 150)}
+        onFocus={() => window.clearTimeout(closeTimer.current)}
+        onBlur={() => {
+          closeTimer.current = window.setTimeout(() => setMention(null), 150);
+        }}
       />
       {options.length ? (
         <ul role="listbox" aria-label="People" className="absolute bottom-full left-0 z-30 mb-1 w-64 overflow-hidden rounded-lg border bg-popover p-1 text-sm shadow-popover">
