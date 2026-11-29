@@ -25,13 +25,13 @@ await build({
     modulePreload: false,
     sourcemap: false,
     rollupOptions: {
-      input: { popup: resolve(src, 'popup.html'), report: resolve(src, 'report.html'), background: resolve(src, 'background.ts') },
+      input: { popup: resolve(src, 'popup.html'), panel: resolve(src, 'panel.html'), background: resolve(src, 'background.ts') },
       output: { entryFileNames: '[name].js', chunkFileNames: 'chunks/[name]-[hash].js', assetFileNames: 'assets/[name]-[hash][extname]' },
     },
   },
 });
 
-for (const name of ['recorder', 'picker']) {
+for (const name of ['recorder', 'panel']) {
   await build({
     root: src,
     logLevel: 'warn',
@@ -67,7 +67,11 @@ const common = {
   short_name: 'TaskFlow',
   version,
   description,
-  action: { default_popup: 'popup.html', default_title: 'Report a bug to TaskFlow' },
+  // No default popup: once connected, the button opens the reporter's side panel on the page.
+  action: { default_title: 'Report a bug to TaskFlow (Alt+Shift+B)' },
+  commands: { _execute_action: { suggested_key: { default: 'Alt+Shift+B' }, description: 'Open or close the bug reporter' } },
+  // The panel is an extension page shown in a frame on the page being reported.
+  web_accessible_resources: [{ resources: ['panel.html', 'panel.js', 'chunks/*', 'assets/*'], matches: ['http://*/*', 'https://*/*'] }],
   // activeTab: screenshot and read the page you report on, only when you click the extension.
   permissions: ['activeTab', 'scripting', 'storage', 'alarms'],
   // Your TaskFlow address, and (only if you turn on "capture on every site") all sites.

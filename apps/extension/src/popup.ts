@@ -96,10 +96,10 @@ async function showConnected(): Promise<void> {
   const capturing = await isCapturing(tab);
   const always = await ext.permissions.contains({ origins: ALL_SITES });
 
-  const start = (pick: boolean) => async () => {
+  const openPanel = async () => {
     if (!tab?.id) return;
-    const result = await send({ type: 'report', tabId: tab.id, windowId: tab.windowId, pick });
-    if (!result.ok) render(app, message(result.error ?? 'Could not capture this page', 'error'));
+    const result = await send({ type: 'togglePanel', tabId: tab.id });
+    if (!result.ok) render(app, message(result.error ?? 'Could not open the reporter on this page', 'error'));
     else window.close();
   };
   const startCapture = async () => {
@@ -123,8 +123,8 @@ async function showConnected(): Promise<void> {
       ? h(
           'div',
           { class: 'stack' },
-          h('button', { class: 'primary block', onclick: start(false) }, '📸  Report a bug on this page'),
-          h('button', { class: 'block', onclick: start(true) }, '🎯  Point at the broken element, then report'),
+          h('button', { class: 'primary block', onclick: openPanel }, 'Open the bug reporter on this page'),
+          h('p', { class: 'muted small' }, 'Next time, just click the TaskFlow button (or press Alt+Shift+B): the reporter opens at the side of the page.'),
           capturing
             ? h('p', { class: 'row small' }, h('span', { class: 'dot live' }), 'Capturing console, network and clicks on this tab')
             : h('button', { class: 'block', onclick: startCapture }, '⏺  Capture console & network on this tab'),

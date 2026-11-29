@@ -1,9 +1,8 @@
-import type { BugCaptureInput } from '@taskflow/shared-types';
-import { browserName, ext } from './browser.js';
-import { clearPending, getPending, normalizeServer, PENDING_TTL_MS, saveConnection, savePending } from './config.js';
+import { browserName, ext, type Tab } from './browser.js';
+import { clearPending, getConnection, getPending, normalizeServer, PENDING_TTL_MS, saveConnection, savePending } from './config.js';
 import { api } from './api.js';
 import { challengeFor, createVerifier } from './pkce.js';
-import type { Draft, PickedElement } from './draft.js';
+import type { PanelRequest } from './inject/panel.js';
 
 const FINISH_ALARM = 'finish-connect';
 const ALWAYS_ID = 'taskflow-always-capture';
@@ -12,7 +11,7 @@ export type BackgroundMessage =
   | { type: 'connect'; server: string }
   | { type: 'finishConnect' }
   | { type: 'startCapture'; tabId: number }
-  | { type: 'report'; tabId: number; windowId: number; pick: boolean }
+  | { type: 'togglePanel'; tabId: number }
   | { type: 'setAlwaysCapture'; on: boolean };
 
 /** Swaps the verifier for the token once the person allowed the connection in TaskFlow. */
@@ -57,53 +56,33 @@ async function setAlwaysCapture(on: boolean): Promise<void> {
   if (on) await ext.scripting.registerContentScripts([{ id: ALWAYS_ID, matches: ['http://*/*', 'https://*/*'], js: ['inject/recorder.js'], runAt: 'document_start', world: 'MAIN', persistAcrossSessions: true }]);
 }
 
-async function pick(tabId: number): Promise<PickedElement | null> {
-  await ext.scripting.executeScript({ target: { tabId }, world: 'MAIN', files: ['inject/picker.js'] });
-  const [result] = await ext.scripting.executeScript({
-    target: { tabId },
-    world: 'MAIN',
-    func: () => (window as unknown as { __taskflowPick?: Promise<PickedElement | null> }).__taskflowPick ?? Promise.resolve(null),
-  });
-  return result?.result ?? null;
+const capturable = (url: string | undefined) => /^https?:/.test(url ?? '');
+
+/** Opens or closes the reporter's side panel on a tab (and starts capturing there, in memory). */
+async function togglePanel(tabId: number): Promise<void> {
+  await ext.scripting.executeScript({ target: { tabId }, files: ['inject/panel.js'] });
+  await ext.tabs.sendMessage(tabId, { type: 'panel:toggle', tabId } satisfies PanelRequest);
 }
 
-/** Screenshot, page details and whatever was captured, saved as a draft; the report page opens on it. */
-async function report(tabId: number, windowId: number, withPick: boolean): Promise<void> {
-  const element = withPick ? await pick(tabId) : null;
-  // After picking, let the highlight go before the screenshot.
-  if (withPick) await new Promise((resolve) => setTimeout(resolve, 150));
-  const screenshot = await ext.tabs.captureVisibleTab(windowId, { format: 'png' });
-  const [page] = await ext.scripting
-    .executeScript({
-      target: { tabId },
-      world: 'MAIN',
-      func: () => ({
-        url: location.href,
-        title: document.title,
-        viewport: `${window.innerWidth}x${window.innerHeight}`,
-        devicePixelRatio: window.devicePixelRatio,
-        userAgent: navigator.userAgent,
-        capture: (window as unknown as { __taskflowCapture?: { snapshot(): unknown } }).__taskflowCapture?.snapshot() ?? null,
-        replay: (window as unknown as { __taskflowReplay?: { snapshot(): unknown[] } }).__taskflowReplay?.snapshot() ?? null,
-      }),
-    })
-    .catch(() => [undefined]);
-  const info = page?.result;
-  const draft: Draft = {
-    id: crypto.randomUUID(),
-    createdAt: Date.now(),
-    screenshot,
-    pageUrl: info?.url ?? null,
-    pageTitle: info?.title ?? null,
-    viewport: info?.viewport ?? null,
-    devicePixelRatio: info?.devicePixelRatio ?? 1,
-    userAgent: info?.userAgent ?? navigator.userAgent,
-    capture: (info?.capture as BugCaptureInput | null) ?? null,
-    replay: Array.isArray(info?.replay) && info.replay.length > 1 ? (info.replay as Draft['replay']) : null,
-    element,
-  };
-  await ext.storage.session.set({ [`draft:${draft.id}`]: draft });
-  await ext.tabs.create({ url: ext.runtime.getURL(`report.html?draft=${draft.id}`) });
+/**
+ * The toolbar button: connected, it toggles the side panel on the page; not connected (or on a
+ * page that can't be captured, like the new tab page), it opens the popup instead.
+ */
+async function syncPopup(): Promise<void> {
+  await ext.action.setPopup({ popup: (await getConnection()) ? '' : 'popup.html' });
+}
+
+async function onAction(tab: Tab): Promise<void> {
+  if (tab.id === undefined) return;
+  if (!capturable(tab.url) || !(await getConnection())) {
+    await ext.action.setPopup({ tabId: tab.id, popup: 'popup.html' });
+    await ext.action.openPopup?.().catch(() => undefined);
+    return;
+  }
+  await togglePanel(tab.id).catch(async () => {
+    await ext.action.setPopup({ tabId: tab.id!, popup: 'popup.html' });
+    await ext.action.openPopup?.().catch(() => undefined);
+  });
 }
 
 ext.runtime.onMessage.addListener((message, _sender, respond) => {
@@ -118,8 +97,8 @@ ext.runtime.onMessage.addListener((message, _sender, respond) => {
       case 'startCapture':
         await startCapture(typed.tabId);
         return { ok: true };
-      case 'report':
-        await report(typed.tabId, typed.windowId, typed.pick);
+      case 'togglePanel':
+        await togglePanel(typed.tabId);
         return { ok: true };
       case 'setAlwaysCapture':
         await setAlwaysCapture(typed.on);
@@ -133,3 +112,11 @@ ext.runtime.onMessage.addListener((message, _sender, respond) => {
 ext.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === FINISH_ALARM) void finishConnect();
 });
+
+ext.action.onClicked.addListener((tab) => void onAction(tab));
+ext.runtime.onInstalled.addListener(() => void syncPopup());
+ext.runtime.onStartup.addListener(() => void syncPopup());
+ext.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && 'connection' in changes) void syncPopup();
+});
+void syncPopup();
