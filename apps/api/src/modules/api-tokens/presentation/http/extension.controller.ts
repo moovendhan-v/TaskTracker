@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, UnauthorizedException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { TASK_UPLOAD_MAX_BYTES, type ApiTokenScope, type BugResponse, type ExtensionSessionResponse, type Permission, type SimilarBugResponse, type TaskUploadResult, type TaskUploadTicket } from '@taskflow/shared-types';
+import { COMMENT_BODY_MAX, redactText, TASK_UPLOAD_MAX_BYTES, type ApiTokenScope, type CommentResponse, type BugResponse, type ExtensionSessionResponse, type Permission, type SimilarBugResponse, type TaskUploadResult, type TaskUploadTicket } from '@taskflow/shared-types';
 import { IsInt, IsNotEmpty, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 import type { Request } from 'express';
 import { AccessService } from '../../../../core/access/access.service.js';
@@ -10,6 +10,7 @@ import { Public } from '../../../../core/http/decorators/public.decorator.js';
 import type { Actor, WorkspaceAccess } from '../../../../core/http/types/authenticated-request.js';
 import { TaskAttachmentsService } from '../../../attachments/application/task-attachments.service.js';
 import { BugsService } from '../../../bugs/application/bugs.service.js';
+import { CommentsService } from '../../../comments/application/comments.service.js';
 import { parseCapture } from '../../../bugs/presentation/graphql/bugs.resolver.js';
 import { ReportBugInput } from '../../../bugs/presentation/graphql/bugs.types.js';
 import { SpacesService } from '../../../spaces/application/spaces.service.js';
@@ -26,6 +27,10 @@ class ExchangeBody {
 class UploadBody {
   @IsString() @IsNotEmpty() @MaxLength(255) fileName: string;
   @IsInt() @Min(1) @Max(TASK_UPLOAD_MAX_BYTES) size: number;
+}
+
+class CommentBody {
+  @IsString() @IsNotEmpty() @MaxLength(COMMENT_BODY_MAX) body: string;
 }
 
 class SimilarQuery {
@@ -56,6 +61,7 @@ export class ExtensionController {
     private readonly bugs: BugsService,
     private readonly attachments: TaskAttachmentsService,
     private readonly spaces: SpacesService,
+    private readonly comments: CommentsService,
   ) {}
 
   /** Swaps the PKCE verifier for the token once the person approved the connection in TaskFlow. */
@@ -106,6 +112,22 @@ export class ExtensionController {
   async fixContext(@Param('taskId', new ParseUUIDPipe({ version: '4' })) taskId: string, @Req() request: Request): Promise<{ prompt: string }> {
     const connection = await this.connect(request, 'bugs:read', ['task.view']);
     return { prompt: await this.inScope(connection, () => this.bugs.fixContext(connection.access, taskId)) };
+  }
+
+  /**
+   * More about a report that already exists (the reporter chose "Add to #n" over filing a
+   * duplicate): their words go on it as a comment, redacted like report text. Bug reports only.
+   */
+  @Post('bugs/:taskId/comments')
+  @HttpCode(201)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async comment(@Param('taskId', new ParseUUIDPipe({ version: '4' })) taskId: string, @Body() input: CommentBody, @Req() request: Request): Promise<Pick<CommentResponse, 'id'>> {
+    const connection = await this.connect(request, 'bugs:write', ['task.update']);
+    return this.inScope(connection, async () => {
+      await this.bugs.get(connection.access, taskId);
+      const created = await this.comments.create(connection.actor, connection.owner.workspaceId, taskId, { body: redactText(input.body) });
+      return { id: created.id };
+    }, true);
   }
 
   @Post('bugs/:taskId/uploads')

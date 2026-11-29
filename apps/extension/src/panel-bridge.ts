@@ -19,6 +19,7 @@ export type PanelCall =
   | { name: 'report'; input: Omit<ReportBugRequest, 'capture'> & { captureJson: string | null } }
   | { name: 'upload'; taskId: string; fileName: string; mimeType: string; base64: string }
   | { name: 'fixContext'; taskId: string }
+  | { name: 'comment'; taskId: string; body: string }
   | { name: 'disconnect' }
   | { name: 'open'; url: string };
 
@@ -73,6 +74,7 @@ export function panelBridge(tabId: number) {
     report: (input: Omit<ReportBugRequest, 'capture'> & { captureJson: string | null }) => call<BugResponse & { url: string }>(tabId, { name: 'report', input }),
     upload: async (taskId: string, file: Blob, fileName: string) => call<TaskUploadResult>(tabId, { name: 'upload', taskId, fileName, mimeType: file.type, base64: await toBase64(file) }),
     fixContext: (taskId: string) => call<string>(tabId, { name: 'fixContext', taskId }),
+    comment: (taskId: string, body: string) => call<{ id: string }>(tabId, { name: 'comment', taskId, body }),
     disconnect: () => call<void>(tabId, { name: 'disconnect' }),
     open: (url: string) => call<void>(tabId, { name: 'open', url }),
   };

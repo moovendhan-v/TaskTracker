@@ -146,6 +146,8 @@ async function panelCall(tabId: number, call: PanelCall): Promise<unknown> {
       return api.upload(call.taskId, fromBase64(call.base64, call.mimeType), call.fileName);
     case 'fixContext':
       return api.fixContext(call.taskId);
+    case 'comment':
+      return api.comment(call.taskId, call.body);
     case 'disconnect':
       return api.disconnect();
     case 'open':

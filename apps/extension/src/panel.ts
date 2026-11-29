@@ -10,6 +10,7 @@ import {
   type AnnotationTool,
   type Point,
   type Recording,
+  type ReplayEvent,
 } from '@taskflow/bug-capture';
 import {
   BUG_ENVIRONMENT_LABELS,
@@ -19,8 +20,10 @@ import {
   BUG_LIMITS,
   BUG_SEVERITIES,
   BUG_SEVERITY_LABELS,
+  COMMENT_BODY_MAX,
   redactUrl,
   type ExtensionSessionResponse,
+  type SimilarBugResponse,
 } from '@taskflow/shared-types';
 import type { BackgroundMessage } from './background.js';
 import { ext } from './browser.js';
@@ -475,7 +478,26 @@ class Reporter {
     render(
       this.similar,
       found.length
-        ? h('div', { class: 'notice warn small' }, icon('layers'), h('div', {}, h('strong', {}, 'Similar reports already exist'), ...found.slice(0, 3).map((bug) => h('p', {}, `#${bug.number} ${bug.title} · ${Math.round(bug.score * 100)}% alike`))))
+        ? h(
+            'div',
+            { class: 'notice warn small', role: 'region', 'aria-label': 'Similar reports' },
+            icon('layers'),
+            h(
+              'div',
+              { class: 'grow stack similar' },
+              h('strong', {}, 'Similar reports already exist'),
+              h('p', { class: 'tiny muted' }, 'Add what you captured to one of them instead of filing a duplicate.'),
+              ...found.slice(0, 3).map((bug) =>
+                h(
+                  'div',
+                  { class: 'similar-row' },
+                  h('span', { class: 'grow' }, `#${bug.number} ${bug.title} · ${Math.round(bug.score * 100)}% alike`),
+                  button('Open', { class: 'small', 'aria-label': `Open #${bug.number}`, onclick: () => void bridge.open(this.bugLink(bug.taskId)) }, 'external'),
+                  button(`Add to #${bug.number}`, { class: 'small primary', onclick: () => void this.addTo(bug) }),
+                ),
+              ),
+            ),
+          )
         : null,
     );
   }
@@ -639,27 +661,74 @@ class Reporter {
         context: { pageUrl: redactUrl(this.page.url), browser, os, viewport: this.page.viewport, userAgent: this.page.userAgent.slice(0, 500) },
         captureJson: this.includeDiagnostics.checked && capture ? JSON.stringify(capture) : null,
       });
-      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-      const problems: string[] = [];
-      const upload = async (what: string, file: Blob, name: string) => {
-        render(this.status, `Uploading the ${what}…`);
-        const result = await bridge.upload(bug.taskId, file, name).catch((error: unknown) => ({ attachment: null, error: error instanceof Error ? error.message : 'failed' }));
-        if (result.error) problems.push(`${what}: ${result.error}`);
-      };
-      for (const [index, shot] of this.shots.entries()) await upload(shot.label.toLowerCase(), await annotatedPng(shot), `${shot.label.toLowerCase()}-${stamp}-${index + 1}.png`);
-      if (this.includeReplay.checked && replay && replay.length > 1) {
-        const file = replayFile(replay);
-        if (file) await upload('session replay', file, file.name);
-      }
-      if (this.video) await upload('recording', this.video.blob, `recording-${stamp}.${this.video.blob.type.includes('mp4') ? 'mp4' : 'webm'}`);
-      this.done(bug.number, bug.taskId, bug.title, `${this.connection.server}${bug.url}`, problems);
+      const problems = await this.uploadEvidence(bug.taskId, replay);
+      this.done(`Filed #${bug.number}`, bug.taskId, bug.title, `${this.connection.server}${bug.url}`, problems);
     } catch (error) {
       if (submit) submit.disabled = false;
       render(this.status, h('span', { class: 'error' }, error instanceof BridgeNotConnectedError ? 'The connection was disconnected. Connect again from the toolbar button, then file.' : error instanceof Error ? error.message : 'Filing failed'));
     }
   }
 
-  private done(number: number, taskId: string, title: string, link: string, problems: string[]): void {
+  private bugLink(taskId: string): string {
+    return `${this.connection.server}/w/${this.session.workspace.id}/p/${this.project.value}/bugs?task=${taskId}`;
+  }
+
+  /** Screenshots, the session replay and the recording, onto a report; returns what didn't upload. */
+  private async uploadEvidence(taskId: string, replay: ReplayEvent[] | null): Promise<string[]> {
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    const problems: string[] = [];
+    const upload = async (what: string, file: Blob, name: string) => {
+      render(this.status, `Uploading the ${what}…`);
+      const result = await bridge.upload(taskId, file, name).catch((error: unknown) => ({ attachment: null, error: error instanceof Error ? error.message : 'failed' }));
+      if (result.error) problems.push(`${what}: ${result.error}`);
+    };
+    for (const [index, shot] of this.shots.entries()) await upload(shot.label.toLowerCase(), await annotatedPng(shot), `${shot.label.toLowerCase()}-${stamp}-${index + 1}.png`);
+    if (this.includeReplay.checked && replay && replay.length > 1) {
+      const file = replayFile(replay);
+      if (file) await upload('session replay', file, file.name);
+    }
+    if (this.video) await upload('recording', this.video.blob, `recording-${stamp}.${this.video.blob.type.includes('mp4') ? 'mp4' : 'webm'}`);
+    return problems;
+  }
+
+  /**
+   * "Add to #n": instead of a duplicate, this reporter's evidence goes onto the existing report:
+   * the files are attached and what they wrote (with the page, browser and steps) is a comment.
+   */
+  private async addTo(bug: SimilarBugResponse): Promise<void> {
+    if (this.busy) return;
+    if (this.video && this.video.blob.size > 10 * 1024 * 1024) {
+      render(this.status, h('span', { class: 'error' }, 'The recording is over 10 MB. Remove it and record a shorter clip.'));
+      return;
+    }
+    this.busy = true;
+    try {
+      render(this.status, `Adding to #${bug.number}…`);
+      const { replay } = await readCapture(true).catch(() => ({ replay: null }));
+      const { browser, os } = parseUserAgent(this.page.userAgent);
+      const steps = this.steps.value.split('\n').map((line) => line.trim()).filter(Boolean);
+      if (this.element) steps.push(`Look at “${this.element.description}” (${this.element.selector})`);
+      const lines = [
+        `Seen again${this.title.value.trim() ? `: ${this.title.value.trim()}` : ''}`,
+        this.description.value.trim(),
+        this.quote ? `> ${this.quote.replace(/\n/g, ' ')}` : '',
+        this.expected.value.trim() ? `Expected: ${this.expected.value.trim()}` : '',
+        this.actual.value.trim() ? `Actual: ${this.actual.value.trim()}` : '',
+        steps.length ? `Steps:\n${steps.map((step, index) => `${index + 1}. ${step}`).join('\n')}` : '',
+        `Page: ${redactUrl(this.page.url)} · ${[browser, os, this.page.viewport].filter(Boolean).join(' · ')}`,
+        `Severity here: ${this.severity.value} · ${BUG_ENVIRONMENT_LABELS[this.environment.value as keyof typeof BUG_ENVIRONMENT_LABELS] ?? this.environment.value}`,
+      ];
+      await bridge.comment(bug.taskId, lines.filter(Boolean).join('\n\n').slice(0, COMMENT_BODY_MAX));
+      const problems = await this.uploadEvidence(bug.taskId, replay);
+      this.done(`Added to #${bug.number}`, bug.taskId, bug.title, this.bugLink(bug.taskId), problems);
+    } catch (error) {
+      render(this.status, h('span', { class: 'error' }, error instanceof BridgeNotConnectedError ? 'The connection was disconnected. Connect again from the toolbar button.' : error instanceof Error ? error.message : 'Adding failed'));
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private done(heading: string, taskId: string, title: string, link: string, problems: string[]): void {
     window.clearInterval(this.pollTimer);
     const prompt = h('pre', { class: 'prompt', 'data-testid': 'ai-prompt' }, 'Building the prompt…');
     const copyState = h('span', {}, 'Copy prompt for AI');
@@ -673,7 +742,7 @@ class Reporter {
       .catch(() => (prompt.textContent = 'The prompt couldn’t be built. Open the report in TaskFlow to copy it.'));
     render(
       app,
-      h('header', { class: 'bar' }, h('div', { class: 'brand' }, h('span', { class: 'logo ok' }, icon('check')), h('strong', {}, `Filed #${number}`)), h('span', { class: 'grow' }), button('', { class: 'ghost icon-only', 'aria-label': 'Close the panel', onclick: () => void tabRequest({ type: 'panel:close' }) }, 'close')),
+      h('header', { class: 'bar' }, h('div', { class: 'brand' }, h('span', { class: 'logo ok' }, icon('check')), h('strong', {}, heading)), h('span', { class: 'grow' }), button('', { class: 'ghost icon-only', 'aria-label': 'Close the panel', onclick: () => void tabRequest({ type: 'panel:close' }) }, 'close')),
       h(
         'div',
         { class: 'body stack' },

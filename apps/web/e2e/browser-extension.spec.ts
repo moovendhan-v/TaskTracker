@@ -275,6 +275,24 @@ test('reports from the side panel on the page: capture, pick, area, quote, annot
   expect(bugFixContext).toContain('## Failed requests (1)');
   expect(bugFixContext).toMatch(/recording-.*\.(webm|mp4)/);
 
+  // Seen again: a similar title offers the existing report; "Add to" puts the new evidence on it.
+  await panel.getByRole('button', { name: 'Report another' }).click();
+  await expect(panel.getByRole('button', { name: 'Screenshot' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Screenshot' }).click();
+  await expect(panel.getByRole('img', { name: /^Screenshot \d+$/ })).toBeVisible();
+  await panel.getByLabel('Title').fill('Checkout fails');
+  await panel.getByLabel('Description').fill('Still failing on the second try.');
+  const similar = panel.getByRole('region', { name: 'Similar reports' });
+  await expect(similar).toContainText('Checkout fails with a 500');
+  await shot(shop, 'e6-extension-similar');
+  await similar.getByRole('button', { name: /^Add to #\d+$/ }).click();
+  await expect(panel.getByText(/^Added to #\d+$/)).toBeVisible({ timeout: 20_000 });
+  const { comments } = await graphql<{ comments: { body: string }[] }>('query($w: ID!, $t: ID!) { comments(workspaceId: $w, taskId: $t) { body } }', { w: workspaceId, t: bug.taskId });
+  expect(comments.map((comment) => comment.body).join('\n')).toContain('Still failing on the second try.');
+  const after = await graphql<{ taskAttachments: { fileName: string }[] }>('query($w: ID!, $t: ID!) { taskAttachments(workspaceId: $w, taskId: $t) { fileName } }', { w: workspaceId, t: bug.taskId });
+  expect(after.taskAttachments.length).toBeGreaterThan(taskAttachments.length);
+  expect((await graphql<{ bugs: unknown[] }>('query($w: ID!, $s: ID!) { bugs(workspaceId: $w, spaceId: $s) { taskId } }', { w: workspaceId, s: spaces[0]!.id })).bugs).toHaveLength(1);
+
   // The button toggles: a second press closes the panel.
   await toggle();
   await expect.poll(() => shop.frames().some((frame) => frame.url().includes('/panel.html'))).toBe(false);

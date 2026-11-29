@@ -74,3 +74,6 @@ details.more[open] summary { margin-bottom: 8px; }
 .swatch[aria-pressed='true'] { outline: 2px solid var(--fg); outline-offset: 1px; }
 .canvas-wrap { flex: 1; min-height: 0; overflow: auto; padding: 16px; display: grid; place-items: start center; }
 .canvas-wrap canvas { max-width: 100%; height: auto; border-radius: 6px; box-shadow: 0 8px 30px #0003; cursor: crosshair; touch-action: none; background: #fff; }
+.similar { gap: 6px; }
+.similar-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.similar-row button.primary { padding: 4px 10px; }
