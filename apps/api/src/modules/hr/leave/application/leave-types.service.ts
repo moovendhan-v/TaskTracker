@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import type { CreateLeaveTypeRequest, LeaveTypeResponse, UpdateLeaveTypeRequest } from '@taskflow/shared-types';
 import { Audited } from '../../../../core/audit/audited.decorator.js';
-import { Cached } from '../../../../core/cache/cached.decorator.js';
 import { found } from '../../../../core/domain/found.js';
 import { Announces } from '../../../../core/events/announces.decorator.js';
 import type { Actor } from '../../../../core/http/types/authenticated-request.js';
 import { workspaceFromArg } from '../../../../core/runtime/change-target.js';
 import type { LeaveType } from '../domain/leave-type.js';
 import { LeaveTypeRepository } from '../domain/leave-type.repository.js';
+import { HrScope } from '../../hr-scope.js';
 import { LeaveMapper } from './leave.mapper.js';
 
 const DEFAULT_COLOR = '#0ea5e9';
@@ -20,18 +20,21 @@ const change = {
 
 @Injectable()
 export class LeaveTypesService {
-  constructor(private readonly leaveTypes: LeaveTypeRepository) {}
+  constructor(
+    private readonly leaveTypes: LeaveTypeRepository,
+    private readonly scope: HrScope,
+  ) {}
 
-  @Cached({ entities: ['leave_type'], shared: true })
+  /** A5: the organization's leave types, from any of its workspaces (not cached per workspace: a change in one shows in all). */
   async list(workspaceId: string): Promise<LeaveTypeResponse[]> {
-    return (await this.leaveTypes.list(workspaceId)).map(LeaveMapper.type);
+    return (await this.leaveTypes.list(await this.scope.organizationOf(workspaceId))).map(LeaveMapper.type);
   }
 
   @Audited('hr.leave_type.create', change)
   @Announces('leave_type.created', workspaceFromArg)
   async create(_actor: Actor, workspaceId: string, request: CreateLeaveTypeRequest): Promise<LeaveTypeResponse> {
     const leaveType = await this.leaveTypes.create({
-      workspaceId,
+      organizationId: await this.scope.organizationOf(workspaceId),
       name: request.name.trim(),
       color: request.color ?? DEFAULT_COLOR,
       annualAllowanceDays: request.annualAllowanceDays,
@@ -55,11 +58,11 @@ export class LeaveTypesService {
   @Announces('leave_type.deleted', workspaceFromArg)
   async remove(_actor: Actor, workspaceId: string, leaveTypeId: string): Promise<LeaveTypeResponse> {
     const leaveType = await this.getInWorkspace(workspaceId, leaveTypeId);
-    await this.leaveTypes.delete(workspaceId, leaveTypeId);
+    await this.leaveTypes.delete(leaveType.organizationId, leaveTypeId);
     return LeaveMapper.type(leaveType);
   }
 
   async getInWorkspace(workspaceId: string, leaveTypeId: string): Promise<LeaveType> {
-    return found(await this.leaveTypes.findInWorkspace(workspaceId, leaveTypeId), 'Leave type');
+    return found(await this.leaveTypes.findInOrganization(await this.scope.organizationOf(workspaceId), leaveTypeId), 'Leave type');
   }
 }

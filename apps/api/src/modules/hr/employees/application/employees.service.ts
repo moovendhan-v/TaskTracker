@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import type { EmployeeResponse, UpsertEmployeeProfileRequest } from '@taskflow/shared-types';
 import { AuditLogger } from '../../../../core/audit/audit-logger.port.js';
 import { UnitOfWork } from '../../../../core/database/unit-of-work.port.js';
-import { Cached } from '../../../../core/cache/cached.decorator.js';
 import { DomainError } from '../../../../core/domain/domain-error.js';
 import { found } from '../../../../core/domain/found.js';
 import { Announces } from '../../../../core/events/announces.decorator.js';
@@ -14,6 +13,7 @@ import type { DirectoryEntry, ProfileFields } from '../domain/employee-profile.j
 import { EmployeeProfileRepository } from '../domain/employee-profile.repository.js';
 import { ReportingLinePolicy } from '../domain/reporting-line.policy.js';
 import { EmployeeMapper } from './employee.mapper.js';
+import { HrScope } from '../../hr-scope.js';
 
 const DIRECTORY_LIMIT = 500;
 
@@ -25,11 +25,12 @@ export class EmployeesService {
     private readonly departmentsService: DepartmentsService,
     private readonly unitOfWork: UnitOfWork,
     private readonly auditLogger: AuditLogger,
+    private readonly scope: HrScope,
   ) {}
 
-  @Cached({ entities: ['employee', 'member', 'department'], shared: true })
+  /** The workspace's people with their organization profiles (A5: not cached per workspace, a profile change in one shows in all). */
   async directory(workspaceId: string): Promise<EmployeeResponse[]> {
-    const entries = await this.profiles.directory(workspaceId, DIRECTORY_LIMIT);
+    const entries = await this.profiles.directory(await this.scope.organizationOf(workspaceId), workspaceId, DIRECTORY_LIMIT);
     return entries.map(EmployeeMapper.toResponse);
   }
 
@@ -40,6 +41,7 @@ export class EmployeesService {
   /** Creates or updates a profile. Fields left out keep their current value. */
   @Announces('employee.updated', { ...workspaceFromArg, entity: (employee: EmployeeResponse) => ({ id: employee.userId }) })
   async upsert(actor: Actor, workspaceId: string, userId: string, request: UpsertEmployeeProfileRequest): Promise<EmployeeResponse> {
+    const organizationId = await this.scope.organizationOf(workspaceId);
     await this.unitOfWork.run(async () => {
       const current = await this.getEntry(workspaceId, userId);
       const next: ProfileFields = {
@@ -57,11 +59,11 @@ export class EmployeesService {
         if (!(await this.membersService.isMember(workspaceId, next.managerUserId))) {
           throw DomainError.invalid('The manager must be a member of this workspace');
         }
-        const chain = [next.managerUserId, ...(await this.profiles.managerChain(workspaceId, next.managerUserId))];
+        const chain = [next.managerUserId, ...(await this.profiles.managerChain(organizationId, next.managerUserId))];
         ReportingLinePolicy.assertValidManager(userId, chain);
       }
 
-      await this.profiles.upsert(workspaceId, userId, next);
+      await this.profiles.upsert(organizationId, userId, next);
       await this.auditLogger.record(actor, {
         action: 'hr.profile.update',
         targetType: 'user',
@@ -74,6 +76,6 @@ export class EmployeesService {
   }
 
   private async getEntry(workspaceId: string, userId: string): Promise<DirectoryEntry> {
-    return found(await this.profiles.findEntry(workspaceId, userId), 'Employee');
+    return found(await this.profiles.findEntry(await this.scope.organizationOf(workspaceId), workspaceId, userId), 'Employee');
   }
 }

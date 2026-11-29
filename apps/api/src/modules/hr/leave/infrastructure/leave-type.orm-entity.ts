@@ -1,10 +1,14 @@
 import { Column, Entity, Unique } from 'typeorm';
-import { TenantOrmEntity } from '../../../../core/database/base.orm-entity.js';
+import { BaseOrmEntity } from '../../../../core/database/base.orm-entity.js';
 import type { LeaveType } from '../domain/leave-type.js';
 
+/** A5: the organization's; every query filters by organizationId (and row-level security does too). */
 @Entity({ name: 'leave_type' })
-@Unique(['workspaceId', 'name'])
-export class LeaveTypeOrmEntity extends TenantOrmEntity implements LeaveType {
+@Unique(['organizationId', 'name'])
+export class LeaveTypeOrmEntity extends BaseOrmEntity implements LeaveType {
+  @Column({ type: 'uuid' })
+  organizationId: string;
+
   @Column({ type: 'varchar', length: 80 })
   name: string;
 

@@ -1,5 +1,5 @@
 export interface BalanceKey {
-  workspaceId: string;
+  organizationId: string;
   userId: string;
   leaveTypeId: string;
   year: number;
@@ -13,5 +13,5 @@ export abstract class LeaveBalanceRepository {
   /** Creates the balance row if needed, locks it until the transaction ends, and returns used days. */
   abstract lockUsedDays(key: BalanceKey): Promise<number>;
   abstract addUsedDays(key: BalanceKey, delta: number): Promise<void>;
-  abstract usedDaysByType(workspaceId: string, userId: string, year: number): Promise<Map<string, number>>;
+  abstract usedDaysByType(organizationId: string, userId: string, year: number): Promise<Map<string, number>>;
 }

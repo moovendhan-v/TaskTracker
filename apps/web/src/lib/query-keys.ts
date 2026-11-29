@@ -52,6 +52,7 @@ export const queryKeys = {
   departments: (workspaceId: string) => ['workspaces', workspaceId, 'hr', 'departments'] as const,
   employees: (workspaceId: string) => ['workspaces', workspaceId, 'hr', 'employees'] as const,
   leaveTypes: (workspaceId: string) => ['workspaces', workspaceId, 'hr', 'leave-types'] as const,
+  holidays: (workspaceId: string, year: number) => ['workspaces', workspaceId, 'hr', 'holidays', year] as const,
   myLeave: (workspaceId: string) => ['workspaces', workspaceId, 'hr', 'leave', 'mine'] as const,
   leaveQueue: (workspaceId: string, status: string) => ['workspaces', workspaceId, 'hr', 'leave', 'queue', status] as const,
   myBalances: (workspaceId: string, year: number) => ['workspaces', workspaceId, 'hr', 'leave', 'balances', year] as const,

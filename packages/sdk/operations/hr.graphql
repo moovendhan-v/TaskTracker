@@ -102,3 +102,8 @@ mutation ExportAttendance($workspaceId: ID!, $from: String!, $to: String!, $time
 mutation CorrectAttendanceShift($workspaceId: ID!, $shiftId: ID!, $input: CorrectAttendanceShiftInput!) {
   correctAttendanceShift(workspaceId: $workspaceId, shiftId: $shiftId, input: $input) { ...AttendanceShiftFields }
 }
+
+# A5: the organization's holiday calendar
+query Holidays($workspaceId: ID!, $year: Int!) { holidays(workspaceId: $workspaceId, year: $year) { id day name } }
+mutation CreateHoliday($workspaceId: ID!, $input: CreateHolidayInput!) { createHoliday(workspaceId: $workspaceId, input: $input) { id day name } }
+mutation DeleteHoliday($workspaceId: ID!, $holidayId: ID!) { deleteHoliday(workspaceId: $workspaceId, holidayId: $holidayId) { id } }

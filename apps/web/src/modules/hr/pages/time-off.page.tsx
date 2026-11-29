@@ -8,7 +8,7 @@ import { LeaveBalanceCard } from '../components/leave-balance-card';
 import { LeaveCalendar } from '../components/leave-calendar';
 import { LeaveRequestDialog } from '../components/leave-request-dialog';
 import { LeaveStatusBadge } from '../components/leave-status-badge';
-import { useLeaveMutations, useLeaveTypes, useMyBalances, useMyLeave } from '../hooks/use-hr';
+import { useHolidays, useLeaveMutations, useLeaveTypes, useMyBalances, useMyLeave } from '../hooks/use-hr';
 import { formatDay } from '../lib/hr-labels';
 
 export function TimeOffPage({ workspaceId }: { workspaceId: string }) {
@@ -18,6 +18,10 @@ export function TimeOffPage({ workspaceId }: { workspaceId: string }) {
   const { data: balances = [] } = useMyBalances(workspaceId, year);
   const { data: requests = [] } = useMyLeave(workspaceId);
   const mutations = useLeaveMutations(workspaceId);
+  // A5: the organization's holidays don't count as days off (this year's and next, for requests around New Year).
+  const holidaysNow = useHolidays(workspaceId, year).data ?? [];
+  const holidaysNext = useHolidays(workspaceId, year + 1).data ?? [];
+  const holidays = [...holidaysNow, ...holidaysNext].map((holiday) => holiday.day);
   const { can } = usePermissions(workspaceId);
 
   return (
@@ -26,7 +30,7 @@ export function TimeOffPage({ workspaceId }: { workspaceId: string }) {
         title="Time off"
         description={`Your balances for ${year}`}
         icon={<PalmtreeIcon className="size-5 text-muted-foreground" />}
-        actions={can('leave.request') ? <LeaveRequestDialog leaveTypes={leaveTypes} onSubmit={(values) => mutations.request.mutateAsync(values)} /> : null}
+        actions={can('leave.request') ? <LeaveRequestDialog leaveTypes={leaveTypes} holidays={holidays} onSubmit={(values) => mutations.request.mutateAsync(values)} /> : null}
       />
       <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-8 p-4 md:p-6">
         {leaveTypes.length === 0 ? (

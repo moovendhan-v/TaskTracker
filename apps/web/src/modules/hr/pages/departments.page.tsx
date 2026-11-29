@@ -20,7 +20,7 @@ export function DepartmentsPage({ workspaceId }: { workspaceId: string }) {
     <div className="flex-1 overflow-y-auto">
       <PageHeader
         title="Departments"
-        description="Group people by team. Set each person's department from the directory."
+        description="Group people by team, across every workspace of your organization. Set each person's department from the directory."
         icon={<Building2Icon className="size-5 text-muted-foreground" />}
         actions={
           canManage ? (

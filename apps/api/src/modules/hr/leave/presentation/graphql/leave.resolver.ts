@@ -8,8 +8,13 @@ import type { Actor, WorkspaceAccess } from '../../../../../core/http/types/auth
 import { Clock } from '../../../../../core/time/clock.port.js';
 import { LeaveRequestsService } from '../../application/leave-requests.service.js';
 import { LeaveTypesService } from '../../application/leave-types.service.js';
+import { HolidaysService } from '../../application/holidays.service.js';
+import { AgentTool } from '../../../../../core/agent/agent-tool.decorator.js';
+import { HrScope } from '../../../hr-scope.js';
 import {
+  CreateHolidayInput,
   CreateLeaveTypeInput,
+  HolidayGql,
   DecideLeaveInput,
   LeaveBalanceGql,
   LeaveQueueArgs,
@@ -29,8 +34,31 @@ export class LeaveResolver {
   constructor(
     private readonly leaveTypesService: LeaveTypesService,
     private readonly leaveRequestsService: LeaveRequestsService,
+    private readonly holidaysService: HolidaysService,
     private readonly clock: Clock,
   ) {}
+
+  @Query(() => [HolidayGql], { description: "The organization's holidays in a year; leave doesn't count them" })
+  @RequirePermissions()
+  holidays(@WorkspaceIdArg() _workspaceId: string, @Args('year', { type: () => Int }) year: number, @CurrentAccess() access: WorkspaceAccess): Promise<HolidayGql[]> {
+    return this.holidaysService.list(access.workspaceId, Math.min(Math.max(Math.trunc(year), 2000), 2100));
+  }
+
+  @Mutation(() => HolidayGql, { description: 'A day off for the whole organization (its owners and admins)' })
+  @RequirePermissions('hr.manage')
+  @AgentTool(false)
+  createHoliday(@WorkspaceIdArg() _workspaceId: string, @Args('input') input: CreateHolidayInput, @CurrentActor() actor: Actor, @CurrentAccess() access: WorkspaceAccess): Promise<HolidayGql> {
+    HrScope.assertOrganizationHrAdmin(access);
+    return this.holidaysService.create(actor, access.workspaceId, input);
+  }
+
+  @Mutation(() => HolidayGql)
+  @RequirePermissions('hr.manage')
+  @AgentTool(false)
+  deleteHoliday(@WorkspaceIdArg() _workspaceId: string, @UuidArg('holidayId') holidayId: string, @CurrentActor() actor: Actor, @CurrentAccess() access: WorkspaceAccess): Promise<HolidayGql> {
+    HrScope.assertOrganizationHrAdmin(access);
+    return this.holidaysService.remove(actor, access.workspaceId, holidayId);
+  }
 
   @Query(() => [LeaveTypeGql])
   @RequirePermissions()
@@ -46,6 +74,7 @@ export class LeaveResolver {
     @CurrentActor() actor: Actor,
     @CurrentAccess() access: WorkspaceAccess,
   ): Promise<LeaveTypeGql> {
+    HrScope.assertOrganizationHrAdmin(access);
     return this.leaveTypesService.create(actor, access.workspaceId, input);
   }
 
@@ -58,6 +87,7 @@ export class LeaveResolver {
     @CurrentActor() actor: Actor,
     @CurrentAccess() access: WorkspaceAccess,
   ): Promise<LeaveTypeGql> {
+    HrScope.assertOrganizationHrAdmin(access);
     return this.leaveTypesService.update(actor, access.workspaceId, leaveTypeId, input);
   }
 
@@ -69,6 +99,7 @@ export class LeaveResolver {
     @CurrentActor() actor: Actor,
     @CurrentAccess() access: WorkspaceAccess,
   ): Promise<boolean> {
+    HrScope.assertOrganizationHrAdmin(access);
     await this.leaveTypesService.remove(actor, access.workspaceId, leaveTypeId);
     return true;
   }

@@ -13,6 +13,13 @@ describe('countWorkingDays', () => {
     expect(countWorkingDays('2026-11-02', '2026-11-15')).toBe(10); // two weeks
     expect(countWorkingDays('2026-11-05', '2026-11-04')).toBe(0); // reversed
   });
+
+  it("leaves out the organization's holidays on working days only (A5)", () => {
+    expect(countWorkingDays('2026-11-02', '2026-11-06', ['2026-11-04'])).toBe(4); // a Wednesday
+    expect(countWorkingDays('2026-11-02', '2026-11-06', ['2026-11-07'])).toBe(5); // a Saturday
+    expect(countWorkingDays('2026-11-02', '2026-11-06', ['2026-11-09', '2026-11-04', '2026-11-04'])).toBe(4); // outside, and twice
+    expect(countWorkingDays('2026-11-04', '2026-11-04', ['2026-11-04'])).toBe(0);
+  });
 });
 
 describe('LeaveRequestPolicy', () => {

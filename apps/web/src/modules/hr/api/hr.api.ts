@@ -20,6 +20,9 @@ import {
   EmployeesDocument,
   LeaveRequestsDocument,
   LeaveTypesDocument,
+  CreateHolidayDocument,
+  DeleteHolidayDocument,
+  HolidaysDocument,
   MyLeaveBalancesDocument,
   MyLeaveRequestsDocument,
   RequestLeaveDocument,
@@ -46,6 +49,13 @@ export const employeesApi = {
   directory: async (workspaceId: string) => (await graphql(EmployeesDocument, { workspaceId })).employees,
   upsert: async (workspaceId: string, userId: string, input: UpsertEmployeeProfileRequest) =>
     (await graphql(UpsertEmployeeProfileDocument, { workspaceId, userId, input })).upsertEmployeeProfile,
+};
+
+/** A5: the organization's holidays; leave doesn't count them. */
+export const holidaysApi = {
+  list: async (workspaceId: string, year: number) => (await graphql(HolidaysDocument, { workspaceId, year })).holidays,
+  create: async (workspaceId: string, day: string, name: string) => (await graphql(CreateHolidayDocument, { workspaceId, input: { day, name } })).createHoliday,
+  remove: async (workspaceId: string, holidayId: string) => (await graphql(DeleteHolidayDocument, { workspaceId, holidayId })).deleteHoliday,
 };
 
 export const leaveTypesApi = {

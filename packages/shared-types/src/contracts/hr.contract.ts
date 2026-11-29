@@ -160,3 +160,20 @@ export interface MyAttendanceResponse {
   /** Your latest shifts, newest first (the open one included). */
   recent: AttendanceShiftResponse[];
 }
+
+/** A5: a day off for the whole organization; leave doesn't count it. */
+export interface HolidayResponse {
+  id: string;
+  /** yyyy-mm-dd */
+  day: string;
+  name: string;
+}
+
+export interface CreateHolidayRequest {
+  /** yyyy-mm-dd */
+  day: string;
+  name: string;
+}
+
+/** Most holidays an organization keeps per year. */
+export const HOLIDAYS_PER_YEAR_MAX = 60;

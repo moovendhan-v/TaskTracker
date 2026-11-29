@@ -2,7 +2,10 @@ import type { LeaveStatus } from '@taskflow/shared-types';
 
 export interface LeaveRequest {
   id: string;
-  workspaceId: string;
+  /** A5: a person's time off is the organization's, seen from all its workspaces. */
+  organizationId: string;
+  /** The workspace it was asked for in (for notifications); null once that workspace is deleted. */
+  workspaceId: string | null;
   userId: string;
   leaveTypeId: string;
   /** yyyy-mm-dd */

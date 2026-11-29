@@ -135,12 +135,12 @@ describe('dashboards shared with a team', () => {
     expect(await visibleTo(lead.id)).toBe(1);
     expect(await visibleTo(outsider.id)).toBe(0);
     expect(await visibleTo(ws.owner.id)).toBe(0);
-    // A department of another workspace can't be named, even straight in SQL.
+    // A department of another organization can't be named, even straight in SQL (A5: departments are the organization's).
     const other = await createWorkspace('Other owner', 'Elsewhere');
     const foreign = (await other.owner.data<{ createDepartment: { id: string } }>(DEPARTMENT, { w: other.workspaceId, input: { name: 'Foreign' } })).createDepartment.id;
     await expect(
       withScope(pool, { workspaceId: w, userId: teammate.id }, (client) => client.query("UPDATE dashboard SET department_id = $1 WHERE id = $2", [foreign, d])),
-    ).rejects.toThrow(/fk_dashboard_department/);
+    ).rejects.toThrow(/department_in_workspace_org/);
 
     // Leaving the team hides it; deleting the department leaves it to its owner.
     await ws.owner.data(PROFILE, { w, u: lead.id, input: { departmentId: sales } });

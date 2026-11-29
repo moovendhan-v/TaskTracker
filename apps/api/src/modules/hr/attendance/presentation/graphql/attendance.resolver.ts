@@ -88,6 +88,6 @@ export class AttendanceResolver {
     @CurrentActor() actor: Actor,
     @CurrentAccess() access: WorkspaceAccess,
   ): Promise<AttendanceShiftGql> {
-    return this.attendance.correct(actor, access.workspaceId, shiftId, input);
+    return this.attendance.correct(actor, access, shiftId, input);
   }
 }

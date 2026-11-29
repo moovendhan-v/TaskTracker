@@ -22,6 +22,9 @@ import { leaveYear, type LeaveRequest, type LeaveRequestView } from '../domain/l
 import { LeaveRequestPolicy } from '../domain/leave-request.policy.js';
 import { LeaveRequestRepository } from '../domain/leave-request.repository.js';
 import type { LeaveType } from '../domain/leave-type.js';
+import { MembersService } from '../../../members/application/members.service.js';
+import { HrScope } from '../../hr-scope.js';
+import { HolidaysService } from './holidays.service.js';
 import { LeaveTypesService } from './leave-types.service.js';
 import { LeaveMapper } from './leave.mapper.js';
 
@@ -39,10 +42,14 @@ export class LeaveRequestsService {
     private readonly auditLogger: AuditLogger,
     private readonly clock: Clock,
     private readonly eventBus: EventBus,
+    private readonly scope: HrScope,
+    private readonly holidays: HolidaysService,
+    private readonly membersService: MembersService,
   ) {}
 
+  /** A5: your time off across the organization, from any of its workspaces. */
   async mine(actor: Actor, workspaceId: string): Promise<LeaveRequestResponse[]> {
-    const requests = await this.requests.listForUser(workspaceId, actor.userId, MY_REQUESTS_LIMIT);
+    const requests = await this.requests.listForUser(await this.scope.organizationOf(workspaceId), actor.userId, MY_REQUESTS_LIMIT);
     return requests.map(LeaveMapper.request);
   }
 
@@ -57,29 +64,33 @@ export class LeaveRequestsService {
     if (Number.isNaN(start) || Number.isNaN(end)) throw DomainError.invalid('Dates must be yyyy-mm-dd');
     if (end < start) throw DomainError.invalid('The range must end on or after its start');
     if ((end - start) / 86_400_000 + 1 > AVAILABILITY_MAX_DAYS) throw DomainError.invalid(`At most ${AVAILABILITY_MAX_DAYS} days at a time`);
-    return this.requests.approvedInRange(workspaceId, from, to, AVAILABILITY_LIMIT);
+    return this.requests.approvedInRange(await this.scope.organizationOf(workspaceId), workspaceId, from, to, AVAILABILITY_LIMIT);
   }
 
   async queue(workspaceId: string, query: LeaveRequestQuery): Promise<Paginated<LeaveRequestResponse>> {
     const page = toPageRequest(query);
-    const result = await this.requests.page(workspaceId, query.status, page);
+    const result = await this.requests.page(await this.scope.organizationOf(workspaceId), workspaceId, query.status, page);
     return { items: result.items.map(LeaveMapper.request), total: result.total, ...page };
   }
 
   /** Books time off. Types that don't need approval are approved at once, still within the allowance. */
   async request(actor: Actor, workspaceId: string, body: CreateLeaveRequestRequest): Promise<LeaveRequestResponse> {
+    const organizationId = await this.scope.organizationOf(workspaceId);
     const created = await this.unitOfWork.run(async () => {
       const leaveType = await this.leaveTypesService.getInWorkspace(workspaceId, body.leaveTypeId);
-      const days = LeaveRequestPolicy.validateRange(body.startDate, body.endDate);
-      LeaveRequestPolicy.assertNoOverlap(await this.requests.hasOverlap(workspaceId, actor.userId, body.startDate, body.endDate));
+      // A5: the organization's holidays don't count as days off.
+      const holidays = await this.holidays.datesBetween(organizationId, body.startDate, body.endDate);
+      const days = LeaveRequestPolicy.validateRange(body.startDate, body.endDate, holidays);
+      LeaveRequestPolicy.assertNoOverlap(await this.requests.hasOverlap(organizationId, actor.userId, body.startDate, body.endDate));
 
-      const key: BalanceKey = { workspaceId, userId: actor.userId, leaveTypeId: leaveType.id, year: leaveYear(body.startDate) };
+      const key: BalanceKey = { organizationId, userId: actor.userId, leaveTypeId: leaveType.id, year: leaveYear(body.startDate) };
       const used = await this.balances.lockUsedDays(key);
-      const pending = (await this.requests.pendingDaysByType(workspaceId, actor.userId, key.year)).get(leaveType.id) ?? 0;
+      const pending = (await this.requests.pendingDaysByType(organizationId, actor.userId, key.year)).get(leaveType.id) ?? 0;
       LeaveApprovalPolicy.assertWithinAllowance(leaveType.annualAllowanceDays, used + pending, days);
 
       const autoApprove = !leaveType.requiresApproval;
       const request = await this.requests.create({
+        organizationId,
         workspaceId,
         userId: actor.userId,
         leaveTypeId: leaveType.id,
@@ -91,7 +102,7 @@ export class LeaveRequestsService {
         ...(autoApprove && { decidedAt: this.clock.now(), decisionNote: 'Approved automatically' }),
       });
       if (autoApprove) await this.balances.addUsedDays(key, days);
-      await this.announce('created', actor, request.workspaceId, request.id, {
+      await this.announce('created', actor, workspaceId, request.id, {
         status: request.status,
         userId: actor.userId,
         title: leaveSubject(leaveType.name, body.startDate, body.endDate),
@@ -105,6 +116,10 @@ export class LeaveRequestsService {
     await this.unitOfWork.run(async () => {
       const request = await this.getView(access.workspaceId, requestId);
       LeaveApprovalPolicy.assertCanDecide(request, actor.userId, access.permissions);
+      // A5: approvers decide for the people of their workspace; the organization's owners and admins for anyone in it.
+      if (!access.organizationRole && !access.viaPlatformRole && !(await this.membersService.isMember(access.workspaceId, request.userId))) {
+        throw DomainError.notFound('Leave request');
+      }
 
       if (body.decision === 'approved') {
         const leaveType = await this.leaveTypesService.getInWorkspace(access.workspaceId, request.leaveTypeId);
@@ -124,6 +139,7 @@ export class LeaveRequestsService {
         workspaceId: access.workspaceId,
         metadata: { employee: request.userId, days: request.days, leaveType: request.leaveTypeName },
       });
+      // In the approver's workspace: the requester is one of its people (checked above), so they hear of it there.
       await this.announce('updated', actor, access.workspaceId, request.id, {
         status: body.decision,
         userId: request.userId,
@@ -157,9 +173,10 @@ export class LeaveRequestsService {
 
   async myBalances(actor: Actor, workspaceId: string, year: number): Promise<LeaveBalanceResponse[]> {
     // Sequential on purpose: an operation's queries share one transaction connection, which runs one query at a time.
+    const organizationId = await this.scope.organizationOf(workspaceId);
     const types = await this.leaveTypesService.list(workspaceId);
-    const used = await this.balances.usedDaysByType(workspaceId, actor.userId, year);
-    const pending = await this.requests.pendingDaysByType(workspaceId, actor.userId, year);
+    const used = await this.balances.usedDaysByType(organizationId, actor.userId, year);
+    const pending = await this.requests.pendingDaysByType(organizationId, actor.userId, year);
     return types.map((type) => LeaveMapper.balance(type, year, used.get(type.id) ?? 0, pending.get(type.id) ?? 0));
   }
 
@@ -172,7 +189,7 @@ export class LeaveRequestsService {
   }
 
   private keyFor(request: LeaveRequest): BalanceKey {
-    return { workspaceId: request.workspaceId, userId: request.userId, leaveTypeId: request.leaveTypeId, year: leaveYear(request.startDate) };
+    return { organizationId: request.organizationId, userId: request.userId, leaveTypeId: request.leaveTypeId, year: leaveYear(request.startDate) };
   }
 
   private today(): string {
@@ -180,7 +197,7 @@ export class LeaveRequestsService {
   }
 
   private async getView(workspaceId: string, requestId: string): Promise<LeaveRequestView> {
-    const request = await this.requests.findInWorkspace(workspaceId, requestId);
+    const request = await this.requests.findInOrganization(await this.scope.organizationOf(workspaceId), requestId);
     if (!request) throw DomainError.notFound('Leave request');
     return request;
   }

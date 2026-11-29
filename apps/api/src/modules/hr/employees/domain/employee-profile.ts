@@ -1,7 +1,8 @@
 import type { EmploymentType } from '@taskflow/shared-types';
 
 export interface EmployeeProfile {
-  workspaceId: string;
+  /** A5: one profile per person per organization, seen from all its workspaces. */
+  organizationId: string;
   userId: string;
   jobTitle: string | null;
   departmentId: string | null;

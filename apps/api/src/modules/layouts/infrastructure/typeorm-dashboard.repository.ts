@@ -19,11 +19,11 @@ interface Row {
 }
 
 const COLUMNS =
-  'id, workspace_id, owner_id, space_id, name, visibility, items, version, period, department_id, (SELECT d.name FROM department d WHERE d.workspace_id = dashboard.workspace_id AND d.id = dashboard.department_id) AS department_name, updated_at';
+  'id, workspace_id, owner_id, space_id, name, visibility, items, version, period, department_id, (SELECT d.name FROM department d WHERE d.id = dashboard.department_id) AS department_name, updated_at';
 /** Who may read a dashboard ($1 workspace, $2 user): the same rule as the row-level security policy. */
 const VISIBLE = `(owner_id = $2 OR visibility = 'workspace' OR (visibility = 'department' AND (
-  EXISTS (SELECT 1 FROM department d WHERE d.workspace_id = $1 AND d.id = dashboard.department_id AND d.head_user_id = $2)
-  OR EXISTS (SELECT 1 FROM employee_profile p WHERE p.workspace_id = $1 AND p.department_id = dashboard.department_id AND p.user_id = $2))))`;
+  EXISTS (SELECT 1 FROM department d WHERE d.organization_id = (SELECT organization_id FROM workspace WHERE id = $1) AND d.id = dashboard.department_id AND d.head_user_id = $2)
+  OR EXISTS (SELECT 1 FROM employee_profile p WHERE p.organization_id = (SELECT organization_id FROM workspace WHERE id = $1) AND p.department_id = dashboard.department_id AND p.user_id = $2))))`;
 const toRecord = (row: Row): DashboardRecord => ({
   id: row.id,
   workspaceId: row.workspace_id,
@@ -122,7 +122,7 @@ export class TypeOrmDashboardRepository extends DashboardRepository {
   async teamsOf(workspaceId: string, userId: string): Promise<DashboardTeam[]> {
     return this.transactional.manager.query(
       `SELECT d.id, d.name FROM department d
-       WHERE d.workspace_id = $1 AND (d.head_user_id = $2 OR EXISTS (SELECT 1 FROM employee_profile p WHERE p.workspace_id = $1 AND p.user_id = $2 AND p.department_id = d.id))
+       WHERE d.organization_id = (SELECT organization_id FROM workspace WHERE id = $1) AND (d.head_user_id = $2 OR EXISTS (SELECT 1 FROM employee_profile p WHERE p.organization_id = d.organization_id AND p.user_id = $2 AND p.department_id = d.id))
        ORDER BY d.name LIMIT 50`,
       [workspaceId, userId],
     );
