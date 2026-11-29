@@ -988,6 +988,11 @@ test('files a bug report with redacted diagnostics, spots a duplicate and moves 
   await detail.getByRole('button', { name: 'Verify' }).click();
   await expect(detail).toContainText('Verified');
   await page.keyboard.press('Escape');
+  // Chrome reports each script it refuses in the replay frame (its sandbox has no allow-scripts,
+  // and the test's own probes into the frame count too): expected, so not a page error.
+  for (let index = consoleErrors.length - 1; index >= 0; index -= 1) {
+    if (/^Blocked script execution in '[^']*' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$/.test(consoleErrors[index]!)) consoleErrors.splice(index, 1);
+  }
 
   // A second, similar report: the dialog points at the first one, and it can be linked as a duplicate.
   await page.getByRole('button', { name: 'Report a bug' }).first().click();
