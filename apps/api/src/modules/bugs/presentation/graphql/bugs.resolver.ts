@@ -38,6 +38,13 @@ export class BugsResolver {
     return JSON.stringify(await this.service.capture(access, taskId));
   }
 
+  @Query(() => String, { description: 'A ready-to-paste brief for an AI assistant to fix this bug: report, steps, errors with stacks, failed requests and recorded actions (redacted)' })
+  @RequirePermissions('task.view')
+  @Throttle(PER_MINUTE(60))
+  bugFixContext(@WorkspaceIdArg() _workspaceId: string, @UuidArg('taskId') taskId: string, @CurrentAccess() access: WorkspaceAccess): Promise<string> {
+    return this.service.fixContext(access, taskId);
+  }
+
   @Query(() => [SimilarBugGql], { description: 'Reports in the project with a similar title, for spotting duplicates' })
   @RequirePermissions('task.view')
   @Throttle(PER_MINUTE(60))

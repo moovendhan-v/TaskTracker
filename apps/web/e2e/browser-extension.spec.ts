@@ -39,7 +39,8 @@ test.beforeAll(async () => {
     headless: true,
     extraHTTPHeaders: clientIpHeaders(),
     viewport: { width: 1280, height: 800 },
-    args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`],
+    // Screen recording: share this tab without the picker (a person chooses in the browser's prompt).
+    args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`, '--auto-accept-this-tab-capture', '--use-fake-ui-for-media-stream'],
   });
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
   extensionId = new URL(worker.url()).host;
@@ -112,57 +113,108 @@ test('connects the extension: allow in TaskFlow, and the extension finishes on i
   await popup.close();
 });
 
-test('captures the shop page, reports from it, and the report lands in TaskFlow', async () => {
+test('reports from the side panel on the page: capture, pick, area, quote, annotate, record, file, AI prompt', async () => {
   const shop = await context.newPage();
   await shop.goto(SHOP);
+  // The toolbar button (or Alt+Shift+B) sends this for the active tab; automation can't click it.
   const extension = await context.newPage();
   await extension.goto(`chrome-extension://${extensionId}/popup.html`);
-  // What the popup's "Capture console & network on this tab" button sends, for the shop's tab.
-  const target = await extension.evaluate(async (url) => {
-    const api = (globalThis as unknown as { chrome: { tabs: { query(q: object): Promise<{ id: number; windowId: number; url?: string }[]> }; runtime: { sendMessage(m: object): Promise<{ ok: boolean; error?: string }> } } }).chrome;
-    const [tab] = (await api.tabs.query({})).filter((item) => (item.url ?? '').startsWith(url));
-    const started = await api.runtime.sendMessage({ type: 'startCapture', tabId: tab!.id });
-    return { tabId: tab!.id, windowId: tab!.windowId, started };
+  const tabId = await extension.evaluate(async (url) => {
+    const api = (globalThis as unknown as { chrome: { tabs: { query(q: object): Promise<{ id: number; url?: string }[]> } } }).chrome;
+    return (await api.tabs.query({})).find((item) => (item.url ?? '').startsWith(url))!.id;
   }, SHOP);
-  expect(target.started).toEqual({ ok: true });
-
-  // The bug happens.
+  const toggle = () =>
+    extension.evaluate(
+      (message) => (globalThis as unknown as { chrome: { runtime: { sendMessage(m: object): Promise<unknown> } } }).chrome.runtime.sendMessage(message),
+      { type: 'togglePanel', tabId },
+    );
   await shop.bringToFront();
+  expect(await toggle()).toEqual({ ok: true });
+
+  // The panel: an extension page in a frame at the right of the shop page.
+  await expect.poll(() => shop.frames().some((frame) => frame.url().includes('/panel.html'))).toBe(true);
+  const panel = shop.frames().find((frame) => frame.url().includes('/panel.html'))!;
+  await expect(panel.getByRole('heading', { name: 'Capture' }).or(panel.getByText('Report a bug')).first()).toBeVisible();
+  await expect(panel.getByLabel('Project')).toHaveValue(/.+/);
+
+  // The bug happens while the panel is open (capturing started with it).
   await shop.getByLabel('Coupon').fill('SPRING10');
   await shop.getByLabel('Password').fill('hunter2-secret');
   await shop.getByRole('button', { name: 'Checkout' }).click();
   await expect(shop.getByText('Error 500')).toBeVisible();
+  await expect(panel.getByText('1 error', { exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(panel.getByText('1 failed request', { exact: true })).toBeVisible();
+  await shop.emulateMedia({ colorScheme: 'dark' });
+  await shot(shop, 'e6-extension-panel-open');
+  await shop.emulateMedia({ colorScheme: 'light' });
 
-  // "Report a bug on this page".
-  const reportOpened = context.waitForEvent('page');
-  const sent = await extension.evaluate(
-    (message) => (globalThis as unknown as { chrome: { runtime: { sendMessage(m: object): Promise<unknown> } } }).chrome.runtime.sendMessage(message),
-    { type: 'report', tabId: target.tabId, windowId: target.windowId, pick: false },
-  );
-  expect(sent).toEqual({ ok: true });
-  const report = await reportOpened;
-  await report.setViewportSize({ width: 1280, height: 900 });
-  await expect(report.getByRole('heading', { name: 'Report a bug' })).toBeVisible();
-  await expect(report.getByLabel('Project')).toHaveValue(/.+/);
-  await expect(report.locator('form')).toContainText(/1 console line \(1 error\), \d+ requests? \(1 failed\)/);
+  // Point at the broken element: the panel steps aside, the click picks instead of reaching the page.
+  await panel.getByRole('button', { name: 'Pick element' }).click();
+  await expect(shop.getByText('Click the element with the problem')).toBeVisible();
+  await shop.getByRole('button', { name: 'Checkout' }).click();
+  await expect(panel.getByRole('listitem').filter({ hasText: '#pay' })).toBeVisible();
+  await expect(panel.getByLabel('Title')).toHaveValue('Problem with “Checkout”');
 
-  // Mark up the screenshot, fill in the report, file it.
-  const canvas = report.getByLabel('Screenshot (draw on it to point at the problem)');
+  // Drag over an area of the page.
+  await panel.getByRole('button', { name: 'Select area' }).click();
+  await expect(shop.getByText('Drag over the area with the problem')).toBeVisible();
+  await shop.mouse.move(20, 20);
+  await shop.mouse.down();
+  await shop.mouse.move(320, 160, { steps: 6 });
+  await shop.mouse.up();
+  await expect(panel.getByRole('img', { name: /^Area \d+$/ })).toBeVisible();
+
+  // Quote text selected on the page.
+  await shop.evaluate(() => {
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector('#out')!);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+  });
+  await panel.getByRole('button', { name: 'Quote selection' }).click();
+  await expect(panel.getByRole('listitem').filter({ hasText: '“Error 500”' })).toBeVisible();
+
+  // Mark up the element screenshot: the panel covers the page while annotating.
+  await panel.getByRole('listitem').filter({ hasText: 'Element' }).getByRole('button', { name: 'Annotate' }).click();
+  const canvas = panel.getByLabel('Screenshot (draw on it to point at the problem)');
+  await expect(canvas).toBeVisible();
   const box = (await canvas.boundingBox())!;
-  await report.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5);
-  await report.mouse.down();
-  await report.mouse.move(box.x + box.width * 0.12, box.y + box.height * 0.2, { steps: 5 });
-  await report.mouse.up();
-  await report.getByLabel('Title').fill('Checkout fails with a 500');
-  await report.getByLabel('Severity').selectOption('P1');
-  await report.getByLabel('Expected result').fill('The order is placed');
-  await report.getByLabel('Actual result').fill('“Error 500” under the button');
-  await shot(report, 'e6-extension-report');
-  await report.getByRole('button', { name: 'File report' }).click();
-  await expect(report.getByRole('heading', { name: /Filed #\d+/ })).toBeVisible({ timeout: 20_000 });
-  await expect(report.getByText(/didn’t upload/)).toHaveCount(0);
+  await shop.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await shop.mouse.down();
+  await shop.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2, { steps: 5 });
+  await shop.mouse.up();
+  await shot(shop, 'e6-extension-annotate');
+  await panel.getByRole('button', { name: 'Done' }).click();
+  await expect(panel.getByRole('listitem').filter({ hasText: 'Element' })).toContainText('2 marks');
 
-  // In TaskFlow: from the extension, with the screenshot and the redacted diagnostics.
+  // Record the screen: the panel shrinks to a bar whose Stop button works.
+  await panel.getByRole('button', { name: 'Record screen' }).click();
+  const stop = panel.getByRole('button', { name: 'Stop recording' });
+  await expect(stop).toBeVisible({ timeout: 10_000 });
+  await expect(panel.getByRole('status', { name: 'Recording' })).toContainText(/0:0[1-9] \/ 1:00/, { timeout: 5_000 });
+  await shot(shop, 'e6-extension-recording');
+  await stop.click();
+  await expect(panel.getByRole('listitem').filter({ hasText: 'Screen recording' })).toBeVisible({ timeout: 10_000 });
+
+  // Fill in the report and file it.
+  await panel.getByLabel('Title').fill('Checkout fails with a 500');
+  await panel.getByLabel('Description').fill('Paying with a coupon shows “Error 500” under the button.');
+  await panel.getByLabel('Severity').selectOption('P1');
+  await panel.getByText('Expected, actual and steps').click();
+  await panel.getByLabel('Expected result').fill('The order is placed');
+  await shot(shop, 'e6-extension-panel');
+  await panel.getByRole('button', { name: 'File report' }).click();
+  await expect(panel.getByText(/^Filed #\d+$/)).toBeVisible({ timeout: 30_000 });
+  await expect(panel.getByText(/didn’t upload/)).toHaveCount(0);
+  // The brief for an AI assistant, straight away.
+  const prompt = panel.getByTestId('ai-prompt');
+  await expect(prompt).toContainText('# Fix bug #', { timeout: 10_000 });
+  await expect(prompt).toContainText('payment service down');
+  await expect(prompt).toContainText('POST');
+  await expect(prompt).not.toContainText('sk_live_abcdef1234567890');
+  await shot(shop, 'e6-extension-filed');
+
+  // In TaskFlow: from the extension, with the files and the redacted diagnostics.
   const graphql = async <T,>(query: string, variables: object): Promise<T> => {
     const response = await page.request.post(`${WEB_URL}/api/graphql`, { data: { query, variables }, headers: { Origin: WEB_URL } });
     return ((await response.json()) as { data: T }).data;
@@ -174,21 +226,33 @@ test('captures the shop page, reports from it, and the report lands in TaskFlow'
   );
   expect(bugs).toEqual([expect.objectContaining({ title: 'Checkout fails with a 500', source: 'extension', severity: 'P1', consoleErrors: 1, failedRequests: 1 })]);
   const bug = bugs[0]!;
-  expect(bug.steps.map((step) => step.text)).toEqual(expect.arrayContaining(['Type “SPRING10” into “Coupon”', 'Fill in “Password”', 'Click “Checkout”']));
+  expect(bug.steps.map((step) => step.text)).toEqual(expect.arrayContaining(['Type “SPRING10” into “Coupon”', 'Fill in “Password”', 'Click “Checkout”', 'Look at “Checkout” (#pay)']));
   const { bugCapture } = await graphql<{ bugCapture: string }>('query($w: ID!, $t: ID!) { bugCapture(workspaceId: $w, taskId: $t) }', { w: workspaceId, t: bug.taskId });
   for (const secret of ['sk_live_abcdef1234567890', 'secret-session', 'hunter2-secret', '4242 4242 4242 4242']) expect(bugCapture).not.toContain(secret);
   expect(bugCapture).toContain('payment service down');
+  const { task } = await graphql<{ task: { description: string } }>('query($w: ID!, $t: ID!) { task(workspaceId: $w, taskId: $t) { description } }', { w: workspaceId, t: bug.taskId });
+  expect(task.description).toContain('Paying with a coupon shows “Error 500” under the button.');
+  expect(task.description).toContain('> Error 500');
   const { taskAttachments } = await graphql<{ taskAttachments: { fileName: string; isImage: boolean; url: string }[] }>('query($w: ID!, $t: ID!) { taskAttachments(workspaceId: $w, taskId: $t) { fileName isImage url } }', { w: workspaceId, t: bug.taskId });
-  expect(taskAttachments).toHaveLength(2);
-  expect(taskAttachments).toEqual(expect.arrayContaining([expect.objectContaining({ isImage: true, fileName: expect.stringMatching(/^screenshot-.*\.png$/) })]));
+  const names = taskAttachments.map((file) => file.fileName);
+  expect(names).toEqual(expect.arrayContaining([expect.stringMatching(/^element-.*\.png$/), expect.stringMatching(/^area-.*\.png$/), expect.stringMatching(/^recording-.*\.(webm|mp4)$/), expect.stringMatching(/^session-replay-.*\.rrweb\.json$/)]));
   // The session replay (rrweb): starts at a full snapshot of the shop page, and nothing typed is in it.
   const replayFile = taskAttachments.find((file) => file.fileName.endsWith('.rrweb.json'))!;
-  expect(replayFile.fileName).toMatch(/^session-replay-.*\.rrweb\.json$/);
   const replayText = await (await page.request.get(`${WEB_URL}${replayFile.url}`)).text();
   const events = JSON.parse(replayText) as { type: number }[];
   expect(events.some((event) => event.type === 2)).toBe(true);
   expect(replayText).toContain('Acme shop');
   for (const typed of ['hunter2-secret', 'SPRING10']) expect(replayText).not.toContain(typed);
+  // The AI brief over GraphQL (what MCP agents call as the bugFixContext tool).
+  const { bugFixContext } = await graphql<{ bugFixContext: string }>('query($w: ID!, $t: ID!) { bugFixContext(workspaceId: $w, taskId: $t) }', { w: workspaceId, t: bug.taskId });
+  expect(bugFixContext).toContain('## Failed requests (1)');
+  expect(bugFixContext).toMatch(/recording-.*\.(webm|mp4)/);
+
+  // The button toggles: a second press closes the panel.
+  await toggle();
+  await expect.poll(() => shop.frames().some((frame) => frame.url().includes('/panel.html'))).toBe(false);
+  await shop.close();
+  await extension.close();
 });
 
 test('lists the connection under Security, and Disconnect stops it at once', async () => {

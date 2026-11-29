@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import {
+  bugFixPrompt,
   SEVERITY_PRIORITY,
   stepsFromActions,
   type BugCaptureResponse,
@@ -12,11 +13,14 @@ import {
   type TaskResponse,
   type UpdateBugRequest,
 } from '@taskflow/shared-types';
+import { ENV } from '../../../config/config.module.js';
+import type { Env } from '../../../config/env.schema.js';
 import { SpaceGuard } from '../../../core/access/space-guard.js';
 import { DomainError } from '../../../core/domain/domain-error.js';
 import { domainEvent } from '../../../core/events/domain-event.js';
 import { EventBus } from '../../../core/events/event-bus.port.js';
 import type { Actor, WorkspaceAccess } from '../../../core/http/types/authenticated-request.js';
+import { TaskAttachmentsService } from '../../attachments/application/task-attachments.service.js';
 import { ListsService } from '../../lists/application/lists.service.js';
 import { TasksService } from '../../tasks/application/tasks.service.js';
 import { TaskActivityRepository } from '../../tasks/domain/task-extras.repository.js';
@@ -44,6 +48,8 @@ export class BugsService {
     private readonly listsService: ListsService,
     private readonly activity: TaskActivityRepository,
     private readonly eventBus: EventBus,
+    private readonly attachments: TaskAttachmentsService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   async report(actor: Actor, access: WorkspaceAccess, request: ReportBugRequest, source: BugSource = 'app', reporter?: ExternalReporter): Promise<BugResponse> {
@@ -53,6 +59,7 @@ export class BugsService {
     const environment = BugPolicy.environment(request.environment);
     const expected = BugPolicy.longText(request.expected, 'Expected result');
     const actual = BugPolicy.longText(request.actual, 'Actual result');
+    const said = BugPolicy.longText(request.description, 'Description');
     const capture = BugPolicy.capture(request.capture);
     const context = BugPolicy.context(request.context);
     const steps = [...BugPolicy.manualSteps(request.steps), ...stepsFromActions(capture.actions)].slice(0, 50);
@@ -61,7 +68,7 @@ export class BugsService {
       const list = await this.listsService.getInWorkspace(access.workspaceId, request.listId);
       if (list.spaceId !== request.spaceId) throw DomainError.invalid('Pick a list of this project');
     }
-    const body = { title, type: 'bug' as const, priority: SEVERITY_PRIORITY[severity], description: describe(expected, actual) };
+    const body = { title, type: 'bug' as const, priority: SEVERITY_PRIORITY[severity], description: describe(said, expected, actual) };
     const task = request.listId ? await this.tasksService.create(actor, access, request.listId, body) : await this.tasksService.createInSpace(actor, access, request.spaceId, body);
 
     await this.bugs.insert(
@@ -104,6 +111,27 @@ export class BugsService {
   async capture(access: WorkspaceAccess, taskId: string): Promise<BugCaptureResponse> {
     await this.get(access, taskId);
     return (await this.bugs.capture(access.workspaceId, taskId)) ?? { console: [], network: [], actions: [] };
+  }
+
+  /**
+   * A brief for an AI assistant to fix this bug: the report, steps, console errors with stacks,
+   * failed requests and recorded actions (all already redacted). Agents get it over MCP/UTCP too.
+   */
+  async fixContext(access: WorkspaceAccess, taskId: string): Promise<string> {
+    const bug = await this.get(access, taskId);
+    const [task, capture, files] = await Promise.all([
+      this.tasksService.get(access.workspaceId, taskId),
+      this.capture(access, taskId),
+      this.attachments.list(access, taskId).catch(() => []),
+    ]);
+    const origin = (this.env.CORS_ORIGINS[0] ?? '').replace(/\/$/, '');
+    return bugFixPrompt({
+      bug,
+      description: task.description,
+      capture,
+      attachments: files.map((file) => file.fileName),
+      link: origin ? `${origin}/w/${access.workspaceId}/p/${bug.spaceId}/bugs?task=${bug.taskId}` : null,
+    });
   }
 
   async update(actor: Actor, access: WorkspaceAccess, taskId: string, request: UpdateBugRequest): Promise<BugResponse> {
@@ -183,8 +211,8 @@ export class BugsService {
 }
 
 /** The task description: expected and actual, so the task reads well on its own too. */
-function describe(expected: string, actual: string): string {
-  return [expected ? `**Expected**\n\n${expected}` : '', actual ? `**Actual**\n\n${actual}` : ''].filter(Boolean).join('\n\n');
+function describe(said: string, expected: string, actual: string): string {
+  return [said, expected ? `**Expected**\n\n${expected}` : '', actual ? `**Actual**\n\n${actual}` : ''].filter(Boolean).join('\n\n');
 }
 
 function toResponse(record: BugRecord, task: TaskResponse): BugResponse {

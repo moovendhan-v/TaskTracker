@@ -39,6 +39,7 @@ export const api = {
   session: async () => request<ExtensionSessionResponse>(await connected(), 'session'),
   similar: async (spaceId: string, title: string) => request<SimilarBugResponse[]>(await connected(), `bugs/similar?spaceId=${encodeURIComponent(spaceId)}&title=${encodeURIComponent(title)}`),
   report: async (input: Omit<ReportBugRequest, 'capture'> & { captureJson: string | null }) => request<BugResponse & { url: string }>(await connected(), 'bugs', { body: input }),
+  fixContext: async (taskId: string) => (await request<{ prompt: string }>(await connected(), `bugs/${taskId}/fix-context`)).prompt,
   disconnect: async () => {
     const connection = await getConnection();
     if (connection) await request(connection, 'disconnect', { body: {} }).catch(() => undefined);

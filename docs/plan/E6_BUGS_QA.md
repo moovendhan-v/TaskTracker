@@ -55,6 +55,12 @@ everything below is written from scratch.
 - [x] Browser extension (Manifest V3, Chrome + Firefox) using the same capture core and an API token (`apps/extension`):
       connect, screenshot + annotate, element pick, tab recording, per-tab or always-on capture, duplicate warning; real-browser e2e;
       downloadable per browser at `/downloads/extension/latest`
+- [x] Extension side panel on the page (the toolbar button or Alt+Shift+B toggles it): screenshot, select an area,
+      pick the element, quote selected text, record the screen (the panel shrinks to a bar with a working Stop),
+      annotate full-size, title + description + details, live diagnostics counts, settings; files without leaving the page
+- [x] "Fix with AI": `bugFixContext` turns a report into a brief for an AI assistant (summary, the reporter's words fenced
+      as data, steps, console errors with stacks, failed requests with bodies, recorded actions, files, what to do);
+      copy it in the bug detail or right after filing from the extension; MCP/UTCP agents get it as a tool automatically
 
 ### 4. QA and test management
 - [x] Test cases (steps, expected), suites, plans (sprint / release), runs with results
