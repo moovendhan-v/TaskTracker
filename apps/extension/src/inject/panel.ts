@@ -19,7 +19,9 @@ export type PanelRequest =
   | { type: 'panel:pick' }
   | { type: 'panel:area' }
   | { type: 'panel:selection' }
-  | { type: 'panel:page' };
+  | { type: 'panel:page' }
+  /** Pen drawing on the page while recording: on, off (the marks stay), or clear the marks. */
+  | { type: 'panel:draw'; action: 'on' | 'off' | 'clear' };
 
 export interface PageInfo {
   url: string;
@@ -34,12 +36,17 @@ export type Area = { x: number; y: number; width: number; height: number };
 
 const IGNORE = 'data-bug-capture-ignore';
 const WIDTH = 400;
+const MINI = { width: 480, height: 64 };
 const state = window as unknown as { __taskflowPanel?: { handle(message: PanelRequest): Promise<unknown> } };
 
 if (!state.__taskflowPanel) {
   let host: HTMLDivElement | null = null;
   let frame: HTMLIFrameElement | null = null;
+  let grip: HTMLDivElement | null = null;
   let mode: PanelMode = 'side';
+  let panelTabId = 0;
+  // Where the recording bar was dragged to (viewport pixels of its top-left corner), for this page.
+  let miniAt: { left: number; top: number } | null = null;
   // Remembered when the panel opens, because clicking into the panel clears the page's selection.
   let selection = '';
 
@@ -50,13 +57,98 @@ if (!state.__taskflowPanel) {
     const base = { position: 'fixed', zIndex: '2147483647', border: '0', margin: '0', padding: '0', display: 'block', colorScheme: 'normal' };
     const styles: Record<PanelMode, Partial<CSSStyleDeclaration>> = {
       side: { top: '0', right: '0', bottom: '0', left: 'auto', width: `${WIDTH}px`, maxWidth: '100vw', height: '100vh', boxShadow: '-12px 0 32px rgba(0,0,0,.18)', borderRadius: '0' },
-      mini: { top: 'auto', right: '16px', bottom: '16px', left: 'auto', width: '340px', height: '64px', boxShadow: '0 10px 30px rgba(0,0,0,.3)', borderRadius: '14px', overflow: 'hidden' },
+      mini: miniAt
+        ? { top: `${miniAt.top}px`, left: `${miniAt.left}px`, right: 'auto', bottom: 'auto', width: `${MINI.width}px`, height: `${MINI.height}px`, boxShadow: '0 10px 30px rgba(0,0,0,.3)', borderRadius: '14px', overflow: 'hidden' }
+        : { top: 'auto', right: '16px', bottom: '16px', left: 'auto', width: `${MINI.width}px`, height: `${MINI.height}px`, boxShadow: '0 10px 30px rgba(0,0,0,.3)', borderRadius: '14px', overflow: 'hidden' },
       full: { top: '0', right: '0', bottom: '0', left: '0', width: '100vw', height: '100vh', boxShadow: 'none', borderRadius: '0' },
     };
     Object.assign(host.style, base, styles[mode]);
+    if (grip) grip.style.display = mode === 'mini' ? 'flex' : 'none';
+  };
+
+  /** The recording bar can be dragged anywhere on the page by its grip. */
+  const makeGrip = () => {
+    const handle = document.createElement('div');
+    handle.title = 'Drag to move';
+    handle.setAttribute('aria-label', 'Move the recording bar');
+    Object.assign(handle.style, { flex: 'none', width: '18px', display: 'none', alignItems: 'center', justifyContent: 'center', cursor: 'grab', background: '#111318', color: '#6b7280', font: '14px system-ui', userSelect: 'none', touchAction: 'none' } satisfies Partial<CSSStyleDeclaration>);
+    handle.textContent = '⋮⋮';
+    handle.addEventListener('pointerdown', (event) => {
+      if (!host) return;
+      event.preventDefault();
+      handle.setPointerCapture(event.pointerId);
+      handle.style.cursor = 'grabbing';
+      const rect = host.getBoundingClientRect();
+      const offset = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      const move = (moveEvent: PointerEvent) => {
+        miniAt = {
+          left: Math.max(0, Math.min(window.innerWidth - MINI.width, moveEvent.clientX - offset.x)),
+          top: Math.max(0, Math.min(window.innerHeight - MINI.height, moveEvent.clientY - offset.y)),
+        };
+        place();
+      };
+      const up = () => {
+        handle.style.cursor = 'grab';
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', up);
+      };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', up);
+    });
+    return handle;
+  };
+
+  // ── Drawing on the page while recording: the marks are part of the page, so the video shows them ──
+  let ink: HTMLCanvasElement | null = null;
+  let inkHint: HTMLDivElement | null = null;
+  const inkOff = () => {
+    if (ink) ink.style.pointerEvents = 'none';
+    inkHint?.remove();
+    inkHint = null;
+  };
+  const inkClear = () => {
+    inkOff();
+    ink?.remove();
+    ink = null;
+  };
+  const inkOn = () => {
+    if (!ink) {
+      ink = document.createElement('canvas');
+      ink.setAttribute(IGNORE, '');
+      const ratio = window.devicePixelRatio || 1;
+      ink.width = Math.round(window.innerWidth * ratio);
+      ink.height = Math.round(window.innerHeight * ratio);
+      Object.assign(ink.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', zIndex: '2147483646', cursor: 'crosshair', touchAction: 'none' } satisfies Partial<CSSStyleDeclaration>);
+      const context = ink.getContext('2d')!;
+      context.scale(ratio, ratio);
+      Object.assign(context, { strokeStyle: '#e5484d', lineWidth: 4, lineCap: 'round', lineJoin: 'round' });
+      let drawing = false;
+      ink.addEventListener('pointerdown', (event) => {
+        drawing = true;
+        ink!.setPointerCapture(event.pointerId);
+        context.beginPath();
+        context.moveTo(event.clientX, event.clientY);
+      });
+      ink.addEventListener('pointermove', (event) => {
+        if (!drawing) return;
+        context.lineTo(event.clientX, event.clientY);
+        context.stroke();
+      });
+      ink.addEventListener('pointerup', () => (drawing = false));
+      document.documentElement.append(ink);
+    }
+    ink.style.pointerEvents = 'auto';
+    if (!inkHint) {
+      inkHint = document.createElement('div');
+      inkHint.setAttribute(IGNORE, '');
+      inkHint.textContent = 'Drawing on the page · press Draw again to stop';
+      Object.assign(inkHint.style, { position: 'fixed', top: '12px', left: '50%', transform: 'translateX(-50%)', zIndex: '2147483647', padding: '6px 12px', borderRadius: '6px', background: '#111', color: '#fff', font: '13px system-ui, sans-serif', pointerEvents: 'none' } satisfies Partial<CSSStyleDeclaration>);
+      document.documentElement.append(inkHint);
+    }
   };
 
   const open = (tabId: number) => {
+    panelTabId = tabId;
     selection = readSelection() || selection;
     if (host) {
       host.style.display = 'block';
@@ -71,17 +163,23 @@ if (!state.__taskflowPanel) {
     frame.title = 'TaskFlow bug reporter';
     // Screen recording and the microphone happen in the panel, which is a frame of this page.
     frame.allow = 'display-capture; microphone; clipboard-write';
-    Object.assign(frame.style, { width: '100%', height: '100%', border: '0', display: 'block', background: 'transparent' });
-    root.append(frame);
+    Object.assign(frame.style, { flex: '1', minWidth: '0', height: '100%', border: '0', display: 'block', background: 'transparent' });
+    const row = document.createElement('div');
+    Object.assign(row.style, { display: 'flex', width: '100%', height: '100%' });
+    grip = makeGrip();
+    row.append(grip, frame);
+    root.append(row);
     mode = 'side';
     place();
     document.documentElement.append(host);
   };
 
   const close = () => {
+    inkClear();
     host?.remove();
     host = null;
     frame = null;
+    grip = null;
   };
 
   /** Drag a rectangle over the page; resolves with it in viewport pixels, or null on Escape. */
@@ -138,6 +236,11 @@ if (!state.__taskflowPanel) {
   const handle = async (message: PanelRequest): Promise<unknown> => {
     switch (message.type) {
       case 'panel:toggle':
+        // While recording, the toolbar button stops the recording (closing would lose the video).
+        if (host && mode === 'mini') {
+          void chrome.runtime.sendMessage({ type: 'panelStopRecording', tabId: panelTabId }).catch(() => undefined);
+          return { open: true };
+        }
         if (host && host.style.display !== 'none') close();
         else open(message.tabId);
         return { open: Boolean(host) };
@@ -149,8 +252,14 @@ if (!state.__taskflowPanel) {
         return { open: false };
       case 'panel:mode':
         mode = message.mode;
+        if (mode !== 'mini') inkClear();
         place();
         return { mode };
+      case 'panel:draw':
+        if (message.action === 'on') inkOn();
+        else if (message.action === 'off') inkOff();
+        else inkClear();
+        return { drawing: message.action === 'on' };
       case 'panel:hide':
         if (host) host.style.visibility = 'hidden';
         // Two frames, so the hidden panel is really off the screen before the capture.
@@ -189,6 +298,7 @@ if (!state.__taskflowPanel) {
 declare const chrome: {
   runtime: {
     getURL(path: string): string;
+    sendMessage(message: unknown): Promise<unknown>;
     onMessage: { addListener(listener: (message: unknown, sender: unknown, respond: (response: unknown) => void) => boolean): void };
   };
 };

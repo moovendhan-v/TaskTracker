@@ -160,7 +160,9 @@ async function panelCall(tabId: number, call: PanelCall): Promise<unknown> {
 }
 
 ext.runtime.onMessage.addListener((message, sender, respond) => {
-  const typed = message as BackgroundMessage;
+  const typed = message as BackgroundMessage | { type: 'panelStopRecording' };
+  // For the panel itself (sent by the page's content script when the toolbar button is pressed mid-recording).
+  if (typed?.type === 'panelStopRecording') return false;
   if (typed?.type === 'panelCall') {
     // Only from the extension's own panel page, for the tab it's shown on.
     const from = sender as { url?: string; tab?: Tab };

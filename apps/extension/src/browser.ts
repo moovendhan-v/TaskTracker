@@ -24,7 +24,10 @@ export interface ExtensionApi {
   runtime: {
     getURL(path: string): string;
     sendMessage<T>(message: unknown): Promise<T>;
-    onMessage: { addListener(listener: (message: unknown, sender: unknown, respond: (response: unknown) => void) => boolean | void): void };
+    onMessage: {
+      addListener(listener: (message: unknown, sender: unknown, respond: (response: unknown) => void) => boolean | void): void;
+      removeListener(listener: (message: unknown, sender: unknown, respond: (response: unknown) => void) => boolean | void): void;
+    };
     onInstalled: { addListener(listener: () => void): void };
     onStartup: { addListener(listener: () => void): void };
     getManifest(): { version: string; name: string };

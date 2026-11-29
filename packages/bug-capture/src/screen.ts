@@ -81,39 +81,68 @@ export async function startRecording(options: { microphone?: boolean; maxSeconds
     for (const track of [...display.getTracks(), ...(mic?.getTracks() ?? [])]) track.stop();
   };
   let cancelled = false;
+  let settled = false;
+  let resolveEnded: (blob: Blob) => void = () => undefined;
+  let rejectEnded: (error: Error) => void = () => undefined;
   const ended = new Promise<Blob>((resolve, reject) => {
-    recorder.onstop = () => {
-      stopTracks();
-      window.clearInterval(timer);
-      if (cancelled) reject(new Error('Recording cancelled'));
-      else resolve(new Blob(chunks, { type: (recorder.mimeType || mimeType || 'video/webm').split(';')[0] }));
-    };
+    resolveEnded = resolve;
+    rejectEnded = reject;
   });
   ended.catch(() => undefined);
+  /** Ends the recording once, with what was recorded so far. */
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    window.clearInterval(timer);
+    window.clearTimeout(fallback);
+    stopTracks();
+    if (cancelled) rejectEnded(new Error('Recording cancelled'));
+    else resolveEnded(new Blob(chunks, { type: (recorder.mimeType || mimeType || 'video/webm').split(';')[0] }));
+  };
+  recorder.onstop = finish;
+  let fallback = 0;
+  /**
+   * Stops recording. Asks for the last data first, then settles on stop; if the browser doesn't
+   * report the stop soon (Firefox can hold it back while sharing a whole screen), settles anyway
+   * with what was recorded, so Stop always ends the recording.
+   */
+  const end = () => {
+    if (recorder.state !== 'inactive') {
+      try {
+        recorder.requestData();
+      } catch {
+        // Not recording any more: nothing to flush.
+      }
+      try {
+        recorder.stop();
+      } catch {
+        // Already stopping.
+      }
+    }
+    window.clearTimeout(fallback);
+    fallback = window.setTimeout(finish, 2_000);
+  };
   const started = Date.now();
   const max = Math.min(options.maxSeconds ?? RECORDING_LIMITS.maxSeconds, RECORDING_LIMITS.maxSeconds);
   const timer = window.setInterval(() => {
     const seconds = Math.floor((Date.now() - started) / 1000);
     options.onTick?.(seconds);
-    if (seconds >= max && recorder.state === 'recording') recorder.stop();
+    if (seconds >= max) end();
   }, 250);
   // The reporter pressed "Stop sharing" in the browser.
-  display.getVideoTracks()[0]?.addEventListener('ended', () => {
-    if (recorder.state === 'recording') recorder.stop();
-  });
+  display.getVideoTracks()[0]?.addEventListener('ended', end);
   recorder.start(1000);
 
   return {
     mimeType: (recorder.mimeType || mimeType || 'video/webm').split(';')[0]!,
     ended,
     stop() {
-      if (recorder.state === 'recording') recorder.stop();
+      end();
       return ended;
     },
     cancel() {
       cancelled = true;
-      if (recorder.state === 'recording') recorder.stop();
-      else stopTracks();
+      end();
     },
   };
 }
