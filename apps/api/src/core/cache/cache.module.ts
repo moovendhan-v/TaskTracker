@@ -20,7 +20,7 @@ import { RedisCacheStore } from './redis.cache-store.js';
     CacheInvalidator,
     DecoratorRuntime,
   ],
-  exports: [CacheStore],
+  exports: [CacheStore, CacheInvalidator],
 })
 export class CacheModule implements OnApplicationShutdown {
   constructor(private readonly moduleRef: ModuleRef) {}

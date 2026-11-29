@@ -21,7 +21,7 @@ import { ENV } from '../../../config/config.module.js';
 import type { Env } from '../../../config/env.schema.js';
 import { AuditLogger } from '../../../core/audit/audit-logger.port.js';
 import { entityTag } from '../../../core/cache/cache-keys.js';
-import { CacheStore } from '../../../core/cache/cache-store.port.js';
+import { CacheInvalidator } from '../../../core/cache/cache-invalidator.js';
 import { TransactionalManager } from '../../../core/database/transactional-manager.js';
 import { DomainError } from '../../../core/domain/domain-error.js';
 import { Announces } from '../../../core/events/announces.decorator.js';
@@ -45,7 +45,7 @@ export class OrganizationsService {
     private readonly transactional: TransactionalManager,
     private readonly accessService: AccessService,
     private readonly audit: AuditLogger,
-    private readonly cache: CacheStore,
+    private readonly cacheInvalidator: CacheInvalidator,
     private readonly auth: AuthService,
     @Inject(ENV) private readonly env: Env,
   ) {}
@@ -116,7 +116,7 @@ export class OrganizationsService {
       return { response: toResponse(await this.found(organizationId), role), workspaces: await this.organizations.workspaces(organizationId) };
     });
     // Access in each of its workspaces changes at once.
-    await this.cache.invalidateTags(result.workspaces.map((workspace) => entityTag(workspace.id, 'access')));
+    await this.cacheInvalidator.invalidate(result.workspaces.map((workspace) => entityTag(workspace.id, 'access')));
     return result.response;
   }
 
@@ -133,7 +133,7 @@ export class OrganizationsService {
       await this.organizations.deleteSsoProviders(organizationId);
       return inside;
     });
-    await this.cache.invalidateTags(workspaces.map((workspace) => entityTag(workspace.id, 'access')));
+    await this.cacheInvalidator.invalidate(workspaces.map((workspace) => entityTag(workspace.id, 'access')));
     return true;
   }
 
@@ -190,7 +190,7 @@ export class OrganizationsService {
    */
   async dropAccess(organizationId: string, userId: string): Promise<void> {
     const workspaces = await this.inOrg(organizationId, userId, () => this.organizations.workspaces(organizationId));
-    await this.cache.invalidateTags(workspaces.map((workspace) => entityTag(workspace.id, 'access')));
+    await this.cacheInvalidator.invalidate(workspaces.map((workspace) => entityTag(workspace.id, 'access')));
   }
 
   /**
@@ -330,7 +330,7 @@ export class OrganizationsService {
       ...(current ? { metadata: { movedFrom: current.id } } : {}),
     });
     // Who runs it (the organization's owners and admins) changes with it.
-    await this.cache.invalidateTags([entityTag(access.workspaceId, 'access')]);
+    await this.cacheInvalidator.invalidate([entityTag(access.workspaceId, 'access')]);
     return { id: access.workspaceId, workspaceId: access.workspaceId };
   }
 

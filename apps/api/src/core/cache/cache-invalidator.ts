@@ -48,12 +48,20 @@ export class CacheInvalidator implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    this.eventBus.subscribe(async (event) => {
-      const tags = tagsForChange(event.workspaceId, event.entityType);
-      await this.cache.invalidateTags(tags);
-      if (this.transactional.inTransaction) await this.transactional.afterCommit(() => this.cache.invalidateTags(tags));
-    });
+    this.eventBus.subscribe((event) => this.invalidate(tagsForChange(event.workspaceId, event.entityType)));
     this.unlisten = this.stream.listen((event) => void this.cache.invalidateTags(tagsForChange(event.workspaceId, event.entityType)));
+  }
+
+  /**
+   * Drops entries filed under `tags` now and, inside a transaction, again once it
+   * commits (before the response goes out): a read running alongside the change
+   * can't see it until then, and may have cached the old rows in between. Use this,
+   * not CacheStore.invalidateTags, for changes that skip the EventBus.
+   */
+  async invalidate(tags: readonly string[]): Promise<void> {
+    if (tags.length === 0) return;
+    await this.cache.invalidateTags(tags);
+    if (this.transactional.inTransaction) await this.transactional.afterCommit(() => this.cache.invalidateTags(tags));
   }
 
   onModuleDestroy(): void {
