@@ -20,9 +20,7 @@ import {
   BUG_LIMITS,
   BUG_SEVERITIES,
   BUG_SEVERITY_LABELS,
-  isFailedRequest,
   redactUrl,
-  stepsFromActions,
   type BugCaptureInput,
   type ExtensionSessionResponse,
 } from '@taskflow/shared-types';
@@ -365,7 +363,7 @@ class Reporter {
       recording = await startRecording({ microphone: this.mic.checked, onTick: (seconds) => (time.textContent = `${clock(seconds)} / 1:00`) });
     } catch (error) {
       if (error instanceof Error && /NotAllowed|Permission|denied|cancel/i.test(`${error.name} ${error.message}`)) {
-        throw new Error('Recording was cancelled, or this page doesn’t allow screen recording.');
+        throw new Error('Recording was cancelled, or this page doesn’t allow screen recording.', { cause: error });
       }
       throw error;
     }
