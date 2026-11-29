@@ -3,6 +3,7 @@ import { ArrowUpIcon, FileIcon, PaperclipIcon, XIcon } from 'lucide-react';
 import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
 import { UserAvatar } from '@/components/common/user-avatar';
 import { cn } from '@/lib/cn';
+import { usePendingCaret } from '@/lib/use-pending-caret';
 import { TaskMentionTextarea, useDocWorkspace } from '@/modules/documents';
 import { useMembers } from '@/modules/members';
 import { notify } from '@/components/kit/notify';
@@ -38,6 +39,7 @@ export function Composer({ placeholder, onSend, onEditLast, disabled, autoFocus,
   const workspaceId = useDocWorkspace();
   const { data: members = [] } = useMembers(workspaceId ?? '');
   const field = useRef<HTMLTextAreaElement | null>(null);
+  const placeCaret = usePendingCaret(field);
   const [draft, setDraft] = useState(initialValue);
   const [people, setPeople] = useState<Person[]>(initialPeople);
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
@@ -112,8 +114,7 @@ export function Composer({ placeholder, onSend, onEditLast, disabled, autoFocus,
     setDraft(next);
     setPeople((current) => (current.some((item) => item.id === person.id) ? current : [...current, person]));
     setMention(null);
-    const position = mention.start + person.name.length + 2;
-    requestAnimationFrame(() => element.setSelectionRange(position, position));
+    placeCaret(mention.start + person.name.length + 2);
   };
 
   const send = async () => {

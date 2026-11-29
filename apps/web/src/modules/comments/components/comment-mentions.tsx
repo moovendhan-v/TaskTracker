@@ -4,6 +4,7 @@ import { UserAvatar } from '@/components/common/user-avatar';
 import { Textarea } from '@/components/ui/textarea';
 import { useCurrentUser } from '@/core/auth/use-current-user';
 import { cn } from '@/lib/cn';
+import { usePendingCaret } from '@/lib/use-pending-caret';
 import { personAt, type Person } from '@/lib/mentions';
 import { useMemberName, useMembers } from '@/modules/members';
 
@@ -64,6 +65,7 @@ export function MentionTextarea({
 }) {
   const { data: members = [] } = useMembers(workspaceId);
   const field = useRef<HTMLTextAreaElement | null>(null);
+  const placeCaret = usePendingCaret(field);
   // Closes the suggestions a moment after the box loses focus (so a click on one still lands);
   // cancelled when focus comes back, or a quick click away and back would close fresh suggestions.
   const closeTimer = useRef<number | undefined>(undefined);
@@ -80,7 +82,7 @@ export function MentionTextarea({
     if (!people.some((item) => item.id === person.id)) onPeopleChange([...people, person]);
     setMention(null);
     const position = mention.start + person.name.length + 2;
-    requestAnimationFrame(() => element.setSelectionRange(position, position));
+    placeCaret(position);
   };
 
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
