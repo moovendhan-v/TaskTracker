@@ -180,6 +180,7 @@ export function TaskMentionTextarea({
   onValueChange,
   onKeyDown,
   onBlur,
+  onFocus,
   ref: forwardedRef,
   suggestionsAbove = false,
   overlay,
@@ -193,6 +194,9 @@ export function TaskMentionTextarea({
 }) {
   const workspaceId = useDocWorkspace();
   const ref = useRef<HTMLTextAreaElement | null>(null);
+  // Closes suggestions a moment after blur; cancelled when focus comes back, so a quick
+  // click away and back doesn't close suggestions that were just opened.
+  const closeTimer = useRef<number | undefined>(undefined);
   const setRef = (element: HTMLTextAreaElement | null) => {
     ref.current = element;
     if (typeof forwardedRef === 'function') forwardedRef(element);
@@ -256,9 +260,13 @@ export function TaskMentionTextarea({
         }}
         onKeyDown={keys}
         onClick={(event) => track(event.currentTarget)}
+        onFocus={(event) => {
+          window.clearTimeout(closeTimer.current);
+          onFocus?.(event);
+        }}
         onBlur={(event) => {
           onBlur?.(event);
-          setTimeout(() => setMention(null), 150);
+          closeTimer.current = window.setTimeout(() => setMention(null), 150);
         }}
       />
       {overlay}
