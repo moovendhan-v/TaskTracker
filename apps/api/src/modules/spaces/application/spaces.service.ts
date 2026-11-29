@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { CreateSpaceRequest, CustomFieldValues, SpaceResponse, UpdateSpaceRequest } from '@taskflow/shared-types';
+import type { CreateSpaceRequest, CustomFieldValues, SpaceResponse, SpaceSidebarCountsResponse, UpdateSpaceRequest } from '@taskflow/shared-types';
 import { SpaceGuard } from '../../../core/access/space-guard.js';
 import { DomainError } from '../../../core/domain/domain-error.js';
 import { Audited } from '../../../core/audit/audited.decorator.js';
@@ -16,6 +16,11 @@ const auditName = { metadata: (space: SpaceResponse) => ({ name: space.name }) }
 @Injectable()
 export class SpacesService {
   constructor(private readonly spaces: SpaceRepository) {}
+
+  /** The sidebar's live counts per project, for the caller (not cached: it changes with every task). */
+  sidebarCounts(workspaceId: string, userId: string): Promise<SpaceSidebarCountsResponse[]> {
+    return this.spaces.sidebarCounts(workspaceId, userId);
+  }
 
   @Cached({ entities: ['space'], shared: true })
   async list(workspaceId: string): Promise<SpaceResponse[]> {

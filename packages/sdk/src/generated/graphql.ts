@@ -3505,6 +3505,13 @@ export type DeleteSpaceMutationVariables = Exact<{
 
 export type DeleteSpaceMutation = { deleteSpace: boolean };
 
+export type SpaceSidebarCountsQueryVariables = Exact<{
+  workspaceId: string;
+}>;
+
+
+export type SpaceSidebarCountsQuery = { spaceSidebarCounts: Array<{ spaceId: string, openTasks: number, overdueTasks: number, dueSoonTasks: number, myOpenTasks: number, openBugs: number, urgentBugs: number, activeSprintName: string | null, activeSprintEndDate: string | null, activeSprintDone: number, activeSprintTotal: number, enabledAutomations: number, openQaPlans: number, docs: number }> };
+
 export type SprintsQueryVariables = Exact<{
   workspaceId: string;
   spaceId: string;
@@ -10598,6 +10605,26 @@ export const DeleteSpaceDocument = new TypedDocumentString(`
   deleteSpace(workspaceId: $workspaceId, spaceId: $spaceId)
 }
     `) as unknown as TypedDocumentString<DeleteSpaceMutation, DeleteSpaceMutationVariables>;
+export const SpaceSidebarCountsDocument = new TypedDocumentString(`
+    query SpaceSidebarCounts($workspaceId: ID!) {
+  spaceSidebarCounts(workspaceId: $workspaceId) {
+    spaceId
+    openTasks
+    overdueTasks
+    dueSoonTasks
+    myOpenTasks
+    openBugs
+    urgentBugs
+    activeSprintName
+    activeSprintEndDate
+    activeSprintDone
+    activeSprintTotal
+    enabledAutomations
+    openQaPlans
+    docs
+  }
+}
+    `) as unknown as TypedDocumentString<SpaceSidebarCountsQuery, SpaceSidebarCountsQueryVariables>;
 export const SprintsDocument = new TypedDocumentString(`
     query Sprints($workspaceId: ID!, $spaceId: ID!) {
   sprints(workspaceId: $workspaceId, spaceId: $spaceId) {

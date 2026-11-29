@@ -9,6 +9,14 @@ export function useSpaces(workspaceId: string) {
   return useQuery({ queryKey: queryKeys.spaces(workspaceId), queryFn: () => spacesApi.list(workspaceId) });
 }
 
+/**
+ * Each project's live counts for the sidebar: tasks, bugs, the active sprint, automations, QA and
+ * docs. Workspace events over the WebSocket refetch it (see core/realtime/invalidations).
+ */
+export function useSpaceSidebarCounts(workspaceId: string) {
+  return useQuery({ queryKey: queryKeys.spaceCounts(workspaceId), queryFn: () => spacesApi.sidebarCounts(workspaceId), staleTime: 30_000 });
+}
+
 /** Custom field definitions for tasks or spaces, e.g. to label a project's attributes. */
 export function useCustomFields(workspaceId: string, entity: CustomFieldEntity) {
   return useQuery({ queryKey: [...queryKeys.spaces(workspaceId), 'custom-fields', entity], queryFn: () => spacesApi.customFields(workspaceId, entity), staleTime: 5 * 60_000 });

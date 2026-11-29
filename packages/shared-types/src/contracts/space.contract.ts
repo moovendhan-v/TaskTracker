@@ -32,3 +32,26 @@ export interface UpdateSpaceRequest extends Partial<CreateSpaceRequest> {
   /** Merged into what the space has; a key set to null is removed. */
   customFields?: CustomFieldValues;
 }
+
+/** The sidebar's live counts for one project (space). */
+export interface SpaceSidebarCountsResponse {
+  spaceId: string;
+  openTasks: number;
+  overdueTasks: number;
+  /** Due in the next 7 days. */
+  dueSoonTasks: number;
+  /** Open and assigned to the caller. */
+  myOpenTasks: number;
+  /** Bug reports not yet verified, closed or set aside. */
+  openBugs: number;
+  /** Open P0 and P1 bugs. */
+  urgentBugs: number;
+  activeSprintName: string | null;
+  /** yyyy-mm-dd */
+  activeSprintEndDate: string | null;
+  activeSprintDone: number;
+  activeSprintTotal: number;
+  enabledAutomations: number;
+  openQaPlans: number;
+  docs: number;
+}

@@ -9,3 +9,12 @@ mutation UpdateSpace($workspaceId: ID!, $spaceId: ID!, $input: UpdateSpaceInput!
 }
 
 mutation DeleteSpace($workspaceId: ID!, $spaceId: ID!) { deleteSpace(workspaceId: $workspaceId, spaceId: $spaceId) }
+
+# The sidebar's live counts per project (refetched on every relevant change over the WebSocket).
+query SpaceSidebarCounts($workspaceId: ID!) {
+  spaceSidebarCounts(workspaceId: $workspaceId) {
+    spaceId openTasks overdueTasks dueSoonTasks myOpenTasks openBugs urgentBugs
+    activeSprintName activeSprintEndDate activeSprintDone activeSprintTotal
+    enabledAutomations openQaPlans docs
+  }
+}

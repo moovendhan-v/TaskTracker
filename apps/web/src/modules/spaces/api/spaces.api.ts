@@ -1,5 +1,6 @@
 import type { CreateSpaceRequest, CustomFieldEntity, SaveCustomFieldRequest, SaveTaskStatusRequest, UpdateSpaceRequest } from '@taskflow/shared-types';
 import {
+  SpaceSidebarCountsDocument,
   CreateCustomFieldDocument,
   CreateSpaceDocument,
   CreateStatusDocument,
@@ -17,6 +18,7 @@ import { graphql } from '@/core/api/graphql-client';
 
 export const spacesApi = {
   list: async (workspaceId: string) => (await graphql(SpacesDocument, { workspaceId })).spaces,
+  sidebarCounts: async (workspaceId: string) => (await graphql(SpaceSidebarCountsDocument, { workspaceId })).spaceSidebarCounts,
   create: async (workspaceId: string, input: CreateSpaceRequest) => (await graphql(CreateSpaceDocument, { workspaceId, input })).createSpace,
   update: async (workspaceId: string, spaceId: string, input: UpdateSpaceRequest) =>
     (await graphql(UpdateSpaceDocument, { workspaceId, spaceId, input })).updateSpace,
