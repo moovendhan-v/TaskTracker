@@ -11,15 +11,15 @@ import { Label } from '@/components/ui/label';
 import { organizationKeys, organizationsApi } from '../api/organizations.api';
 
 /**
- * Workspace settings → Organization (A3): which organization the workspace is in, and
- * putting it into one you run (owner or admin) or taking it out. People who manage the
+ * Workspace settings → Organization: which organization the workspace is in (A5: always one),
+ * and moving it to another one you run (owner or admin of both). People who manage the
  * workspace see this card; the server checks both sides.
  */
 export function WorkspaceOrganizationCard({ workspaceId }: { workspaceId: string }) {
   const queryClient = useQueryClient();
   const current = useQuery({ queryKey: organizationKeys.ofWorkspace(workspaceId), queryFn: () => organizationsApi.ofWorkspace(workspaceId) });
   const mine = useQuery({ queryKey: organizationKeys.all, queryFn: organizationsApi.list });
-  const runnable = (mine.data ?? []).filter((org) => canManageOrg(org.role));
+  const runnable = (mine.data ?? []).filter((org) => canManageOrg(org.role) && org.id !== current.data?.id);
   const [picked, setPicked] = useState('');
   const target = picked || runnable[0]?.id || '';
   const refresh = () => {
@@ -31,15 +31,7 @@ export function WorkspaceOrganizationCard({ workspaceId }: { workspaceId: string
     mutationFn: () => organizationsApi.attachWorkspace(workspaceId, target),
     onSuccess: () => {
       refresh();
-      notify.success('Added to the organization');
-    },
-    onError: (error) => notify.error(error),
-  });
-  const detach = useMutation({
-    mutationFn: () => organizationsApi.detachWorkspace(workspaceId),
-    onSuccess: () => {
-      refresh();
-      notify.success('Taken out of the organization');
+      notify.success('Moved to the organization');
     },
     onError: (error) => notify.error(error),
   });
@@ -57,20 +49,12 @@ export function WorkspaceOrganizationCard({ workspaceId }: { workspaceId: string
               In <span className="font-medium text-foreground">{org.name}</span>. Its security rules apply here too.
             </>
           ) : (
-            'Put this workspace in an organization to run it with your other workspaces, under shared security rules.'
+            'Every workspace belongs to an organization.'
           )}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap items-end gap-3">
-        {org ? (
-          <ConfirmDialog
-            trigger={<Button variant="outline">Take out of {org.name}</Button>}
-            title={`Take this workspace out of ${org.name}?`}
-            description="Its organization-wide rules stop applying here. Nobody loses access to the workspace."
-            confirmLabel="Take out"
-            onConfirm={() => detach.mutateAsync()}
-          />
-        ) : runnable.length ? (
+        {runnable.length ? (
           <>
             <div className="grid gap-1.5">
               <Label htmlFor="workspace-organization">Organization</Label>
@@ -87,15 +71,19 @@ export function WorkspaceOrganizationCard({ workspaceId }: { workspaceId: string
                 ))}
               </select>
             </div>
-            <Button disabled={!target || attach.isPending} onClick={() => attach.mutate()}>
-              Add to organization
-            </Button>
+            <ConfirmDialog
+              trigger={<Button disabled={!target || attach.isPending}>Move to organization</Button>}
+              title="Move this workspace?"
+              description="The new organization's security rules apply here instead. Nobody loses access to the workspace."
+              confirmLabel="Move"
+              onConfirm={() => attach.mutateAsync()}
+            />
           </>
         ) : (
           <p className="text-sm text-muted-foreground">
-            You don’t run an organization yet.{' '}
+            To move it, you need to run another organization too.{' '}
             <Link to="/w/$workspaceId/organizations" params={{ workspaceId }} className="font-medium underline">
-              Create one
+              Organizations
             </Link>
           </p>
         )}

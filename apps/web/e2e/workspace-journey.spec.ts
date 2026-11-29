@@ -1867,8 +1867,10 @@ test('starts an organization and puts the workspace in it', async () => {
   await expect(page.getByRole('list', { name: 'People in this organization' }).getByText('Dana Reyes')).toBeVisible();
 
   await page.goto(`/w/${workspace}/settings`);
-  await expect(page.getByLabel('Organization', { exact: true })).toHaveValue(/[0-9a-f-]+/);
-  await page.getByRole('button', { name: 'Add to organization' }).click();
+  // A5: the workspace started in its own organization; it moves, it never leaves one.
+  await page.getByLabel('Organization', { exact: true }).selectOption({ label: 'Northwind Group' });
+  await page.getByRole('button', { name: 'Move to organization' }).click();
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
   await expect(page.getByText('In Northwind Group.')).toBeVisible();
 
   await page.goto(`/w/${workspace}/organizations`);
