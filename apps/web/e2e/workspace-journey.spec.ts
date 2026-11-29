@@ -17,13 +17,19 @@ const email = `dana+${run}@example.com`;
 let context: BrowserContext;
 let page: Page;
 const consoleErrors: string[] = [];
+const SANDBOX_REFUSAL = /^Blocked script execution in '[^']*' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$/;
 /** The GitHub webhook the journey connects, for playing GitHub later on. */
 const github = { url: '', secret: '' };
 
 test.beforeAll(async ({ browser }) => {
   context = await browser.newContext();
   page = await context.newPage();
-  page.on('console', (message) => message.type() === 'error' && consoleErrors.push(message.text()));
+  page.on('console', (message) => {
+    // The session replay plays in a frame sandboxed without allow-scripts, and Chrome reports each
+    // script it refuses there (the test's own probes into the frame included): the sandbox working,
+    // not a page error. Exactly that message; every other error still fails the run.
+    if (message.type() === 'error' && !SANDBOX_REFUSAL.test(message.text())) consoleErrors.push(message.text());
+  });
   page.on('pageerror', (error) => consoleErrors.push(error.message));
 });
 
@@ -994,11 +1000,6 @@ test('files a bug report with redacted diagnostics, spots a duplicate and moves 
   await detail.getByRole('button', { name: 'Verify' }).click();
   await expect(detail).toContainText('Verified');
   await page.keyboard.press('Escape');
-  // Chrome reports each script it refuses in the replay frame (its sandbox has no allow-scripts,
-  // and the test's own probes into the frame count too): expected, so not a page error.
-  for (let index = consoleErrors.length - 1; index >= 0; index -= 1) {
-    if (/^Blocked script execution in '[^']*' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$/.test(consoleErrors[index]!)) consoleErrors.splice(index, 1);
-  }
 
   // A second, similar report: the dialog points at the first one, and it can be linked as a duplicate.
   await page.getByRole('button', { name: 'Report a bug' }).first().click();
