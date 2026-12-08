@@ -56,7 +56,7 @@ GraphQL queries and mutations become AI-agent tools automatically (see `docs/age
 
 ## Writing, reviewing and refactoring code
 
-Follow the `taskflow-engineering` skill in `.claude/skills/taskflow-engineering/SKILL.md` (in Claude Code it loads on its own, or with `/taskflow-engineering`). It covers the reuse-first search (check what already exists before writing anything new), the new-module procedure, backend and frontend patterns, PR review, refactoring and the checks to run. File layout and naming are in `docs/architecture/FOLDER_STRUCTURE.md`.
+Follow the `engineering-standards` skill, installed globally at `~/.claude/skills/engineering-standards/` (in Claude Code it loads on its own, or with `/engineering-standards`). It covers ownership of every change, the reuse-first search (check what already exists before writing anything new), the new-module procedure, backend and frontend patterns, PR review, refactoring, docs and the checks to run. This repo's own commands are in `package.json` scripts and `docs/`. File layout and naming are in `docs/architecture/FOLDER_STRUCTURE.md`.
 
 ## Full audit
 
