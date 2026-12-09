@@ -34,6 +34,13 @@ function feedbackWidget(): Plugin {
 // Docker dev (scripts/dev.sh) publishes Vite on DEV_WEB_PORT, so the browser must open the
 // HMR socket there. Everywhere else (plain `pnpm dev`, CI, Playwright) Vite's own port is right.
 const devWebPort = process.env.DEV_WEB_PORT ? Number(process.env.DEV_WEB_PORT) : undefined;
+// Set when the dev stack is shared through a public address (e.g. a tunnel or the host's port forwarding).
+const devPublicUrl = process.env.DEV_PUBLIC_URL ? new URL(process.env.DEV_PUBLIC_URL) : undefined;
+const devPublicHmr = devPublicUrl && {
+  host: devPublicUrl.hostname,
+  protocol: devPublicUrl.protocol === 'https:' ? 'wss' : 'ws',
+  clientPort: Number(devPublicUrl.port) || (devPublicUrl.protocol === 'https:' ? 443 : 80),
+};
 
 // The dev server proxies /api to the API, so the browser sees one origin, like nginx in production.
 // The browser extension (E6.3), built by @taskflow/extension, downloadable from TaskFlow at
@@ -91,7 +98,8 @@ export default defineConfig({
       usePolling: true,
       interval: 100,
     },
-    hmr: devWebPort ? { clientPort: devWebPort } : true,
+    allowedHosts: devPublicUrl ? [devPublicUrl.hostname] : undefined,
+    hmr: devPublicHmr ?? (devWebPort ? { clientPort: devWebPort } : true),
     proxy: {
       // ws: live updates (GraphQL subscriptions) use a WebSocket on /api/graphql.
       '/api': { target: process.env.API_PROXY_TARGET ?? 'http://localhost:3000', changeOrigin: false, ws: true },
