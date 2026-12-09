@@ -27,7 +27,8 @@ TaskTracker/
 │   └── workflows/
 │       └── ci.yml                    ✅ lockfile install, audit, SDK drift check, lint, typecheck, tests, e2e (actions pinned to SHA)
 ├── .claude/
-│   └── skills/saas-security-audit/   ✅
+│   └── skills/
+│       └── saas-security-audit/      ✅ whole-app security audit (19 checks + OWASP); engineering standards come from the global `engineering-standards` skill
 ├── apps/
 │   ├── api/                          ✅ NestJS backend (section 2)
 │   └── web/                          ✅ React frontend (section 3)

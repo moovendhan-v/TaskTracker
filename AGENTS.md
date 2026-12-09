@@ -54,6 +54,10 @@ GraphQL queries and mutations become AI-agent tools automatically (see `docs/age
 - Never commit secrets. Use env vars and keep `.env.example` up to date with names only.
 - Never print secret values in logs, chat or PR descriptions.
 
+## Writing, reviewing and refactoring code
+
+Follow the `engineering-standards` skill, installed globally at `~/.claude/skills/engineering-standards/` (in Claude Code it loads on its own, or with `/engineering-standards`). It covers ownership of every change, the reuse-first search (check what already exists before writing anything new), the new-module procedure, backend and frontend patterns, PR review, refactoring, docs and the checks to run. This repo's own commands are in `package.json` scripts and `docs/`. File layout and naming are in `docs/architecture/FOLDER_STRUCTURE.md`.
+
 ## Full audit
 
 To audit the whole app against these rules and fix what's missing, use the `saas-security-audit` skill (19 checks + OWASP pass) in `.claude/skills/saas-security-audit/SKILL.md` (in Claude Code: `/saas-security-audit`). It reports progress as `NN/19 FIXED`.

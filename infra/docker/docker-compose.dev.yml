@@ -38,8 +38,9 @@ x-api-env: &api-env
   DATABASE_SSL: "false"
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?run ./scripts/dev.sh to create .env}
   # The browser talks to the Vite server, which proxies /api, so both share this origin.
-  BETTER_AUTH_URL: http://localhost:${DEV_WEB_PORT:-5180}
-  CORS_ORIGINS: http://localhost:${DEV_WEB_PORT:-5180}
+  # DEV_PUBLIC_URL (optional) is the address people open when the stack is shared beyond localhost.
+  BETTER_AUTH_URL: ${DEV_PUBLIC_URL:-http://localhost:${DEV_WEB_PORT:-5180}}
+  CORS_ORIGINS: ${DEV_PUBLIC_URL:-http://localhost:${DEV_WEB_PORT:-5180}}
   TRUST_PROXY: "0"
   # A5: `invite` (accounts only from an invitation; the default) or `open` (anyone signs up; not in production).
   SIGN_UP_MODE: ${SIGN_UP_MODE:-invite}
@@ -233,6 +234,7 @@ services:
     environment:
       API_PROXY_TARGET: http://api:3000
       DEV_WEB_PORT: ${DEV_WEB_PORT:-5180}
+      DEV_PUBLIC_URL: ${DEV_PUBLIC_URL:-}
       CHOKIDAR_USEPOLLING: "true"
       WATCHPACK_POLLING: "true"
       VITE_TURNSTILE_SITE_KEY: ""

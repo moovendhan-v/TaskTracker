@@ -2,6 +2,7 @@
 # One command for a local dev environment in Docker.
 #
 #   ./scripts/dev.sh            create .env if missing, pick free ports, start everything, follow the logs
+#   ./scripts/dev.sh start      the same, but return to the prompt (detached; also -d)
 #   ./scripts/dev.sh down       stop the stack (keeps the database)
 #   ./scripts/dev.sh reset      stop and delete the database and dependency volumes
 #   ./scripts/dev.sh logs       follow the API and web logs
@@ -129,8 +130,6 @@ TaskFlow dev stack is up:
   Postgres localhost:$(env_value DEV_POSTGRES_PORT)
 Demo accounts: avery@example.com, jordan@example.com, sam@example.com, kai@example.com
   (password: SEED_PASSWORD in .env)
-
-Following logs; Ctrl+C stops following, the stack keeps running. Stop it with: ./scripts/dev.sh down
 INFO
 }
 
@@ -151,7 +150,7 @@ cmd="${1:-up}"
 case "$cmd" in
   env)
     create_env ;;
-  up)
+  up|start|-d|--detach)
     create_env
     pick_ports
     "${COMPOSE[@]}" up -d --wait postgres redis mailpit livekit
@@ -162,6 +161,11 @@ case "$cmd" in
     # bootstrap step just installed (e.g. after a pull) would stay "Failed to resolve import".
     "${COMPOSE[@]}" up -d --wait --no-deps --force-recreate api web
     urls
+    if [[ "$cmd" != up ]]; then
+      echo "Running in the background. Logs: ./scripts/dev.sh logs   Stop: ./scripts/dev.sh down"
+      exit 0
+    fi
+    echo "Following logs; Ctrl+C stops following, the stack keeps running. Stop it with: ./scripts/dev.sh down"
     "${COMPOSE[@]}" logs -f --tail 20 api web ;;
   bootstrap)
     "${COMPOSE[@]}" up -d --wait postgres
@@ -175,5 +179,5 @@ case "$cmd" in
     read -r -p "Delete the dev database and dependency volumes? [y/N] " answer
     [[ "$answer" =~ ^[Yy]$ ]] && "${COMPOSE[@]}" down -v ;;
   *)
-    sed -n '2,12p' "$0"; exit 1 ;;
+    sed -n '2,13p' "$0"; exit 1 ;;
 esac
