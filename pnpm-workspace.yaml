@@ -9,3 +9,7 @@ overrides:
   # @apollo/server and @nestjs/platform-express pull these in below the patched versions.
   'body-parser@>=2.0.0 <2.4.0': 2.4.0
   'multer@>=2.0.0 <2.5.0': 2.5.0
+  # eslint pulls in cross-spawn 7.0.x (GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f; patched in 7.1.1).
+  'cross-spawn@>=7.0.0 <7.1.1': 7.1.2
+  # @nestjs/graphql pulls in ws 8.22 (unbounded pong memory exhaustion; patched in 8.23.0).
+  'ws@>=8.0.0 <8.23.0': 8.23.0
