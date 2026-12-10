@@ -189,6 +189,8 @@ const adminOrganizationsRoute = createRoute({ getParentRoute: () => adminRoute, 
 const adminUsersRoute = createRoute({ getParentRoute: () => adminRoute, path: '/users', component: AdminUsersPage });
 const adminWorkspacesRoute = createRoute({ getParentRoute: () => adminRoute, path: '/workspaces', component: AdminWorkspacesPage });
 const adminAuditRoute = createRoute({ getParentRoute: () => adminRoute, path: '/audit-log', component: AdminAuditLogPage });
+// The console requires two-step sign-in, and a new platform admin may have no workspace to reach /w/$id/security from.
+const adminSecurityRoute = createRoute({ getParentRoute: () => adminRoute, path: '/security', component: () => <SecurityPage /> });
 
 /** `?task=<id>` opens a task over any workspace page. */
 const taskSearch = (search: Record<string, unknown>): { task?: string } => ({
@@ -471,7 +473,7 @@ const routeTree = rootRoute.addChildren([
     onboardingRoute,
     organizationHomeRoute,
     connectExtensionRoute,
-    adminRoute.addChildren([adminIndexRoute, adminOrganizationsRoute, adminUsersRoute, adminWorkspacesRoute, adminAuditRoute]),
+    adminRoute.addChildren([adminIndexRoute, adminOrganizationsRoute, adminUsersRoute, adminWorkspacesRoute, adminAuditRoute, adminSecurityRoute]),
     workspaceRoute.addChildren([
       workspaceHomeRoute,
       inboxRoute,

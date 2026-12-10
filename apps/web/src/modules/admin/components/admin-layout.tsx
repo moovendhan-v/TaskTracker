@@ -1,5 +1,5 @@
 import { Link, Outlet } from '@tanstack/react-router';
-import { ArrowLeftIcon, Building2Icon, BuildingIcon, ScrollTextIcon, UsersIcon } from 'lucide-react';
+import { ArrowLeftIcon, Building2Icon, BuildingIcon, ScrollTextIcon, ShieldIcon, UsersIcon } from 'lucide-react';
 import { Logo } from '@/components/common/logo';
 import { AppShell } from '@/components/layout/app-shell';
 import { SidebarLink } from '@/components/layout/sidebar-link';
@@ -26,6 +26,9 @@ export function AdminLayout() {
           </SidebarLink>
           <SidebarLink to="/admin/audit-log" icon={<ScrollTextIcon />}>
             Audit log
+          </SidebarLink>
+          <SidebarLink to="/admin/security" icon={<ShieldIcon />}>
+            Security
           </SidebarLink>
         </SidebarSection>
       </nav>
