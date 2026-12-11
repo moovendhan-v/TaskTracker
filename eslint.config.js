@@ -23,6 +23,10 @@ export default tseslint.config(
       // Design references from the handoff: a generated viewer runtime, not app code.
       'docs/design/**',
       'apps/web/test-results/**',
+      // Next.js build output and generated types for the landing page.
+      'apps/landing/.next/**',
+      'apps/landing/out/**',
+      'apps/landing/next-env.d.ts',
     ],
   },
 
