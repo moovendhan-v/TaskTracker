@@ -1,0 +1,230 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * TaskFlow design tokens, copied from apps/web/src/styles/globals.css so this site builds on its
+ * own (Netlify builds only this folder). Keep the two in step when the app's palette changes.
+ * The landing page uses the app's defaults: orange accent, medium radius, Geist.
+ */
+:root {
+  --background: #ffffff;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  /* The accent; each data-accent below replaces these three. */
+  --primary: #ea580c;
+  --primary-foreground: #ffffff;
+  --ring: #f97316;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --subtle-foreground: #a1a1aa;
+  --accent: #f4f4f5;
+  --accent-foreground: var(--foreground);
+  --selected: #ececee;
+  --highlight: #f59e0b;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --input: #e4e4e7;
+  --rail: #fafafa;
+  --sidebar: #fafafa;
+  --sidebar-foreground: #09090b;
+  --sidebar-muted: #71717a;
+  --sidebar-accent: #ececee;
+  --sidebar-border: #e4e4e7;
+
+  --status-todo: #a1a1aa;
+  --status-in-progress: #60a5fa;
+  --status-in-review: #f59e0b;
+  --status-done: #22c55e;
+  --status-blocked: #ef4444;
+
+  --priority-urgent: #dc2626;
+  --priority-high: #ea580c;
+  --priority-normal: #2563eb;
+  --priority-low: #a1a1aa;
+
+  /* Chart roles: categorical slots 1-6 of the validated chart palette, in this fixed order
+     (adjacent pairs pass the colourblind and normal-vision checks), and grey for "Other". */
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-4: #eda100;
+  --chart-5: #e87ba4;
+  --chart-6: #008300;
+  --chart-other: #a1a1aa;
+  --chart-grid: #e4e4e7;
+  --good: #16a34a;
+  --warning: #d97706;
+  --critical: #dc2626;
+  --info: #2563eb;
+
+  --popover-shadow: 0 16px 40px rgba(0, 0, 0, 0.12);
+}
+
+.dark {
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #111113;
+  --popover: #111113;
+  --primary: #f97316;
+  --primary-foreground: #09090b;
+  --ring: #f97316;
+  --secondary: #232327;
+  --secondary-foreground: #fafafa;
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
+  --subtle-foreground: #71717a;
+  --accent: #232327;
+  --selected: #232327;
+  --destructive: #ef4444;
+  --border: #27272a;
+  --border-strong: #3f3f46;
+  --input: #27272a;
+  --rail: #0c0c0e;
+  --sidebar: #0c0c0e;
+  --sidebar-foreground: #fafafa;
+  --sidebar-muted: #a1a1aa;
+  --sidebar-accent: #232327;
+  --sidebar-border: #27272a;
+
+  --priority-urgent: #ef4444;
+  --priority-high: #f97316;
+  --priority-normal: #60a5fa;
+  --priority-low: #71717a;
+
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
+  --chart-5: #d55181;
+  --chart-6: #008300;
+  --chart-other: #71717a;
+  --chart-grid: #27272a;
+  --good: #22c55e;
+  --warning: #f59e0b;
+  --critical: #ef4444;
+  --info: #60a5fa;
+
+  --popover-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+
+:root {
+  /* A soft wash of the accent for selected chips, badges and focus halos. */
+  --primary-soft: color-mix(in oklab, var(--ring) 14%, transparent);
+  --primary-soft-strong: color-mix(in oklab, var(--ring) 40%, transparent);
+}
+
+@theme inline {
+  --font-sans: var(--ui-font), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* --r is the control radius, --r2 the card radius (data-radius below). */
+  --radius-sm: calc(var(--r) / 2);
+  --radius-md: var(--r);
+  --radius-lg: calc((var(--r) + var(--r2)) / 2);
+  --radius-xl: var(--r2);
+  --radius-2xl: calc(var(--r2) + 4px);
+  --shadow-popover: var(--popover-shadow);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-selected: var(--selected);
+  --color-border-strong: var(--border-strong);
+  --color-rail: var(--rail);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-strong: var(--primary-soft-strong);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-highlight: var(--highlight);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-status-todo: var(--status-todo);
+  --color-status-in-progress: var(--status-in-progress);
+  --color-status-in-review: var(--status-in-review);
+  --color-status-done: var(--status-done);
+  --color-status-blocked: var(--status-blocked);
+  --color-priority-urgent: var(--priority-urgent);
+  --color-priority-high: var(--priority-high);
+  --color-priority-normal: var(--priority-normal);
+  --color-priority-low: var(--priority-low);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-other: var(--chart-other);
+  --color-chart-grid: var(--chart-grid);
+  --color-good: var(--good);
+  --color-warning: var(--warning);
+  --color-critical: var(--critical);
+  --color-info: var(--info);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+
+:root {
+  --r: 8px;
+  --r2: 12px;
+  --radius: 10px;
+  --ui-font: 'Geist Variable';
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}
+
+/* A faint grid behind the hero, fading out towards the edges. */
+@layer components {
+  .hero-grid {
+    background-image:
+      linear-gradient(to right, var(--border) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 40%, transparent 100%);
+  }
+}

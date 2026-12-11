@@ -30,6 +30,7 @@ Captured from the demo workspace (`pnpm --filter @taskflow/api seed`). All of th
 ```
 apps/api        NestJS API: one module per feature, four layers each (see docs/architecture)
 apps/web        React app: one module per feature, mirrors the API
+apps/landing    public marketing site (Next.js static export, deploys to Netlify)
 packages/sdk    schema.graphql, operations/*.graphql and the generated typed client
 packages/shared-types   permission keys, domain constants, request/response contracts
 infra/docker    docker-compose.yml and the Postgres role script

@@ -31,7 +31,8 @@ TaskTracker/
 │       └── saas-security-audit/      ✅ whole-app security audit (19 checks + OWASP); engineering standards come from the global `engineering-standards` skill
 ├── apps/
 │   ├── api/                          ✅ NestJS backend (section 2)
-│   └── web/                          ✅ React frontend (section 3)
+│   ├── web/                          ✅ React frontend (section 3)
+│   └── landing/                      ✅ public marketing site: Next.js static export for Netlify (apps/landing/README.md)
 ├── packages/
 │   ├── shared-types/                 ✅ contracts shared by api and web (section 4)
 │   └── sdk/                          ✅ typed GraphQL operations and client generated from the schema (section 5)
