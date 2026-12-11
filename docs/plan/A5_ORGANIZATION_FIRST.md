@@ -41,7 +41,7 @@ open sign-up, and each new account starts its own organization.
 - [x] Invite from the organization page and the workspace Members page (replaces "add an existing
       account"); list, resend and revoke pending invitations
 - [x] Sign-up page: only reachable with an invitation; otherwise "TaskFlow is invite-only"
-- [x] `admin:bootstrap <email>` CLI: creates the platform admin's account (set-password link)
+- [x] `admin:bootstrap <email>` CLI: creates the platform admin's account (set-password link); with `ADMIN_PASSWORD` set (as `scripts/prod.sh admin` does) it uses that password instead
 - [x] Platform admin console: Organizations (create with a first owner invitation, list with
       owners and sizes), invitations across the platform (resend, cancel). Rename, drill-in and
       delete from the console come with Phase 2's organization home.

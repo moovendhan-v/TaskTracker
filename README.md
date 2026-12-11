@@ -79,6 +79,8 @@ Open http://localhost:8080. Production builds require a CAPTCHA and outgoing mai
 - **CAPTCHA:** Cloudflare's public Turnstile test keys, which always pass. Set `TURNSTILE_SECRET_KEY` and `VITE_TURNSTILE_SITE_KEY` to real keys for a real deployment.
 - **Mail:** a Mailpit container. Password reset emails land in its inbox at http://localhost:8025, and nothing leaves the machine. Set `SMTP_URL` and `MAIL_FROM` to a real provider for a real deployment.
 
+`./scripts/prod.sh` does the same in one step and waits until the app is healthy: `./scripts/prod.sh up [PUBLIC_URL] [PORT]` (creates `.env` with random secrets if missing), then `./scripts/prod.sh admin admin@example.com` creates the platform admin with a generated password, printed once. `status`, `logs` and `down` do what they say.
+
 The web app listens on `127.0.0.1:${WEB_HOST_PORT}` only. To put it behind a host proxy or port forwarder, set `WEB_BIND_ADDRESS=0.0.0.0` and `PUBLIC_URL` to the address people open (it must be HTTPS: production cookies are `Secure`).
 
 `pnpm infra:down` stops everything.
