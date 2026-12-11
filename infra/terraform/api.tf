@@ -11,6 +11,7 @@ locals {
     "CORS_ORIGINS=${var.public_url}",
     "TRUST_PROXY=1",
     "TURNSTILE_SECRET_KEY=${var.turnstile_secret_key}",
+    "TURNSTILE_SITE_KEY=${var.turnstile_site_key}",
     "SMTP_URL=${var.smtp_url}",
     "MAIL_FROM=${var.mail_from}",
     "REDIS_URL=redis://:${urlencode(var.redis_password)}@redis:6379/0",
