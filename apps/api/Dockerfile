@@ -6,6 +6,8 @@ RUN corepack enable
 WORKDIR /repo
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
 COPY packages/shared-types/package.json packages/shared-types/
+# The API lists @taskflow/sdk as a dev dependency (tests); pnpm deploy still has to resolve it.
+COPY packages/sdk/package.json packages/sdk/
 COPY apps/api/package.json apps/api/
 RUN pnpm install --frozen-lockfile --filter @taskflow/api...
 COPY packages/shared-types packages/shared-types

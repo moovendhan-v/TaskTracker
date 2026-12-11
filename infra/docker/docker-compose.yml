@@ -19,6 +19,8 @@ x-api-env: &api-env
   # Production builds require a CAPTCHA. The default is Cloudflare's public test secret, which
   # always passes; set your own keys for a real deployment.
   TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-1x0000000000000000000000000000000AA}
+  # The public key the feedback widget and portal render; it must pair with the secret above.
+  TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-${VITE_TURNSTILE_SITE_KEY:-1x00000000000000000000AA}}
   # Production builds require outgoing mail. The default sends to the local Mailpit inbox
   # (http://localhost:8025); point SMTP_URL at a real provider for a real deployment.
   SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
@@ -41,6 +43,19 @@ x-api-env: &api-env
   LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
   LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
   LIVEKIT_SERVER_URL: ${LIVEKIT_SERVER_URL:-}
+  # AI (E5): off unless AI_PROVIDERS lists providers. Compose only passes the ids named here;
+  # add an AI_<ID>_* block for any other provider id.
+  AI_PROVIDERS: ${AI_PROVIDERS:-}
+  AI_GEMINI_LABEL: ${AI_GEMINI_LABEL:-}
+  AI_GEMINI_BASE_URL: ${AI_GEMINI_BASE_URL:-}
+  AI_GEMINI_API_KEY: ${AI_GEMINI_API_KEY:-}
+  AI_GEMINI_MODELS: ${AI_GEMINI_MODELS:-}
+  AI_CLOUDFLARE_LABEL: ${AI_CLOUDFLARE_LABEL:-}
+  AI_CLOUDFLARE_BASE_URL: ${AI_CLOUDFLARE_BASE_URL:-}
+  AI_CLOUDFLARE_API_KEY: ${AI_CLOUDFLARE_API_KEY:-}
+  AI_CLOUDFLARE_MODELS: ${AI_CLOUDFLARE_MODELS:-}
+  AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-30}
+  AI_DAILY_TOKENS_PER_USER: ${AI_DAILY_TOKENS_PER_USER:-200000}
 
 services:
   postgres:
