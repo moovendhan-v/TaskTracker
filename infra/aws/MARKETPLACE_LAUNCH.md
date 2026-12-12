@@ -12,7 +12,37 @@ It builds on the appliance in this directory (`cloudformation.yaml`, `first-boot
 
 ---
 
-## 0. Decide the pricing model first (it shapes everything)
+## Fast path: launch as a **free** product (recommended to start)
+
+Listing at **$0** skips the slowest, most bureaucratic steps. This is the path to take first; you
+can convert to paid later.
+
+**What you skip when it's free:**
+- ❌ Tax forms (W-9 / W-8BEN) — none required (no payouts).
+- ❌ Bank account registration — not required.
+- ❌ Pricing setup and the free-trial model entirely.
+- ❌ The strict incorporated-entity gate is generally relaxed for free products.
+
+**What you still do (same as paid):**
+- ✅ Seller registration + accept seller terms (the lightweight version — no tax/bank).
+- ✅ Build the AMI to policy — section 2 below.
+- ✅ Share the AMI and pass the security scan — section 3. (This is the one genuinely technical
+  step that never goes away, and it keeps scanning continuously after launch.)
+- ✅ Create the listing with CloudFormation delivery and usage instructions — section 4.
+- ✅ AWS review before go-live — section 6.
+
+So for a free launch, follow **sections 1–4 and 6, and skip section 5 (pricing)**. Realistic time:
+days, dominated by getting the AMI scan clean — not the weeks that tax/banking adds.
+
+> Two things to know: free means **$0 software fee for those subscribers for good** (you can't
+> quietly start charging them later — buyers still pay their own AWS infra), and **monetizing
+> later** means doing the paid tax/banking/entity registration at that point anyway. A common play:
+> launch free to get real users, then do the paid registration in parallel and add the paid offer
+> when ready.
+
+---
+
+## 0. Decide the pricing model first (only if/when you go paid)
 
 You want **$0.99/month** and a **3-month free trial**. Those two don't fit the same AMI pricing
 model, so pick a lane up front:
