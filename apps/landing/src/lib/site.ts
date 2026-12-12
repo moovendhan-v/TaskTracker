@@ -9,5 +9,5 @@ export const site = {
   /** Replace with the product's AWS Marketplace listing once it is published. */
   marketplaceUrl: 'https://aws.amazon.com/marketplace',
   /** What the AWS Marketplace listing charges. Keep it in step with the listing. */
-  price: { amount: '$0.99', unit: 'per month', note: 'Billed through your AWS account' },
+  price: { amount: 'Free', unit: '', note: 'No software fees' },
 } as const;

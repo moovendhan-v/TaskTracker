@@ -25,7 +25,7 @@ export function Hero() {
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Button asChild size="lg">
               <a href="#pricing">
-                Launch on AWS Marketplace <ArrowRight />
+                Get it free on AWS Marketplace <ArrowRight />
               </a>
             </Button>
             <Button asChild size="lg" variant="outline">

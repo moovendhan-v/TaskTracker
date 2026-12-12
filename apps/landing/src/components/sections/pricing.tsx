@@ -18,8 +18,8 @@ export function Pricing() {
   return (
     <section id="pricing" className="scroll-mt-20 border-t bg-muted/30 py-20 sm:py-28">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <SectionHeading eyebrow="Pricing" title="Everything included. One small price.">
-          Launch TaskFlow from AWS Marketplace and pay through your AWS bill. No seats to count, no feature tiers.
+        <SectionHeading eyebrow="Pricing" title="Everything included. Free.">
+          Launch TaskFlow from AWS Marketplace at no software cost. No seats to count, no feature tiers — you only pay AWS for the infrastructure it runs in your own account.
         </SectionHeading>
         <Card className="relative mx-auto mt-14 max-w-lg overflow-hidden p-8">
           <div className="absolute inset-x-0 top-0 h-1 bg-primary" aria-hidden />
@@ -29,7 +29,7 @@ export function Pricing() {
           </div>
           <p className="mt-6 flex items-baseline gap-2">
             <span className="text-5xl font-semibold tracking-tight">{site.price.amount}</span>
-            <span className="text-muted-foreground">{site.price.unit}</span>
+            {site.price.unit ? <span className="text-muted-foreground">{site.price.unit}</span> : null}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">{site.price.note}. AWS infrastructure is billed separately by AWS.</p>
           <ul className="mt-8 grid gap-3 text-sm">
