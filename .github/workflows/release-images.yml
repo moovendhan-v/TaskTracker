@@ -1,0 +1,84 @@
+# Publishes the TaskFlow app images to GHCR (ghcr.io) so self-hosters can pull prebuilt,
+# source-free images instead of building from this repo. The images carry only compiled output
+# (the Dockerfiles discard the TypeScript in a multi-stage build).
+#
+# Trigger: push a version tag (e.g. v1.2.0), or run manually from the Actions tab.
+# Publishes: ghcr.io/<owner>/taskflow-api and ghcr.io/<owner>/taskflow-web, tagged with the
+# version and `latest`. Make the two packages public once (GHCR → package → settings) so customers
+# can pull without a token.
+#
+# Only actions/checkout is used (pinned to a SHA, per AGENTS.md); everything else is the docker CLI,
+# so no third-party actions need pinning. Images are linux/amd64 (the appliance target).
+name: Release images
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag to publish (e.g. v1.2.0)
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and push images to GHCR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve version and lowercase owner
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            version="${{ github.event.inputs.tag }}"
+          else
+            version="${GITHUB_REF_NAME}"
+          fi
+          owner="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "api=ghcr.io/${owner}/taskflow-api" >> "$GITHUB_OUTPUT"
+          echo "web=ghcr.io/${owner}/taskflow-web" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push API image
+        run: |
+          docker build -f apps/api/Dockerfile \
+            -t "${{ steps.meta.outputs.api }}:${{ steps.meta.outputs.version }}" \
+            -t "${{ steps.meta.outputs.api }}:latest" \
+            .
+          docker push "${{ steps.meta.outputs.api }}:${{ steps.meta.outputs.version }}"
+          docker push "${{ steps.meta.outputs.api }}:latest"
+
+      - name: Build and push web image
+        run: |
+          docker build -f apps/web/Dockerfile \
+            --build-arg VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA \
+            -t "${{ steps.meta.outputs.web }}:${{ steps.meta.outputs.version }}" \
+            -t "${{ steps.meta.outputs.web }}:latest" \
+            .
+          docker push "${{ steps.meta.outputs.web }}:${{ steps.meta.outputs.version }}"
+          docker push "${{ steps.meta.outputs.web }}:latest"
+
+      - name: Summary
+        run: |
+          {
+            echo "### Published images";
+            echo "- \`${{ steps.meta.outputs.api }}:${{ steps.meta.outputs.version }}\`";
+            echo "- \`${{ steps.meta.outputs.web }}:${{ steps.meta.outputs.version }}\`";
+            echo "";
+            echo "Self-hosters: set \`TASKFLOW_VERSION=${{ steps.meta.outputs.version }}\` in infra/selfhost/.env";
+          } >> "$GITHUB_STEP_SUMMARY"

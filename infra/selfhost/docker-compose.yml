@@ -1,0 +1,206 @@
+# TaskFlow self-hosted stack — pulls prebuilt images from GHCR (no source needed).
+#
+#   cp .env.example .env     # then fill in the secrets
+#   docker compose pull
+#   docker compose up -d     # http://localhost:8080
+#
+# The images carry only compiled output; the TypeScript source is never shipped. Put a TLS
+# reverse proxy (Caddy, nginx, Traefik) in front for HTTPS — sign-in uses Secure cookies.
+name: taskflow
+
+x-images: &api-image
+  image: ${TASKFLOW_IMAGE_REPO:-ghcr.io/moovendhan-v}/taskflow-api:${TASKFLOW_VERSION:-latest}
+
+x-api-env: &api-env
+  NODE_ENV: production
+  PORT: "3000"
+  DATABASE_URL: postgres://${APP_DB_USER:-taskflow_app}:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-taskflow}
+  DATABASE_SSL: "false"
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
+  BETTER_AUTH_URL: ${PUBLIC_URL:-http://localhost:8080}
+  CORS_ORIGINS: ${PUBLIC_URL:-http://localhost:8080}
+  TRUST_PROXY: "1"
+  SIGN_UP_MODE: ${SIGN_UP_MODE:-invite}
+  TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-1x0000000000000000000000000000000AA}
+  TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-1x00000000000000000000AA}
+  SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
+  MAIL_FROM: ${MAIL_FROM:-TaskFlow <no-reply@taskflow.localhost>}
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
+  STORAGE_DRIVER: s3
+  FILE_SCANNER: ${FILE_SCANNER:-none}
+  CLAMAV_HOST: clamav
+  S3_ENDPOINT: http://minio:9000
+  S3_FORCE_PATH_STYLE: "true"
+  S3_REGION: us-east-1
+  S3_BUCKET: ${MINIO_BUCKET:-taskflow-uploads}
+  S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-taskflow}
+  S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+
+services:
+  postgres:
+    image: postgres:16.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-taskflow}
+      APP_DB_OWNER: ${APP_DB_OWNER:-taskflow_owner}
+      APP_DB_OWNER_PASSWORD: ${APP_DB_OWNER_PASSWORD:?set APP_DB_OWNER_PASSWORD in .env}
+      APP_DB_USER: ${APP_DB_USER:-taskflow_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/01-app-role.sh:/docker-entrypoint-initdb.d/01-app-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  redis:
+    image: redis:7.4.2-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$$REDIS_PASSWORD" --save "" --appendonly no --maxmemory 256mb --maxmemory-policy allkeys-lru
+    read_only: true
+    tmpfs: [/data]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  # Local inbox for password-reset email out of the box. Point SMTP_URL at a real provider for
+  # production and you can remove this service.
+  mailpit:
+    image: axllent/mailpit:v1.31.4
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+
+  # Optional virus scanning (`docker compose --profile clamav up`, with FILE_SCANNER=clamav).
+  clamav:
+    image: clamav/clamav:1.5.4-debian
+    profiles: [clamav]
+    restart: unless-stopped
+    volumes:
+      - clamavdata:/var/lib/clamav
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping 1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 120s
+    networks: [backend]
+
+  minio-volume:
+    image: cgr.dev/chainguard/minio:latest-dev@sha256:96ec578ca1b6769cdcc9f2aa437ed979cb301953165ca94debb8d7aa1164c024
+    user: "0:0"
+    entrypoint: ["sh", "-c", "[ \"$$(stat -c %u /data)\" = 65532 ] || chown -R 65532:65532 /data"]
+    volumes:
+      - miniodata:/data
+    restart: "no"
+    network_mode: none
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest-dev@sha256:96ec578ca1b6769cdcc9f2aa437ed979cb301953165ca94debb8d7aa1164c024
+    depends_on:
+      minio-volume:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-taskflow}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+    volumes:
+      - miniodata:/data
+    ports:
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9000/minio/health/live || curl -fsS -o /dev/null http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  minio-setup:
+    image: cgr.dev/chainguard/minio-client:latest-dev@sha256:ba4ced4e2873521c4207479389dedd4bb853bb8045eee79f053a1aeb477a796b
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-taskflow}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+      MINIO_BUCKET: ${MINIO_BUCKET:-taskflow-uploads}
+    entrypoint:
+      - sh
+      - -c
+      - mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" && mc mb --ignore-existing "local/$$MINIO_BUCKET" && mc anonymous set none "local/$$MINIO_BUCKET"
+    restart: "no"
+    networks: [backend]
+
+  migrate:
+    <<: *api-image
+    command: ["node", "dist/cli/run-migrations.js"]
+    environment:
+      <<: *api-env
+      MIGRATION_DATABASE_URL: postgres://${APP_DB_OWNER:-taskflow_owner}:${APP_DB_OWNER_PASSWORD:?set APP_DB_OWNER_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-taskflow}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [backend]
+
+  api:
+    <<: *api-image
+    restart: unless-stopped
+    environment: *api-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio-setup:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+
+  web:
+    image: ${TASKFLOW_IMAGE_REPO:-ghcr.io/moovendhan-v}/taskflow-web:${TASKFLOW_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      LIVEKIT_CONNECT_SRC: ${LIVEKIT_URL:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      # Default binds to all interfaces so a reverse proxy (or your LAN) can reach it. Front it with
+      # HTTPS — sign-in uses Secure cookies. Set WEB_BIND_ADDRESS=127.0.0.1 if a proxy is co-located.
+      - "${WEB_BIND_ADDRESS:-0.0.0.0}:${WEB_HOST_PORT:-8080}:8080"
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+
+volumes:
+  pgdata:
+  miniodata:
+  clamavdata:
+
+networks:
+  backend:
