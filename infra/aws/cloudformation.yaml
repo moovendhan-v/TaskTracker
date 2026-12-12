@@ -3,33 +3,45 @@ Description: >-
   TaskFlow self-hosted appliance. Launches a single EC2 instance running the full stack under
   Docker (app, PostgreSQL, Redis, object storage). Per-instance secrets are generated on first
   boot and stored encrypted in SSM Parameter Store; nothing secret is written to the instance
-  disk. This is the CloudFormation-delivery template for the AWS Marketplace listing.
+  disk. All stateful data lives on a separate, retained, encrypted EBS volume that survives
+  instance replacement and is backed up on a schedule. This is the CloudFormation-delivery
+  template for the AWS Marketplace listing.
 
 Metadata:
   AWS::CloudFormation::Interface:
     ParameterGroups:
+      - Label: { default: Networking }
+        Parameters: [VpcId, SubnetId]
       - Label: { default: Access }
-        Parameters: [KeyName, SshAllowedCidr, DomainName]
+        Parameters: [DomainName, EnableSsh, KeyName, SshAllowedCidr]
       - Label: { default: Instance }
-        Parameters: [InstanceType, VolumeSizeGb]
+        Parameters: [InstanceType, RootVolumeSizeGb, DataVolumeSizeGb, KmsKeyId]
+      - Label: { default: Backups }
+        Parameters: [BackupRetentionDays, BackupScheduleCron]
     ParameterLabels:
-      KeyName: { default: SSH key pair }
-      SshAllowedCidr: { default: Allowed SSH source range }
+      VpcId: { default: VPC }
+      SubnetId: { default: Public subnet }
       DomainName: { default: Domain name (optional) }
+      EnableSsh: { default: Allow SSH ingress }
+      KeyName: { default: SSH key pair (only if SSH enabled) }
+      SshAllowedCidr: { default: Allowed SSH source range }
       InstanceType: { default: Instance type }
-      VolumeSizeGb: { default: Disk size (GiB) }
+      RootVolumeSizeGb: { default: OS disk size (GiB) }
+      DataVolumeSizeGb: { default: Data disk size (GiB) }
+      KmsKeyId: { default: KMS key for disk encryption (optional) }
+      BackupRetentionDays: { default: 'Backup retention (days, 0 = off)' }
+      BackupScheduleCron: { default: Backup schedule (cron) }
 
 Parameters:
-  KeyName:
-    Type: AWS::EC2::KeyPair::KeyName
-    Description: Existing EC2 key pair for SSH access to the instance.
-  SshAllowedCidr:
-    Type: String
-    Default: 0.0.0.0/0
-    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: The VPC to launch the appliance into.
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
     Description: >-
-      CIDR range allowed to reach SSH (port 22). Narrow this to your own IP (e.g. 203.0.113.4/32);
-      leaving it open to 0.0.0.0/0 is strongly discouraged.
+      A public subnet in the chosen VPC (its route table must have a route to an internet gateway).
+      The instance gets an Elastic IP here, and needs outbound internet for TLS certificates,
+      SSM and package updates.
   DomainName:
     Type: String
     Default: ''
@@ -38,17 +50,66 @@ Parameters:
       gets automatic HTTPS via Let's Encrypt. Leave blank to start on the instance's public DNS
       name — note that sign-in uses Secure cookies and so needs HTTPS, i.e. a domain or an HTTPS
       load balancer in front. You can add the domain later.
+  EnableSsh:
+    Type: String
+    Default: 'no'
+    AllowedValues: ['yes', 'no']
+    Description: >-
+      Whether to open port 22. The default is no: administer the box over SSM Session Manager
+      instead (no open port, no key pair) — see the SessionManager output. Set to yes only if you
+      need classic SSH, and then narrow SshAllowedCidr to your own IP.
+  KeyName:
+    Type: String
+    Default: ''
+    Description: >-
+      Existing EC2 key pair name for SSH. Only used when "Allow SSH ingress" is yes; leave blank
+      otherwise.
+  SshAllowedCidr:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    Description: >-
+      CIDR range allowed to reach SSH when SSH is enabled (e.g. 203.0.113.4/32). Required if
+      "Allow SSH ingress" is yes. Leave blank when SSH is off. Opening it to 0.0.0.0/0 is strongly
+      discouraged.
   InstanceType:
     Type: String
     Default: t3.small
     AllowedValues: [t3.small, t3.medium, t3.large, t3.xlarge, m5.large, m5.xlarge]
     Description: EC2 instance type. t3.small suits a small team; size up for more users.
-  VolumeSizeGb:
+  RootVolumeSizeGb:
     Type: Number
-    Default: 30
-    MinValue: 20
-    MaxValue: 1000
-    Description: Size of the encrypted root/data volume in GiB.
+    Default: 20
+    MinValue: 16
+    MaxValue: 200
+    Description: Size of the encrypted OS/root volume in GiB (holds the OS and container images).
+  DataVolumeSizeGb:
+    Type: Number
+    Default: 20
+    MinValue: 10
+    MaxValue: 2000
+    Description: >-
+      Size of the encrypted data volume in GiB. All database, uploads and other stateful data
+      live here, on a volume that is kept when the instance is replaced and snapshotted if the
+      stack is deleted.
+  KmsKeyId:
+    Type: String
+    Default: ''
+    Description: >-
+      Optional customer-managed KMS key id/ARN to encrypt both EBS volumes. Leave blank to use the
+      account's default AWS-managed EBS key. (Per-instance secrets in SSM always use the SSM key.)
+  BackupRetentionDays:
+    Type: Number
+    Default: 7
+    MinValue: 0
+    MaxValue: 365
+    Description: >-
+      How many days to keep automated backups of the data volume (AWS Backup). Set to 0 to turn
+      automated backups off.
+  BackupScheduleCron:
+    Type: String
+    Default: 'cron(0 3 * * ? *)'
+    Description: AWS Backup schedule expression (UTC). The default runs daily at 03:00.
 
 Mappings:
   # The AWS Marketplace build process populates this map with the published AMI id per region.
@@ -61,6 +122,10 @@ Mappings:
 
 Conditions:
   HasDomain: !Not [!Equals [!Ref DomainName, '']]
+  OpenSsh: !Equals [!Ref EnableSsh, 'yes']
+  HasKeyName: !Not [!Equals [!Ref KeyName, '']]
+  HasKms: !Not [!Equals [!Ref KmsKeyId, '']]
+  EnableBackups: !Not [!Equals [!Ref BackupRetentionDays, 0]]
 
 Resources:
   InstanceRole:
@@ -72,6 +137,9 @@ Resources:
           - Effect: Allow
             Principal: { Service: ec2.amazonaws.com }
             Action: sts:AssumeRole
+      # SSM Session Manager (shell without an open SSH port) + patch/inventory.
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore'
       Policies:
         - PolicyName: taskflow-secrets
           PolicyDocument:
@@ -98,10 +166,14 @@ Resources:
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupDescription: !Sub 'TaskFlow appliance (${AWS::StackName})'
+      VpcId: !Ref VpcId
       SecurityGroupIngress:
         - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTP (redirects to HTTPS) }
         - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS }
-        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref SshAllowedCidr, Description: SSH }
+        - !If
+          - OpenSsh
+          - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref SshAllowedCidr, Description: SSH }
+          - !Ref 'AWS::NoValue'
 
   Address:
     Type: AWS::EC2::EIP
@@ -119,18 +191,21 @@ Resources:
     Properties:
       ImageId: !FindInMap [RegionMap, !Ref 'AWS::Region', AMI]
       InstanceType: !Ref InstanceType
-      KeyName: !Ref KeyName
+      KeyName: !If [HasKeyName, !Ref KeyName, !Ref 'AWS::NoValue']
       IamInstanceProfile: !Ref InstanceProfile
+      SubnetId: !Ref SubnetId
       SecurityGroupIds: [!Ref SecurityGroup]
       BlockDeviceMappings:
         - DeviceName: /dev/xvda
           Ebs:
-            VolumeSize: !Ref VolumeSizeGb
+            VolumeSize: !Ref RootVolumeSizeGb
             VolumeType: gp3
             Encrypted: true
+            KmsKeyId: !If [HasKms, !Ref KmsKeyId, !Ref 'AWS::NoValue']
             DeleteOnTermination: true
       MetadataOptions:
-        HttpTokens: required  # IMDSv2 only
+        HttpTokens: required          # IMDSv2 only
+        HttpPutResponseHopLimit: 1    # host-only; containers do not use IMDS
       Tags:
         - { Key: Name, Value: !Sub 'taskflow-${AWS::StackName}' }
       UserData:
@@ -142,9 +217,116 @@ Resources:
           STACK_NAME=${AWS::StackName}
           AWS_REGION=${AWS::Region}
           TASKFLOW_DOMAIN=${DomainName}
+          WAIT_HANDLE_URL=${BootWaitHandle}
           EOF
+          chmod 600 /etc/taskflow/instance.env
           systemctl daemon-reload
           systemctl enable --now taskflow.service
+
+  # The data volume lives in the instance's AZ. It is NOT referenced by the instance (only
+  # attached below), so the instance is created first and this does not form a dependency cycle.
+  # Retain-via-snapshot on delete and replace, so no customer data is lost by accident.
+  DataVolume:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      AvailabilityZone: !GetAtt Instance.AvailabilityZone
+      Size: !Ref DataVolumeSizeGb
+      VolumeType: gp3
+      Encrypted: true
+      KmsKeyId: !If [HasKms, !Ref KmsKeyId, !Ref 'AWS::NoValue']
+      Tags:
+        - { Key: Name, Value: !Sub 'taskflow-${AWS::StackName}-data' }
+        - { Key: taskflow:backup, Value: !Ref 'AWS::StackName' }
+
+  DataVolumeAttachment:
+    Type: AWS::EC2::VolumeAttachment
+    Properties:
+      InstanceId: !Ref Instance
+      VolumeId: !Ref DataVolume
+      Device: /dev/sdf
+
+  # Readiness gate: the stack only reports success once first-boot.sh has brought the stack up and
+  # the app answers. first-boot signals this handle's URL (passed in via instance.env). Using a
+  # WaitCondition rather than the instance's own CreationPolicy avoids a cycle with the volume
+  # attachment, which must complete before first-boot can mount the data disk.
+  BootWaitHandle:
+    Type: AWS::CloudFormation::WaitConditionHandle
+
+  BootWaitCondition:
+    Type: AWS::CloudFormation::WaitCondition
+    DependsOn: Instance
+    Properties:
+      Handle: !Ref BootWaitHandle
+      Timeout: '900'
+      Count: 1
+
+  # Auto-heal: if the underlying hardware fails its system status check, recover the instance in
+  # place (same instance id, same volumes reattach).
+  RecoveryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: !Sub 'Recover the TaskFlow instance (${AWS::StackName}) on system status-check failure.'
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed_System
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Dimensions:
+        - { Name: InstanceId, Value: !Ref Instance }
+      AlarmActions:
+        - !Sub 'arn:${AWS::Partition}:automate:${AWS::Region}:ec2:recover'
+
+  # ── Automated backups of the data volume (AWS Backup) ──────────────────────
+  BackupVault:
+    Type: AWS::Backup::BackupVault
+    Condition: EnableBackups
+    Properties:
+      BackupVaultName: !Sub 'taskflow-${AWS::StackName}'
+
+  BackupRole:
+    Type: AWS::IAM::Role
+    Condition: EnableBackups
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: backup.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup'
+
+  BackupPlan:
+    Type: AWS::Backup::BackupPlan
+    Condition: EnableBackups
+    Properties:
+      BackupPlan:
+        BackupPlanName: !Sub 'taskflow-${AWS::StackName}'
+        BackupPlanRule:
+          - RuleName: daily
+            TargetBackupVault: !Ref BackupVault
+            ScheduleExpression: !Ref BackupScheduleCron
+            StartWindowMinutes: 60
+            CompletionWindowMinutes: 180
+            Lifecycle:
+              DeleteAfterDays: !Ref BackupRetentionDays
+
+  BackupSelection:
+    Type: AWS::Backup::BackupSelection
+    Condition: EnableBackups
+    Properties:
+      BackupPlanId: !Ref BackupPlan
+      BackupSelection:
+        SelectionName: taskflow-data
+        IamRoleArn: !GetAtt BackupRole.Arn
+        ListOfTags:
+          - ConditionType: STRINGEQUALS
+            ConditionKey: taskflow:backup
+            ConditionValue: !Ref 'AWS::StackName'
 
 Outputs:
   URL:
@@ -153,8 +335,17 @@ Outputs:
   PublicIP:
     Description: Elastic IP — point your domain's A record here.
     Value: !Ref Address
+  SessionManager:
+    Description: Open an admin shell without SSH (requires the AWS CLI with the SSM plugin).
+    Value: !Sub 'aws ssm start-session --region ${AWS::Region} --target ${Instance}'
+  DataVolumeId:
+    Description: The retained, encrypted data volume holding all stateful data.
+    Value: !Ref DataVolume
+  BackupVaultName:
+    Description: AWS Backup vault holding the data-volume backups (empty if backups are off).
+    Value: !If [EnableBackups, !Ref BackupVault, 'disabled']
   FirstRunSetup:
     Description: >-
       Open the URL to run the first-run setup wizard. It asks for a one-time setup token the app
-      prints to its log; read it over SSM Session Manager or SSH with the command below.
+      prints to its log; read it over SSM Session Manager (or SSH) with the command below.
     Value: 'sudo docker compose -f /opt/taskflow/infra/docker/docker-compose.yml --env-file /run/taskflow/.env logs api 2>&1 | grep "SETUP TOKEN"'

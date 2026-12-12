@@ -6,10 +6,32 @@ same image on-prem.
 
 | File | What it is |
 | --- | --- |
-| `cloudformation.yaml` | The launch template: one EC2 instance, a scoped IAM role, a security group, an Elastic IP. |
-| `first-boot.sh` | Runs on every boot: generates/pulls per-instance secrets and starts the stack. |
+| `cloudformation.yaml` | The launch template: one EC2 instance in your VPC/subnet, a scoped IAM role, a security group, an Elastic IP, a separate retained data volume, scheduled backups, an auto-recovery alarm, and a readiness gate. |
+| `first-boot.sh` | Runs on every boot: mounts the data volume, generates/pulls per-instance secrets, starts the stack, and signals CloudFormation when the app is up. |
 | `taskflow.service` | systemd unit that runs `first-boot.sh` once per boot. |
 | `Caddyfile` | Automatic HTTPS (Let's Encrypt) in front of the app when a domain is set. |
+
+## Production hardening
+
+This is a single-instance appliance (no multi-AZ / HA; an optional managed database comes later),
+hardened so a paying customer's data and uptime are safe:
+
+- **Data survives the instance.** All stateful data (PostgreSQL, uploads) lives on a **separate,
+  encrypted EBS volume** mounted at Docker's volume root, not on the OS disk. Its `DeletionPolicy`
+  is `Snapshot`, so replacing the instance keeps the data and deleting the stack leaves a restorable
+  snapshot behind. Container images stay baked on the OS disk.
+- **Automated backups.** AWS Backup snapshots the data volume on a schedule (`BackupScheduleCron`,
+  daily by default) and keeps them for `BackupRetentionDays` (7 by default; set `0` to turn off).
+- **Readiness gate.** The stack only reports `CREATE_COMPLETE` once `first-boot.sh` has brought the
+  stack up and the app answers — a failed boot rolls the stack back instead of looking healthy
+  (via a `WaitCondition`, timeout 15 min).
+- **Self-healing.** A CloudWatch alarm auto-recovers the instance in place on a system
+  status-check failure (same instance id, volumes reattach).
+- **Admin access without an open port.** The instance joins SSM, so you get a shell over **Session
+  Manager** — no SSH port, no key pair. SSH (port 22) is **off by default**; enable it only if you
+  need it (`EnableSsh=yes`, then narrow `SshAllowedCidr`).
+- **Bring-your-own network and keys.** You pick the `VpcId` and `SubnetId`; optionally set
+  `KmsKeyId` to encrypt both volumes with a customer-managed KMS key instead of the default.
 
 ## How secrets are handled
 
@@ -24,7 +46,8 @@ another account on the box, the AMI image itself) must find nothing usable at re
   (**tmpfs — RAM, not disk**). The stack reads that file. The instance's disk never holds a
   plaintext secret; SSM is the only place they persist, so they survive reboots even though tmpfs
   is wiped.
-- The database lives on an **encrypted EBS volume**, so data at rest is covered too.
+- The database and uploads live on a **separate, encrypted EBS data volume** (see Production
+  hardening above), so data at rest is covered and survives instance replacement.
 
 The honest limit (same as every self-hosted product): a user with live **root** on the instance
 can still reach the running process and the instance role. That's their own box; the goal here is
@@ -38,31 +61,38 @@ systemd-encrypted credentials at the `*_FILE` paths instead of using SSM.
 There is no baked-in admin. The first visitor to the running instance gets the **setup wizard**
 (`/setup`), which creates the platform admin. To stop a stranger who finds the URL first from
 claiming the instance, the wizard needs a one-time **setup token** that the app prints only to its
-log. Read it over SSH or SSM Session Manager:
+log. Read it over SSM Session Manager (no SSH needed):
 
 ```bash
+aws ssm start-session --region <region> --target <instance-id>
+# then, on the instance:
 sudo docker compose -f /opt/taskflow/infra/docker/docker-compose.yml --env-file /run/taskflow/.env logs api 2>&1 | grep "SETUP TOKEN"
 ```
 
-The CloudFormation stack's **Outputs** tab shows this command and the URL.
+The CloudFormation stack's **Outputs** tab shows the Session Manager command, this log command, and
+the URL.
 
 ## Launching (for testing before publishing)
 
 1. Build the AMI (see the checklist below) and put its id into the `RegionMap` in
    `cloudformation.yaml` for your region.
-2. Create the stack:
+2. Create the stack (pick a VPC and a **public** subnet; SSH stays off — you administer over
+   Session Manager):
    ```bash
    aws cloudformation create-stack \
      --stack-name taskflow \
      --template-body file://cloudformation.yaml \
      --capabilities CAPABILITY_IAM \
      --parameters \
-       ParameterKey=KeyName,ParameterValue=my-key \
-       ParameterKey=SshAllowedCidr,ParameterValue=203.0.113.4/32 \
+       ParameterKey=VpcId,ParameterValue=vpc-0abc123 \
+       ParameterKey=SubnetId,ParameterValue=subnet-0def456 \
        ParameterKey=DomainName,ParameterValue=tasks.example.com
    ```
+   To enable classic SSH instead, add
+   `ParameterKey=EnableSsh,ParameterValue=yes ParameterKey=KeyName,ParameterValue=my-key ParameterKey=SshAllowedCidr,ParameterValue=203.0.113.4/32`.
 3. Point the domain's A record at the stack's `PublicIP` output.
-4. Open the `URL` output and run the setup wizard.
+4. Open the `URL` output and run the setup wizard. (The stack reports `CREATE_COMPLETE` only once
+   the app is actually answering.)
 
 ### HTTPS and the domain
 
@@ -78,8 +108,11 @@ Build the AMI in your own account with the stack baked in, then meet the Marketp
 - [ ] App checked out at `/opt/taskflow`; Docker + compose plugin and Caddy installed.
 - [ ] Prebuilt images present (`taskflow-api:local`, `taskflow-web:local`) so nothing builds at boot.
 - [ ] `taskflow.service` installed and enabled; `first-boot.sh` executable.
+- [ ] `awscli`, `e2fsprogs` (mkfs.ext4) and the SSM agent present (SSM agent ships with Amazon Linux).
 - [ ] **No default or hardcoded passwords** anywhere in the image (secrets are generated at boot).
-- [ ] **SSH key-based login only** — password authentication disabled in `sshd_config`.
+- [ ] **No pre-existing data under `/var/lib/docker/volumes`** — `first-boot.sh` mounts the data
+      volume there; anything baked in would be shadowed.
+- [ ] Password SSH login disabled in `sshd_config` (SSH is off by default and key-based when on).
 - [ ] No leftover credentials, keys, or `~/.bash_history`; cloud-init cleaned.
 - [ ] Latest OS security patches applied.
 - [ ] IMDSv2 required (the template sets `HttpTokens: required`).
