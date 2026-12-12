@@ -1,8 +1,9 @@
 # Security headers (AGENTS.md rule 18), read by Cloudflare (Pages and Workers static assets) and Netlify.
-# Next.js inlines its bootstrap scripts in a static export, hence 'unsafe-inline' for scripts; the site
-# has no user input and loads nothing third-party.
+# Next.js inlines its bootstrap scripts in a static export, hence 'unsafe-inline' for scripts. The only
+# third-party content is the product walkthrough, embedded from YouTube's privacy-enhanced domain
+# (youtube-nocookie.com), allowed in frame-src below.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
   Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

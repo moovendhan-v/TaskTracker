@@ -1,16 +1,19 @@
 import { SectionHeading } from '@/components/common/section-heading';
 import { Card } from '@/components/ui/card';
 
+// The product walkthrough, embedded from YouTube's privacy-enhanced domain (no cookies until play).
+const YOUTUBE_ID = 'G7ufm1K3i7U';
+
 /**
- * A narrated product walkthrough. The video is click-to-play (preload="none") so the landing page
- * stays light until someone chooses to watch it.
+ * A narrated product walkthrough embedded from YouTube. Framed in a browser-chrome card to match
+ * the rest of the page.
  */
 export function Walkthrough() {
   return (
     <section id="walkthrough" className="scroll-mt-20 border-t bg-muted/30 py-20 sm:py-28">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <SectionHeading eyebrow="Walkthrough" title="See TaskFlow in action">
-          A five-minute tour through planning work, running a sprint, chatting with your team, and letting AI help — all in one place.
+          A quick tour through planning work, running a sprint, chatting with your team, and letting AI help — all in one place.
         </SectionHeading>
 
         <div className="relative mx-auto mt-14 max-w-5xl">
@@ -22,20 +25,17 @@ export function Walkthrough() {
               <span className="size-3 rounded-full bg-border-strong" />
               <span className="mx-auto rounded-md bg-background px-3 py-0.5 font-mono text-xs text-muted-foreground">TaskFlow product walkthrough</span>
             </div>
-            <video
-              className="block aspect-video w-full bg-black"
-              controls
-              preload="none"
-              playsInline
-              poster="/media/walkthrough-poster.jpg"
-            >
-              <source src="/media/taskflow-walkthrough.mp4" type="video/mp4" />
-              Your browser doesn’t support embedded video.{' '}
-              <a href="/media/taskflow-walkthrough.mp4" className="underline">
-                Download the walkthrough
-              </a>
-              .
-            </video>
+            <div className="aspect-video w-full bg-black">
+              <iframe
+                className="h-full w-full"
+                src={`https://www.youtube-nocookie.com/embed/${YOUTUBE_ID}?rel=0`}
+                title="TaskFlow product walkthrough"
+                loading="lazy"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+              />
+            </div>
           </Card>
         </div>
       </div>
