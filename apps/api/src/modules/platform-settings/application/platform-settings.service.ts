@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ENV } from '../../../config/config.module.js';
 import type { Env } from '../../../config/env.schema.js';
 import { AuditLogger } from '../../../core/audit/audit-logger.port.js';
+import { RuntimeSettings } from '../../../core/config/runtime-settings.port.js';
 import { SecretBox } from '../../../core/crypto/secret-box.js';
 import { DomainError } from '../../../core/domain/domain-error.js';
 import type { Actor } from '../../../core/http/types/authenticated-request.js';
@@ -29,7 +30,7 @@ export interface SettingChange {
  * restarting. Secret values are sealed at rest and decrypted only in memory here.
  */
 @Injectable()
-export class PlatformSettingsService {
+export class PlatformSettingsService extends RuntimeSettings {
   private readonly logger = new Logger('PlatformSettings');
   /** Decrypted effective overrides, cached until the next write. */
   private cache: Map<string, string> | null = null;
@@ -39,7 +40,9 @@ export class PlatformSettingsService {
     private readonly repository: PlatformSettingsRepository,
     private readonly secretBox: SecretBox,
     private readonly auditLogger: AuditLogger,
-  ) {}
+  ) {
+    super();
+  }
 
   /** The live value for a catalog key: the database override if set, otherwise the environment. */
   async effective(key: string): Promise<string | undefined> {
