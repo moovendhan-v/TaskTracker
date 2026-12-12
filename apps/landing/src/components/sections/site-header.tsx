@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { site } from '@/lib/site';
 
 const links = [
+  ['Walkthrough', '#walkthrough'],
   ['Features', '#features'],
   ['Bug reports', '#bug-reports'],
   ['AI', '#ai'],
