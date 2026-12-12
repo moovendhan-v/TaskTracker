@@ -12,16 +12,22 @@ export const site = {
    */
   selfHostUrl: 'https://github.com/moovendhan-v/TaskTracker/tree/main/infra/selfhost',
   /**
-   * One-click "Launch on AWS" via CloudFormation. Set `launchStackUrl` to a public HTTPS URL of
-   * infra/aws/cloudformation.yaml (e.g. an S3 object) once the template and AMI are published, and
-   * the AWS card turns into a live Launch Stack button that opens the CloudFormation console with
-   * the template preloaded. Leave it empty to show "Coming soon".
+   * How the AWS pricing card deploys TaskFlow (see components/sections/pricing.tsx):
+   *
+   *  - By default it offers a manual "download the template, upload it in the CloudFormation
+   *    console" flow. The template ships with this site (public/cloudformation.yaml) — no S3
+   *    bucket and no public GitHub repo needed.
+   *  - Set `launchStackUrl` to a public HTTPS *S3* URL of the template (AWS only accepts S3 URLs
+   *    here) to upgrade the card to a true one-click "Launch on AWS" button instead.
    */
   aws: {
+    /** Leave empty for the manual download/upload flow; set an S3 template URL for one-click launch. */
     launchStackUrl: '',
-    /** Region the Launch Stack console opens in. */
+    /** The template shipped with this site, served at the site root. Used by the download/upload flow. */
+    templatePath: '/cloudformation.yaml',
+    /** Region the CloudFormation console opens in. */
     region: 'us-east-1',
-    /** Stack name prefilled in the console. */
+    /** Stack name prefilled in the one-click console link. */
     stackName: 'taskflow',
   },
   marketplace: {
