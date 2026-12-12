@@ -1,0 +1,35 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+
+/**
+ * The claim token for first-run setup. A fresh instance is reachable before anyone owns it, so
+ * `completeSetup` is gated by a token that is only ever written to the server log, never returned
+ * over the API. Reading it needs access to the host (the EC2 system log / `docker logs`), which is
+ * the same bar as owning the AWS account, so a stranger who finds the URL can't claim the instance.
+ * The token lives only in memory and is revealed once, the first time setup is shown as needed.
+ */
+@Injectable()
+export class SetupTokenService {
+  private readonly logger = new Logger('Setup');
+  private token: string | null = null;
+
+  /** Generates and logs the token the first time it's needed; a no-op afterwards. */
+  reveal(): void {
+    if (this.token) return;
+    this.token = randomBytes(24).toString('base64url');
+    this.logger.warn(`First-run setup is open. Go to /setup and enter this one-time token to create the platform admin:\n\n    ${this.token}\n`);
+  }
+
+  /** Constant-time check; false when no token has been revealed. */
+  verify(candidate: string): boolean {
+    if (!this.token || typeof candidate !== 'string') return false;
+    const expected = Buffer.from(this.token);
+    const given = Buffer.from(candidate);
+    return expected.length === given.length && timingSafeEqual(expected, given);
+  }
+
+  /** After the admin is created, setup can never run again on this instance. */
+  clear(): void {
+    this.token = null;
+  }
+}

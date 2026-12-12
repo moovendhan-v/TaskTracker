@@ -140,6 +140,14 @@ export type CommentInput = {
   body: string;
 };
 
+export type CompleteSetupInput = {
+  email: string;
+  name: string;
+  password: string;
+  /** The one-time claim token printed to the server log. */
+  token: string;
+};
+
 export type CompleteSprintMovesInput = {
   moves: Array<SprintTaskMoveInput>;
 };
@@ -3472,6 +3480,18 @@ export type DeleteRoleMutationVariables = Exact<{
 
 
 export type DeleteRoleMutation = { deleteRole: boolean };
+
+export type SetupStatusQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type SetupStatusQuery = { setupStatus: { needed: boolean } };
+
+export type CompleteSetupMutationVariables = Exact<{
+  input: CompleteSetupInput;
+}>;
+
+
+export type CompleteSetupMutation = { completeSetup: boolean };
 
 export type SpacesQueryVariables = Exact<{
   workspaceId: string;
@@ -10543,6 +10563,18 @@ export const DeleteRoleDocument = new TypedDocumentString(`
   deleteRole(workspaceId: $workspaceId, roleId: $roleId)
 }
     `) as unknown as TypedDocumentString<DeleteRoleMutation, DeleteRoleMutationVariables>;
+export const SetupStatusDocument = new TypedDocumentString(`
+    query SetupStatus {
+  setupStatus {
+    needed
+  }
+}
+    `) as unknown as TypedDocumentString<SetupStatusQuery, SetupStatusQueryVariables>;
+export const CompleteSetupDocument = new TypedDocumentString(`
+    mutation CompleteSetup($input: CompleteSetupInput!) {
+  completeSetup(input: $input)
+}
+    `) as unknown as TypedDocumentString<CompleteSetupMutation, CompleteSetupMutationVariables>;
 export const SpacesDocument = new TypedDocumentString(`
     query Spaces($workspaceId: ID!) {
   spaces(workspaceId: $workspaceId) {

@@ -24,6 +24,7 @@ import { MembersPage } from '@/modules/members';
 import { isProjectView, MyTasksPage, ProjectPage } from '@/modules/projects';
 import { AccessPage, RolesPage } from '@/modules/roles';
 import { AiAssistantsCard, ConnectExtensionPage, ExtensionConnectionsCard, FeedbackPortalPage, PublicBugPage } from '@/modules/bugs';
+import { SetupPage, setupNeeded } from '@/modules/setup';
 import { SprintBoardPage } from '@/modules/sprints';
 import { DailyLogPage, TimesheetsPage } from '@/modules/time';
 import { preferencesQuery as preferences } from '@/core/preferences/use-preferences';
@@ -74,11 +75,25 @@ const invitationRoute = createRoute({
   },
 });
 
+/**
+ * First-run wizard for a fresh appliance (AMI / on-prem): shown only while the instance has no
+ * platform admin. Gated server-side by a one-time token, so the route itself is public.
+ */
+const setupRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/setup',
+  beforeLoad: async ({ context }) => {
+    if (!(await setupNeeded(context.queryClient))) throw redirect({ to: '/' });
+  },
+  component: SetupPage,
+});
+
 /* Public pages: signed-in users are sent into the app. */
 const publicLayout = createRoute({
   getParentRoute: () => rootRoute,
   id: 'public',
   beforeLoad: async ({ location, context }) => {
+    if (await setupNeeded(context.queryClient)) throw redirect({ to: '/setup' });
     if (location.pathname !== '/reset-password' && (await hasSession(context.queryClient))) throw redirect({ to: '/' });
   },
   component: Outlet,
@@ -106,6 +121,7 @@ const appLayout = createRoute({
   getParentRoute: () => rootRoute,
   id: 'app',
   beforeLoad: async ({ context }) => {
+    if (await setupNeeded(context.queryClient)) throw redirect({ to: '/setup' });
     if (!(await hasSession(context.queryClient))) throw redirect({ to: '/sign-in' });
     // Preferences shape the whole layout, so load them with the session rather than after first paint.
     await context.queryClient.prefetchQuery(preferencesQuery);
@@ -467,6 +483,7 @@ const routeTree = rootRoute.addChildren([
   trackingRoute,
   sharedBugRoute,
   invitationRoute,
+  setupRoute,
   publicLayout.addChildren([signInRoute, signUpRoute, forgotPasswordRoute, resetPasswordRoute, twoFactorRoute]),
   appLayout.addChildren([
     indexRoute,

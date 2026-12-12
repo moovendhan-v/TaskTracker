@@ -792,6 +792,15 @@ input CommentInput {
   body: String!
 }
 
+input CompleteSetupInput {
+  email: String!
+  name: String!
+  password: String!
+
+  """The one-time claim token printed to the server log."""
+  token: String!
+}
+
 input CompleteSprintMovesInput {
   moves: [SprintTaskMoveInput!]!
 }
@@ -1968,6 +1977,11 @@ type Mutation {
   Checks an uploaded file (size, real type). Files that fail are deleted and the reason returned
   """
   completeChatUpload(attachmentId: ID!, workspaceId: ID!): ChatUploadResult!
+
+  """
+  Creates the first platform admin from the setup wizard. Needs the claim token; refused once an admin exists.
+  """
+  completeSetup(input: CompleteSetupInput!): Boolean!
 
   """
   Unfinished tasks move to another planned sprint in the space, or to the backlog when omitted
@@ -3235,6 +3249,9 @@ type Query {
   """
   searchWorkspaceAuditLog(query: ResourceQueryInput, workspaceId: ID!): AuditLogPage!
 
+  """Whether first-run setup still needs to create the platform admin."""
+  setupStatus: SetupStatusGql!
+
   """Which ways of signing in this server offers"""
   signInOptions: SignInOptions!
 
@@ -3654,6 +3671,13 @@ input SetTeamLayoutInput {
 input SetWorkspaceLayoutInput {
   items: [LayoutItemInput!]!
   pageKey: String!
+}
+
+type SetupStatusGql {
+  """
+  True when the instance has no platform admin yet and first-run setup should run.
+  """
+  needed: Boolean!
 }
 
 """Which ways of signing in this server offers"""
