@@ -7,6 +7,7 @@ import { SecuritySection } from '@/components/sections/security';
 import { SiteFooter } from '@/components/sections/site-footer';
 import { SiteHeader } from '@/components/sections/site-header';
 import { Spotlights } from '@/components/sections/spotlights';
+import { Walkthrough } from '@/components/sections/walkthrough';
 
 export default function HomePage() {
   return (
@@ -14,6 +15,7 @@ export default function HomePage() {
       <SiteHeader />
       <main>
         <Hero />
+        <Walkthrough />
         <Features />
         <Spotlights />
         <AiSection />
