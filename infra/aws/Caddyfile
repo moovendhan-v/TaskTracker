@@ -1,0 +1,8 @@
+# Automatic HTTPS for the TaskFlow appliance. Caddy obtains and renews a Let's Encrypt
+# certificate for the configured domain and reverse-proxies to the web container, which listens
+# on loopback only. The domain comes from the TASKFLOW_DOMAIN environment variable, set by
+# first-boot.sh. A real domain must point at this instance's public IP for a certificate to issue.
+{$TASKFLOW_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080
+}

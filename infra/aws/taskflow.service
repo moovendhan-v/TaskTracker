@@ -1,0 +1,16 @@
+[Unit]
+Description=TaskFlow appliance (renders secrets to tmpfs and starts the Docker stack)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/taskflow/infra/aws/first-boot.sh
+# The stack runs under Docker with restart=unless-stopped; this unit only (re)renders config and
+# brings it up, so it runs once per boot.
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

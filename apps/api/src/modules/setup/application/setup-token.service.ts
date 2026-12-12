@@ -17,7 +17,8 @@ export class SetupTokenService {
   reveal(): void {
     if (this.token) return;
     this.token = randomBytes(24).toString('base64url');
-    this.logger.warn(`First-run setup is open. Go to /setup and enter this one-time token to create the platform admin:\n\n    ${this.token}\n`);
+    // One greppable line: the appliance's setup instructions tell operators to filter the log for this.
+    this.logger.warn(`SETUP TOKEN (open /setup and enter it to create the platform admin): ${this.token}`);
   }
 
   /** Constant-time check; false when no token has been revealed. */
