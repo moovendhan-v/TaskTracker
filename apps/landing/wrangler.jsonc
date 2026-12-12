@@ -1,0 +1,11 @@
+// Cloudflare (Workers with static assets): serves the static export in ./out.
+// In Cloudflare, set the project's root directory to apps/landing; `name` must match the Worker's name there.
+{
+  "name": "taskflow-landing",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./out",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}
