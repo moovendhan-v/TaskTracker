@@ -7,7 +7,7 @@ import { FullPageSpinner } from '@/components/common/full-page-spinner';
 import { fetchCurrentUser } from '@/core/api/current-user.api';
 import { hasSession } from '@/core/auth/session';
 import { queryKeys } from '@/lib/query-keys';
-import { AdminAuditLogPage, AdminLayout, AdminOrganizationsPage, AdminUsersPage, AdminWorkspacesPage } from '@/modules/admin';
+import { AdminAuditLogPage, AdminConfigurationPage, AdminLayout, AdminOrganizationsPage, AdminUsersPage, AdminWorkspacesPage } from '@/modules/admin';
 import { WorkspaceAuditLogPage } from '@/modules/audit-log';
 import { ForgotPasswordPage, InvitationPage, pendingInvitation, ResetPasswordPage, SecurityPage, SignInPage, SignUpPage, TwoFactorPage } from '@/modules/auth';
 import { OrganizationHomePage, OrganizationPage, OrganizationsPage } from '@/modules/organizations';
@@ -24,6 +24,7 @@ import { MembersPage } from '@/modules/members';
 import { isProjectView, MyTasksPage, ProjectPage } from '@/modules/projects';
 import { AccessPage, RolesPage } from '@/modules/roles';
 import { AiAssistantsCard, ConnectExtensionPage, ExtensionConnectionsCard, FeedbackPortalPage, PublicBugPage } from '@/modules/bugs';
+import { SetupPage, setupNeeded } from '@/modules/setup';
 import { SprintBoardPage } from '@/modules/sprints';
 import { DailyLogPage, TimesheetsPage } from '@/modules/time';
 import { preferencesQuery as preferences } from '@/core/preferences/use-preferences';
@@ -74,11 +75,25 @@ const invitationRoute = createRoute({
   },
 });
 
+/**
+ * First-run wizard for a fresh appliance (AMI / on-prem): shown only while the instance has no
+ * platform admin. Gated server-side by a one-time token, so the route itself is public.
+ */
+const setupRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/setup',
+  beforeLoad: async ({ context }) => {
+    if (!(await setupNeeded(context.queryClient))) throw redirect({ to: '/' });
+  },
+  component: SetupPage,
+});
+
 /* Public pages: signed-in users are sent into the app. */
 const publicLayout = createRoute({
   getParentRoute: () => rootRoute,
   id: 'public',
   beforeLoad: async ({ location, context }) => {
+    if (await setupNeeded(context.queryClient)) throw redirect({ to: '/setup' });
     if (location.pathname !== '/reset-password' && (await hasSession(context.queryClient))) throw redirect({ to: '/' });
   },
   component: Outlet,
@@ -106,6 +121,7 @@ const appLayout = createRoute({
   getParentRoute: () => rootRoute,
   id: 'app',
   beforeLoad: async ({ context }) => {
+    if (await setupNeeded(context.queryClient)) throw redirect({ to: '/setup' });
     if (!(await hasSession(context.queryClient))) throw redirect({ to: '/sign-in' });
     // Preferences shape the whole layout, so load them with the session rather than after first paint.
     await context.queryClient.prefetchQuery(preferencesQuery);
@@ -189,6 +205,7 @@ const adminOrganizationsRoute = createRoute({ getParentRoute: () => adminRoute, 
 const adminUsersRoute = createRoute({ getParentRoute: () => adminRoute, path: '/users', component: AdminUsersPage });
 const adminWorkspacesRoute = createRoute({ getParentRoute: () => adminRoute, path: '/workspaces', component: AdminWorkspacesPage });
 const adminAuditRoute = createRoute({ getParentRoute: () => adminRoute, path: '/audit-log', component: AdminAuditLogPage });
+const adminSettingsRoute = createRoute({ getParentRoute: () => adminRoute, path: '/settings', component: AdminConfigurationPage });
 // The console requires two-step sign-in, and a new platform admin may have no workspace to reach /w/$id/security from.
 const adminSecurityRoute = createRoute({ getParentRoute: () => adminRoute, path: '/security', component: () => <SecurityPage /> });
 
@@ -467,13 +484,14 @@ const routeTree = rootRoute.addChildren([
   trackingRoute,
   sharedBugRoute,
   invitationRoute,
+  setupRoute,
   publicLayout.addChildren([signInRoute, signUpRoute, forgotPasswordRoute, resetPasswordRoute, twoFactorRoute]),
   appLayout.addChildren([
     indexRoute,
     onboardingRoute,
     organizationHomeRoute,
     connectExtensionRoute,
-    adminRoute.addChildren([adminIndexRoute, adminOrganizationsRoute, adminUsersRoute, adminWorkspacesRoute, adminAuditRoute, adminSecurityRoute]),
+    adminRoute.addChildren([adminIndexRoute, adminOrganizationsRoute, adminUsersRoute, adminWorkspacesRoute, adminAuditRoute, adminSettingsRoute, adminSecurityRoute]),
     workspaceRoute.addChildren([
       workspaceHomeRoute,
       inboxRoute,

@@ -54,6 +54,8 @@ import { ChecklistsModule } from './modules/checklists/checklists.module.js';
 import { StorageModule } from './core/storage/storage.module.js';
 import { PreferencesModule } from './modules/preferences/preferences.module.js';
 import { StatusesModule } from './modules/statuses/statuses.module.js';
+import { SetupModule } from './modules/setup/setup.module.js';
+import { PlatformSettingsModule } from './modules/platform-settings/platform-settings.module.js';
 import { CustomFieldsModule } from './modules/custom-fields/custom-fields.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { TimeTrackingModule } from './modules/time-tracking/time-tracking.module.js';
@@ -109,6 +111,8 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module.js';
     HrModule,
     AuditLogModule,
     AdminModule,
+    SetupModule,
+    PlatformSettingsModule,
     NotificationsModule,
     RealtimeFeatureModule,
     ResourcesModule,

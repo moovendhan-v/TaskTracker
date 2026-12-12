@@ -792,6 +792,15 @@ input CommentInput {
   body: String!
 }
 
+input CompleteSetupInput {
+  email: String!
+  name: String!
+  password: String!
+
+  """The one-time claim token printed to the server log."""
+  token: String!
+}
+
 input CompleteSprintMovesInput {
   moves: [SprintTaskMoveInput!]!
 }
@@ -1970,6 +1979,11 @@ type Mutation {
   completeChatUpload(attachmentId: ID!, workspaceId: ID!): ChatUploadResult!
 
   """
+  Creates the first platform admin from the setup wizard. Needs the claim token; refused once an admin exists.
+  """
+  completeSetup(input: CompleteSetupInput!): Boolean!
+
+  """
   Unfinished tasks move to another planned sprint in the space, or to the backlog when omitted
   """
   completeSprint(
@@ -2439,6 +2453,11 @@ type Mutation {
   updateLeaveType(input: UpdateLeaveTypeInput!, leaveTypeId: ID!, workspaceId: ID!): LeaveType!
   updateList(input: UpdateTaskListInput!, listId: ID!, workspaceId: ID!): TaskList!
   updateMemberRole(roleId: ID!, userId: ID!, workspaceId: ID!): Member!
+
+  """
+  Set or clear platform settings (an empty value clears the override). Applies without a restart.
+  """
+  updatePlatformSettings(input: UpdatePlatformSettingsInput!): Boolean!
   updatePolicy(input: SavePolicyInput!, policyId: ID!, workspaceId: ID!): Policy!
   updatePreferences(input: UpdatePreferencesInput!): Preferences!
   updateRole(input: UpdateRoleInput!, roleId: ID!, workspaceId: ID!): Role!
@@ -2639,6 +2658,22 @@ type OrganizationWorkspace {
 enum PlatformRole {
   SUPER_ADMIN
   USER
+}
+
+type PlatformSetting {
+  description: String!
+  group: String!
+  isSet: Boolean!
+  key: String!
+  label: String!
+  secret: Boolean!
+  source: String!
+  value: String
+}
+
+input PlatformSettingInput {
+  key: String!
+  value: String!
 }
 
 type Policy {
@@ -3166,6 +3201,11 @@ type Query {
   """Organizations the caller belongs to"""
   organizations: [Organization!]!
 
+  """
+  Platform-wide runtime settings and whether each is set. Secret values are never returned.
+  """
+  platformSettings: [PlatformSetting!]!
+
   """Managed and custom policies, with how many roles use each"""
   policies(workspaceId: ID!): [Policy!]!
 
@@ -3234,6 +3274,9 @@ type Query {
   Audit entries matching filters; see resourceSchema(resource: "audit_log")
   """
   searchWorkspaceAuditLog(query: ResourceQueryInput, workspaceId: ID!): AuditLogPage!
+
+  """Whether first-run setup still needs to create the platform admin."""
+  setupStatus: SetupStatusGql!
 
   """Which ways of signing in this server offers"""
   signInOptions: SignInOptions!
@@ -3654,6 +3697,13 @@ input SetTeamLayoutInput {
 input SetWorkspaceLayoutInput {
   items: [LayoutItemInput!]!
   pageKey: String!
+}
+
+type SetupStatusGql {
+  """
+  True when the instance has no platform admin yet and first-run setup should run.
+  """
+  needed: Boolean!
 }
 
 """Which ways of signing in this server offers"""
@@ -4261,6 +4311,10 @@ input UpdateLeaveTypeInput {
   color: String
   name: String
   requiresApproval: Boolean
+}
+
+input UpdatePlatformSettingsInput {
+  entries: [PlatformSettingInput!]!
 }
 
 input UpdatePreferencesInput {

@@ -1,0 +1,160 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  TaskFlow self-hosted appliance. Launches a single EC2 instance running the full stack under
+  Docker (app, PostgreSQL, Redis, object storage). Per-instance secrets are generated on first
+  boot and stored encrypted in SSM Parameter Store; nothing secret is written to the instance
+  disk. This is the CloudFormation-delivery template for the AWS Marketplace listing.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Access }
+        Parameters: [KeyName, SshAllowedCidr, DomainName]
+      - Label: { default: Instance }
+        Parameters: [InstanceType, VolumeSizeGb]
+    ParameterLabels:
+      KeyName: { default: SSH key pair }
+      SshAllowedCidr: { default: Allowed SSH source range }
+      DomainName: { default: Domain name (optional) }
+      InstanceType: { default: Instance type }
+      VolumeSizeGb: { default: Disk size (GiB) }
+
+Parameters:
+  KeyName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Description: Existing EC2 key pair for SSH access to the instance.
+  SshAllowedCidr:
+    Type: String
+    Default: 0.0.0.0/0
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    Description: >-
+      CIDR range allowed to reach SSH (port 22). Narrow this to your own IP (e.g. 203.0.113.4/32);
+      leaving it open to 0.0.0.0/0 is strongly discouraged.
+  DomainName:
+    Type: String
+    Default: ''
+    Description: >-
+      A domain you will point at this instance (e.g. tasks.example.com). When set, the appliance
+      gets automatic HTTPS via Let's Encrypt. Leave blank to start on the instance's public DNS
+      name — note that sign-in uses Secure cookies and so needs HTTPS, i.e. a domain or an HTTPS
+      load balancer in front. You can add the domain later.
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.small, t3.medium, t3.large, t3.xlarge, m5.large, m5.xlarge]
+    Description: EC2 instance type. t3.small suits a small team; size up for more users.
+  VolumeSizeGb:
+    Type: Number
+    Default: 30
+    MinValue: 20
+    MaxValue: 1000
+    Description: Size of the encrypted root/data volume in GiB.
+
+Mappings:
+  # The AWS Marketplace build process populates this map with the published AMI id per region.
+  # Replace ami-REPLACE_ME with your scanned AMI id for local testing.
+  RegionMap:
+    us-east-1: { AMI: ami-REPLACE_ME }
+    us-west-2: { AMI: ami-REPLACE_ME }
+    eu-west-1: { AMI: ami-REPLACE_ME }
+    ap-south-1: { AMI: ami-REPLACE_ME }
+
+Conditions:
+  HasDomain: !Not [!Equals [!Ref DomainName, '']]
+
+Resources:
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: taskflow-secrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # Read and create ONLY this stack's own secrets, nothing else in the account.
+              - Effect: Allow
+                Action: [ssm:GetParameter, ssm:GetParameters, ssm:PutParameter]
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/taskflow/${AWS::StackName}/*'
+              # Decrypt/encrypt those SecureString values with the default SSM-managed KMS key.
+              - Effect: Allow
+                Action: [kms:Decrypt, kms:Encrypt, kms:GenerateDataKey]
+                Resource: !Sub 'arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:alias/aws/ssm'
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub 'ssm.${AWS::Region}.amazonaws.com'
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub 'TaskFlow appliance (${AWS::StackName})'
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTP (redirects to HTTPS) }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS }
+        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref SshAllowedCidr, Description: SSH }
+
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+
+  AddressAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt Address.AllocationId
+      InstanceId: !Ref Instance
+
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !FindInMap [RegionMap, !Ref 'AWS::Region', AMI]
+      InstanceType: !Ref InstanceType
+      KeyName: !Ref KeyName
+      IamInstanceProfile: !Ref InstanceProfile
+      SecurityGroupIds: [!Ref SecurityGroup]
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: !Ref VolumeSizeGb
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+      MetadataOptions:
+        HttpTokens: required  # IMDSv2 only
+      Tags:
+        - { Key: Name, Value: !Sub 'taskflow-${AWS::StackName}' }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          mkdir -p /etc/taskflow
+          cat > /etc/taskflow/instance.env <<EOF
+          STACK_NAME=${AWS::StackName}
+          AWS_REGION=${AWS::Region}
+          TASKFLOW_DOMAIN=${DomainName}
+          EOF
+          systemctl daemon-reload
+          systemctl enable --now taskflow.service
+
+Outputs:
+  URL:
+    Description: Where TaskFlow is reachable.
+    Value: !If [HasDomain, !Sub 'https://${DomainName}', !Sub 'https://${Instance.PublicDnsName}']
+  PublicIP:
+    Description: Elastic IP — point your domain's A record here.
+    Value: !Ref Address
+  FirstRunSetup:
+    Description: >-
+      Open the URL to run the first-run setup wizard. It asks for a one-time setup token the app
+      prints to its log; read it over SSM Session Manager or SSH with the command below.
+    Value: 'sudo docker compose -f /opt/taskflow/infra/docker/docker-compose.yml --env-file /run/taskflow/.env logs api 2>&1 | grep "SETUP TOKEN"'

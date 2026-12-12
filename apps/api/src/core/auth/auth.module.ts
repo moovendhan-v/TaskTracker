@@ -1,10 +1,7 @@
 import { Global, Module } from '@nestjs/common';
-import { ENV } from '../../config/config.module.js';
-import type { Env } from '../../config/env.schema.js';
 import { AuthService } from './auth.service.js';
-import { ConsoleMailer } from './mailer/console.mailer.js';
+import { DynamicMailer } from './mailer/dynamic.mailer.js';
 import { Mailer } from './mailer/mailer.port.js';
-import { SmtpMailer } from './mailer/smtp.mailer.js';
 import { SessionGuard } from './session.guard.js';
 
 @Global()
@@ -12,13 +9,9 @@ import { SessionGuard } from './session.guard.js';
   providers: [
     AuthService,
     SessionGuard,
-    {
-      provide: Mailer,
-      inject: [ENV],
-      // The env schema requires SMTP settings in production, so the console mailer only runs in development and tests.
-      useFactory: (env: Env): Mailer =>
-        env.SMTP_URL && env.MAIL_FROM ? new SmtpMailer(env.SMTP_URL, env.MAIL_FROM) : new ConsoleMailer(env.NODE_ENV === 'development'),
-    },
+    // Resolves SMTP settings per send (platform setting over env) so email can be configured from
+    // the admin console with no restart; falls back to the console mailer when none are set.
+    { provide: Mailer, useClass: DynamicMailer },
   ],
   exports: [AuthService, SessionGuard, Mailer],
 })

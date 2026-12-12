@@ -1,0 +1,9 @@
+query SetupStatus {
+  setupStatus {
+    needed
+  }
+}
+
+mutation CompleteSetup($input: CompleteSetupInput!) {
+  completeSetup(input: $input)
+}

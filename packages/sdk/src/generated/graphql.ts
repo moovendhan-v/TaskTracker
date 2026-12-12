@@ -140,6 +140,14 @@ export type CommentInput = {
   body: string;
 };
 
+export type CompleteSetupInput = {
+  email: string;
+  name: string;
+  password: string;
+  /** The one-time claim token printed to the server log. */
+  token: string;
+};
+
 export type CompleteSprintMovesInput = {
   moves: Array<SprintTaskMoveInput>;
 };
@@ -582,6 +590,11 @@ export type PlatformRole =
   | 'SUPER_ADMIN'
   | 'USER';
 
+export type PlatformSettingInput = {
+  key: string;
+  value: string;
+};
+
 export type PolicyDocumentInput = {
   statements: Array<PolicyStatementInput>;
 };
@@ -987,6 +1000,10 @@ export type UpdateLeaveTypeInput = {
   color?: string | null | undefined;
   name?: string | null | undefined;
   requiresApproval?: boolean | null | undefined;
+};
+
+export type UpdatePlatformSettingsInput = {
+  entries: Array<PlatformSettingInput>;
 };
 
 export type UpdatePreferencesInput = {
@@ -3119,6 +3136,18 @@ export type RemoveOrganizationSsoMutationVariables = Exact<{
 
 export type RemoveOrganizationSsoMutation = { removeOrganizationSso: boolean };
 
+export type PlatformSettingsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type PlatformSettingsQuery = { platformSettings: Array<{ key: string, group: string, label: string, description: string, secret: boolean, source: string, isSet: boolean, value: string | null }> };
+
+export type UpdatePlatformSettingsMutationVariables = Exact<{
+  input: UpdatePlatformSettingsInput;
+}>;
+
+
+export type UpdatePlatformSettingsMutation = { updatePlatformSettings: boolean };
+
 export type PoliciesQueryVariables = Exact<{
   workspaceId: string;
 }>;
@@ -3472,6 +3501,18 @@ export type DeleteRoleMutationVariables = Exact<{
 
 
 export type DeleteRoleMutation = { deleteRole: boolean };
+
+export type SetupStatusQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type SetupStatusQuery = { setupStatus: { needed: boolean } };
+
+export type CompleteSetupMutationVariables = Exact<{
+  input: CompleteSetupInput;
+}>;
+
+
+export type CompleteSetupMutation = { completeSetup: boolean };
 
 export type SpacesQueryVariables = Exact<{
   workspaceId: string;
@@ -9286,6 +9327,25 @@ export const RemoveOrganizationSsoDocument = new TypedDocumentString(`
   removeOrganizationSso(organizationId: $organizationId)
 }
     `) as unknown as TypedDocumentString<RemoveOrganizationSsoMutation, RemoveOrganizationSsoMutationVariables>;
+export const PlatformSettingsDocument = new TypedDocumentString(`
+    query PlatformSettings {
+  platformSettings {
+    key
+    group
+    label
+    description
+    secret
+    source
+    isSet
+    value
+  }
+}
+    `) as unknown as TypedDocumentString<PlatformSettingsQuery, PlatformSettingsQueryVariables>;
+export const UpdatePlatformSettingsDocument = new TypedDocumentString(`
+    mutation UpdatePlatformSettings($input: UpdatePlatformSettingsInput!) {
+  updatePlatformSettings(input: $input)
+}
+    `) as unknown as TypedDocumentString<UpdatePlatformSettingsMutation, UpdatePlatformSettingsMutationVariables>;
 export const PoliciesDocument = new TypedDocumentString(`
     query Policies($workspaceId: ID!) {
   policies(workspaceId: $workspaceId) {
@@ -10543,6 +10603,18 @@ export const DeleteRoleDocument = new TypedDocumentString(`
   deleteRole(workspaceId: $workspaceId, roleId: $roleId)
 }
     `) as unknown as TypedDocumentString<DeleteRoleMutation, DeleteRoleMutationVariables>;
+export const SetupStatusDocument = new TypedDocumentString(`
+    query SetupStatus {
+  setupStatus {
+    needed
+  }
+}
+    `) as unknown as TypedDocumentString<SetupStatusQuery, SetupStatusQueryVariables>;
+export const CompleteSetupDocument = new TypedDocumentString(`
+    mutation CompleteSetup($input: CompleteSetupInput!) {
+  completeSetup(input: $input)
+}
+    `) as unknown as TypedDocumentString<CompleteSetupMutation, CompleteSetupMutationVariables>;
 export const SpacesDocument = new TypedDocumentString(`
     query Spaces($workspaceId: ID!) {
   spaces(workspaceId: $workspaceId) {
