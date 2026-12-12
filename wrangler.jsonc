@@ -1,0 +1,14 @@
+// Cloudflare Workers build for the landing page. Cloudflare runs `wrangler deploy` from the repo
+// root, where it can't pick one app out of the pnpm workspace on its own, so this root config
+// points it at the landing page's static export (built by `pnpm run build` into apps/landing/out).
+// This makes the deploy work without setting a project "root directory" in the Cloudflare dashboard.
+// The per-app apps/landing/wrangler.jsonc stays for running `wrangler` from inside that app locally.
+{
+  "name": "taskflow-landing",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./apps/landing/out",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}
