@@ -158,10 +158,15 @@ docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d --remove-orphans
 # instance; the default *.compute.amazonaws.com name cannot get one, so sign-in (Secure cookies)
 # then needs a domain or an HTTPS load balancer in front — see infra/aws/README.md.
 if [ -n "${TASKFLOW_DOMAIN:-}" ] && command -v caddy >/dev/null 2>&1; then
-  export TASKFLOW_DOMAIN
   caddy_dir="$APP_DIR/infra/aws"
-  log "reloading Caddy for $TASKFLOW_DOMAIN"
-  caddy validate --config "$caddy_dir/Caddyfile" && systemctl reload caddy 2>/dev/null || systemctl restart caddy || true
+  log "configuring Caddy for $TASKFLOW_DOMAIN"
+  # The baked caddy.service reads TASKFLOW_DOMAIN from this env file (EnvironmentFile), so a
+  # restart picks up the domain. Written here, not on the instance disk image.
+  install -d -m 755 /etc/taskflow
+  printf 'TASKFLOW_DOMAIN=%s\n' "$TASKFLOW_DOMAIN" >/etc/taskflow/caddy.env
+  if caddy validate --config "$caddy_dir/Caddyfile" --adapter caddyfile; then
+    systemctl restart caddy || true
+  fi
 fi
 
 # Wait for the app to answer on loopback before reporting the stack ready (up to ~4 min).
