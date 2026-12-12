@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { readGithubAppPrivateKey } from '../core/github-app/github-app-credentials.js';
+import { resolveSecrets } from './secrets/secret-source.js';
 
 const csv = z
   .string()
@@ -18,6 +19,12 @@ function optionalString<T extends z.ZodType<string>>(schema: T) {
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
+  /**
+   * Where secret values come from (resolved before this schema parses, see secrets/secret-source.ts):
+   * `env` (the default; local dev and docker compose) or `file` (each secret `FOO` read from a
+   * companion `FOO_FILE` on a tmpfs mount, so no secret sits in plaintext on disk).
+   */
+  SECRETS_DRIVER: z.enum(['env', 'file']).default('env'),
   /** Runtime role: data access only, subject to row-level security. */
   DATABASE_URL: z.string().url(),
   /** Owner role used by `migration:run` for DDL. Falls back to DATABASE_URL for single-role local setups. */
@@ -238,7 +245,8 @@ export type Env = Omit<z.infer<typeof envSchema>, 'PLATFORM_ADMIN_REQUIRE_TWO_ST
 
 /** Parses process.env once at startup and fails fast on missing or invalid values. */
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  const result = envSchema.safeParse(source);
+  // Resolve any *_FILE secret references first (SECRETS_DRIVER=file), so the schema sees real values.
+  const result = envSchema.safeParse(resolveSecrets(source));
   if (!result.success) {
     const issues = result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
     throw new Error(`Invalid environment configuration:\n${issues.join('\n')}`);
