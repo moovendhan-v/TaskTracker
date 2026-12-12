@@ -7,7 +7,7 @@ import { FullPageSpinner } from '@/components/common/full-page-spinner';
 import { fetchCurrentUser } from '@/core/api/current-user.api';
 import { hasSession } from '@/core/auth/session';
 import { queryKeys } from '@/lib/query-keys';
-import { AdminAuditLogPage, AdminLayout, AdminOrganizationsPage, AdminUsersPage, AdminWorkspacesPage } from '@/modules/admin';
+import { AdminAuditLogPage, AdminConfigurationPage, AdminLayout, AdminOrganizationsPage, AdminUsersPage, AdminWorkspacesPage } from '@/modules/admin';
 import { WorkspaceAuditLogPage } from '@/modules/audit-log';
 import { ForgotPasswordPage, InvitationPage, pendingInvitation, ResetPasswordPage, SecurityPage, SignInPage, SignUpPage, TwoFactorPage } from '@/modules/auth';
 import { OrganizationHomePage, OrganizationPage, OrganizationsPage } from '@/modules/organizations';
@@ -205,6 +205,7 @@ const adminOrganizationsRoute = createRoute({ getParentRoute: () => adminRoute, 
 const adminUsersRoute = createRoute({ getParentRoute: () => adminRoute, path: '/users', component: AdminUsersPage });
 const adminWorkspacesRoute = createRoute({ getParentRoute: () => adminRoute, path: '/workspaces', component: AdminWorkspacesPage });
 const adminAuditRoute = createRoute({ getParentRoute: () => adminRoute, path: '/audit-log', component: AdminAuditLogPage });
+const adminSettingsRoute = createRoute({ getParentRoute: () => adminRoute, path: '/settings', component: AdminConfigurationPage });
 // The console requires two-step sign-in, and a new platform admin may have no workspace to reach /w/$id/security from.
 const adminSecurityRoute = createRoute({ getParentRoute: () => adminRoute, path: '/security', component: () => <SecurityPage /> });
 
@@ -490,7 +491,7 @@ const routeTree = rootRoute.addChildren([
     onboardingRoute,
     organizationHomeRoute,
     connectExtensionRoute,
-    adminRoute.addChildren([adminIndexRoute, adminOrganizationsRoute, adminUsersRoute, adminWorkspacesRoute, adminAuditRoute, adminSecurityRoute]),
+    adminRoute.addChildren([adminIndexRoute, adminOrganizationsRoute, adminUsersRoute, adminWorkspacesRoute, adminAuditRoute, adminSettingsRoute, adminSecurityRoute]),
     workspaceRoute.addChildren([
       workspaceHomeRoute,
       inboxRoute,
