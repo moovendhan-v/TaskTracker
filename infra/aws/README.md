@@ -11,6 +11,9 @@ same image on-prem.
 | `taskflow.service` | systemd unit that runs `first-boot.sh` once per boot. |
 | `Caddyfile` | Automatic HTTPS (Let's Encrypt) in front of the app when a domain is set. |
 
+To publish this as a paid Marketplace product (seller registration, AMI scan, listing, pricing and
+a free trial), follow [`MARKETPLACE_LAUNCH.md`](./MARKETPLACE_LAUNCH.md).
+
 ## Production hardening
 
 This is a single-instance appliance (no multi-AZ / HA; an optional managed database comes later),
