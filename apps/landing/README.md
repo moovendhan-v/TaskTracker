@@ -20,8 +20,30 @@ pnpm --filter @taskflow/landing typecheck
 - `src/app/globals.css`: a copy of the app's tokens from `apps/web/src/styles/globals.css`, so this
   folder builds on its own. Keep the two in step when the palette changes.
 
-## Deploying to Netlify
+## Deploying
 
-Create a site from this repository and set **Base directory** to `apps/landing`. `netlify.toml`
-supplies the build command, the `out` publish folder and the security headers. Any static host
-works the same way: upload `out/`.
+The build is a static site in `out/`. Security headers are in `public/_headers`, which Cloudflare
+and Netlify both read.
+
+### Cloudflare (Workers Builds, `wrangler deploy`)
+
+`wrangler.jsonc` serves `out/` as static assets. In the Worker's **Settings → Build**:
+
+| Setting | Value |
+|---|---|
+| Root directory | `apps/landing` |
+| Build command | `pnpm build` |
+| Deploy command | `npx wrangler deploy` |
+
+The `name` in `wrangler.jsonc` must match the Worker's name in Cloudflare. Running Wrangler from the
+repository root fails, because it finds several apps and can't tell which one to deploy.
+
+### Cloudflare Pages
+
+Framework preset **None**, root directory `apps/landing`, build command `pnpm build`, build output
+directory `out`.
+
+### Netlify
+
+Set **Base directory** to `apps/landing`. `netlify.toml` supplies the build command and the `out`
+publish folder.
