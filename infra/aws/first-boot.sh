@@ -2,14 +2,18 @@
 #
 # TaskFlow appliance boot script. Runs on every boot via taskflow.service, and is idempotent.
 #
-#   1. Ensures the per-instance secrets exist in SSM Parameter Store (generated once, on first boot).
-#   2. Pulls them into an .env rendered on tmpfs (/run) — RAM, never the disk — so nothing secret is
+#   1. Mounts the dedicated, encrypted data volume at Docker's volume root so all stateful data
+#      (database, uploads) lives on a disk that survives instance replacement — never on the OS disk.
+#   2. Ensures the per-instance secrets exist in SSM Parameter Store (generated once, on first boot).
+#   3. Pulls them into an .env rendered on tmpfs (/run) — RAM, never the disk — so nothing secret is
 #      written to the instance volume. SSM (KMS-encrypted) is the only place the secrets persist.
-#   3. Renders the rest of the runtime config and starts the Docker stack.
-#   4. Fronts the stack with Caddy for automatic HTTPS when a domain is configured.
+#   4. Renders the rest of the runtime config and starts the Docker stack.
+#   5. Fronts the stack with Caddy for automatic HTTPS when a domain is configured.
+#   6. Waits for the app to answer, then signals the CloudFormation readiness handle (success or
+#      failure) so the stack only reports success once TaskFlow is actually up.
 #
 # It reads its instance-specific inputs from /etc/taskflow/instance.env, written by cloud-init from
-# the CloudFormation stack: STACK_NAME, AWS_REGION, and optionally TASKFLOW_DOMAIN.
+# the CloudFormation stack: STACK_NAME, AWS_REGION, optionally TASKFLOW_DOMAIN, and WAIT_HANDLE_URL.
 set -euo pipefail
 
 APP_DIR="/opt/taskflow"
@@ -17,6 +21,9 @@ RUN_DIR="/run/taskflow"
 ENV_FILE="$RUN_DIR/.env"
 INSTANCE_ENV="/etc/taskflow/instance.env"
 COMPOSE_FILE="$APP_DIR/infra/docker/docker-compose.yml"
+DATA_MOUNT="/var/lib/docker/volumes"
+DATA_LABEL="taskflow-data"
+WEB_PORT="8080"
 
 log() { echo "[taskflow first-boot] $*"; }
 
@@ -25,6 +32,66 @@ log() { echo "[taskflow first-boot] $*"; }
 : "${STACK_NAME:?STACK_NAME must be set in $INSTANCE_ENV}"
 : "${AWS_REGION:?AWS_REGION must be set in $INSTANCE_ENV}"
 SSM_PREFIX="/taskflow/${STACK_NAME}"
+
+# ── CloudFormation readiness signalling ────────────────────────────────────
+# Signal SUCCESS once, at the end; signal FAILURE on any error exit (via the trap) so a broken
+# boot rolls the stack back instead of looking healthy. No-op when not launched from CloudFormation.
+SIGNALLED=0
+signal() {
+  local status="$1" reason="$2"
+  [ "$SIGNALLED" = 1 ] && return 0
+  SIGNALLED=1
+  [ -z "${WAIT_HANDLE_URL:-}" ] && return 0
+  curl -sS -X PUT -H 'Content-Type:' \
+    --data-binary "{\"Status\":\"${status}\",\"Reason\":\"${reason}\",\"UniqueId\":\"taskflow-first-boot\",\"Data\":\"${status}\"}" \
+    "$WAIT_HANDLE_URL" >/dev/null 2>&1 || true
+}
+trap 'rc=$?; if [ $rc -ne 0 ]; then signal FAILURE "first-boot failed (exit ${rc})"; fi' EXIT
+
+# ── Data volume: mount the dedicated EBS volume at Docker's volume root ─────
+# All stateful named volumes (pgdata, miniodata) then persist on a disk that is kept when the
+# instance is replaced. Container images stay on the OS disk (baked into the AMI).
+mount_data_volume() {
+  if mountpoint -q "$DATA_MOUNT"; then
+    log "data volume already mounted at $DATA_MOUNT"
+    return 0
+  fi
+
+  local root_part root_disk dev=""
+  root_part="$(findmnt -no SOURCE /)"
+  root_disk="/dev/$(lsblk -no PKNAME "$root_part" | head -1)"
+
+  # The volume attaches shortly after launch; wait for a non-root disk to appear (up to ~2 min).
+  for _ in $(seq 1 24); do
+    dev="$(lsblk -dpno NAME,TYPE | awk '$2=="disk"{print $1}' | grep -v "^${root_disk}$" | head -1 || true)"
+    [ -n "$dev" ] && break
+    sleep 5
+  done
+  if [ -z "$dev" ]; then
+    log "ERROR: no data volume found (expected a second EBS disk)"
+    return 1
+  fi
+  log "data volume device: $dev"
+
+  # Format only a blank disk; an existing filesystem (reattached volume) is left untouched.
+  if ! blkid "$dev" >/dev/null 2>&1; then
+    log "formatting $dev ext4 (label $DATA_LABEL)"
+    mkfs.ext4 -L "$DATA_LABEL" "$dev"
+  fi
+
+  mkdir -p "$DATA_MOUNT"
+  # Stop Docker so nothing holds the volume dir, mount over it, then restart. On later boots fstab
+  # (nofail) mounts it before Docker starts, so this block is skipped.
+  systemctl stop docker docker.socket >/dev/null 2>&1 || true
+  mount -L "$DATA_LABEL" "$DATA_MOUNT"
+  if ! grep -q "LABEL=${DATA_LABEL}" /etc/fstab; then
+    echo "LABEL=${DATA_LABEL} ${DATA_MOUNT} ext4 defaults,nofail 0 2" >>/etc/fstab
+  fi
+  systemctl start docker
+  log "mounted data volume at $DATA_MOUNT"
+}
+
+mount_data_volume
 
 install -d -m 700 "$RUN_DIR"
 
@@ -71,7 +138,7 @@ umask 077
   echo "# Rendered on tmpfs at boot by first-boot.sh — never written to disk, do not edit."
   echo "PUBLIC_URL=${PUBLIC_URL}"
   echo "WEB_BIND_ADDRESS=127.0.0.1"
-  echo "WEB_HOST_PORT=8080"
+  echo "WEB_HOST_PORT=${WEB_PORT}"
   echo "SIGN_UP_MODE=invite"
   echo "FILE_SCANNER=none"
   echo "POSTGRES_PASSWORD=$(read_secret POSTGRES_PASSWORD)"
@@ -97,4 +164,20 @@ if [ -n "${TASKFLOW_DOMAIN:-}" ] && command -v caddy >/dev/null 2>&1; then
   caddy validate --config "$caddy_dir/Caddyfile" && systemctl reload caddy 2>/dev/null || systemctl restart caddy || true
 fi
 
+# Wait for the app to answer on loopback before reporting the stack ready (up to ~4 min).
+log "waiting for the app to come up"
+ready=0
+for _ in $(seq 1 48); do
+  if curl -fsS -o /dev/null "http://127.0.0.1:${WEB_PORT}/"; then
+    ready=1
+    break
+  fi
+  sleep 5
+done
+if [ "$ready" != 1 ]; then
+  log "ERROR: the app did not answer in time"
+  exit 1
+fi
+
+signal SUCCESS "TaskFlow is up at ${PUBLIC_URL}"
 log "done"

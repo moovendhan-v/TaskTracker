@@ -10,7 +10,7 @@ RemainAfterExit=yes
 ExecStart=/opt/taskflow/infra/aws/first-boot.sh
 # The stack runs under Docker with restart=unless-stopped; this unit only (re)renders config and
 # brings it up, so it runs once per boot.
-TimeoutStartSec=600
+TimeoutStartSec=900
 
 [Install]
 WantedBy=multi-user.target
