@@ -1,0 +1,16 @@
+query PlatformSettings {
+  platformSettings {
+    key
+    group
+    label
+    description
+    secret
+    source
+    isSet
+    value
+  }
+}
+
+mutation UpdatePlatformSettings($input: UpdatePlatformSettingsInput!) {
+  updatePlatformSettings(input: $input)
+}

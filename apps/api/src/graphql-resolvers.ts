@@ -4,6 +4,7 @@
  */
 import { AdminResolver } from './modules/admin/presentation/graphql/admin.resolver.js';
 import { SetupResolver } from './modules/setup/presentation/graphql/setup.resolver.js';
+import { PlatformSettingsResolver } from './modules/platform-settings/presentation/graphql/platform-settings.resolver.js';
 import { WorkspaceAuditLogResolver } from './modules/audit-log/presentation/graphql/workspace-audit-log.resolver.js';
 import { CommentsResolver } from './modules/comments/presentation/graphql/comments.resolver.js';
 import { DocumentsResolver } from './modules/documents/presentation/graphql/documents.resolver.js';
@@ -90,6 +91,7 @@ export const RESOLVERS = [
   WorkspaceAuditLogResolver,
   AdminResolver,
   SetupResolver,
+  PlatformSettingsResolver,
   NotificationsResolver,
   WorkspaceEventsResolver,
   ResourceSchemaResolver,

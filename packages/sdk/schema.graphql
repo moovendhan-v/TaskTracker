@@ -2453,6 +2453,11 @@ type Mutation {
   updateLeaveType(input: UpdateLeaveTypeInput!, leaveTypeId: ID!, workspaceId: ID!): LeaveType!
   updateList(input: UpdateTaskListInput!, listId: ID!, workspaceId: ID!): TaskList!
   updateMemberRole(roleId: ID!, userId: ID!, workspaceId: ID!): Member!
+
+  """
+  Set or clear platform settings (an empty value clears the override). Applies without a restart.
+  """
+  updatePlatformSettings(input: UpdatePlatformSettingsInput!): Boolean!
   updatePolicy(input: SavePolicyInput!, policyId: ID!, workspaceId: ID!): Policy!
   updatePreferences(input: UpdatePreferencesInput!): Preferences!
   updateRole(input: UpdateRoleInput!, roleId: ID!, workspaceId: ID!): Role!
@@ -2653,6 +2658,22 @@ type OrganizationWorkspace {
 enum PlatformRole {
   SUPER_ADMIN
   USER
+}
+
+type PlatformSetting {
+  description: String!
+  group: String!
+  isSet: Boolean!
+  key: String!
+  label: String!
+  secret: Boolean!
+  source: String!
+  value: String
+}
+
+input PlatformSettingInput {
+  key: String!
+  value: String!
 }
 
 type Policy {
@@ -3179,6 +3200,11 @@ type Query {
 
   """Organizations the caller belongs to"""
   organizations: [Organization!]!
+
+  """
+  Platform-wide runtime settings and whether each is set. Secret values are never returned.
+  """
+  platformSettings: [PlatformSetting!]!
 
   """Managed and custom policies, with how many roles use each"""
   policies(workspaceId: ID!): [Policy!]!
@@ -4285,6 +4311,10 @@ input UpdateLeaveTypeInput {
   color: String
   name: String
   requiresApproval: Boolean
+}
+
+input UpdatePlatformSettingsInput {
+  entries: [PlatformSettingInput!]!
 }
 
 input UpdatePreferencesInput {
