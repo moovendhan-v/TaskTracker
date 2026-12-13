@@ -1,4 +1,5 @@
 import { Logo } from '@/components/common/logo';
+import { ThemeToggle } from '@/components/common/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { site } from '@/lib/site';
 
@@ -27,9 +28,7 @@ export function SiteHeader() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
-            <a href={site.appUrl}>Sign in</a>
-          </Button>
+          <ThemeToggle />
           <Button asChild size="sm">
             <a href="#pricing">Get TaskFlow</a>
           </Button>
