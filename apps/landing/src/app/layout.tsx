@@ -14,11 +14,22 @@ export const metadata: Metadata = {
   twitter: { card: 'summary_large_image', title: `${site.name}: ${site.tagline}`, description: site.description },
 };
 
-export const viewport: Viewport = { themeColor: '#ea580c' };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#09090b' },
+  ],
+};
+
+// Applies the saved theme (or the OS preference) before the first paint, so there is no flash.
+const noFlashTheme = `(function(){try{var t=localStorage.getItem('theme');var d=t?t==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.classList.toggle('dark',d);}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: noFlashTheme }} />
+      </head>
       <body>{children}</body>
     </html>
   );
