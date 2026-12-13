@@ -16,6 +16,27 @@ export function ThemeToggle() {
     setTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light');
   }, []);
 
+  // Live-follow the OS theme while the visitor hasn't made an explicit choice: if they change their
+  // system setting with the page open, the site flips too. Once they've clicked the toggle (a stored
+  // 'theme'), their choice wins and we stop following the OS.
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (event: MediaQueryListEvent) => {
+      let stored: string | null = null;
+      try {
+        stored = localStorage.getItem('theme');
+      } catch {
+        // ignore (private mode / blocked storage)
+      }
+      if (stored) return; // explicit choice — don't override
+      const next = event.matches ? 'dark' : 'light';
+      setTheme(next);
+      document.documentElement.classList.toggle('dark', next === 'dark');
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   function toggle() {
     const next = theme === 'dark' ? 'light' : 'dark';
     setTheme(next);
