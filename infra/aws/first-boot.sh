@@ -147,8 +147,18 @@ umask 077
   echo "BETTER_AUTH_SECRET=$(read_secret BETTER_AUTH_SECRET)"
   echo "REDIS_PASSWORD=$(read_secret REDIS_PASSWORD)"
   echo "MINIO_ROOT_PASSWORD=$(read_secret MINIO_ROOT_PASSWORD)"
+  # Image source, when set in instance.env (the pull-at-boot deployment pins these; the baked AMI
+  # leaves them unset and the compose file's defaults apply).
+  [ -n "${TASKFLOW_IMAGE_REPO:-}" ] && echo "TASKFLOW_IMAGE_REPO=${TASKFLOW_IMAGE_REPO}"
+  [ -n "${TASKFLOW_VERSION:-}" ] && echo "TASKFLOW_VERSION=${TASKFLOW_VERSION}"
 } >"$ENV_FILE"
 chmod 600 "$ENV_FILE"
+
+# Pull any images this compose file references but that are not already present. `--ignore-buildable`
+# skips images with a `build:` section (the baked AMI already built the app images), so this is a
+# no-op there and pulls the prebuilt GHCR images on a pull-at-boot instance.
+log "pulling images"
+docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" pull --ignore-buildable || true
 
 log "starting the stack"
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d --remove-orphans

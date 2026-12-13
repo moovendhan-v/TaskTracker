@@ -4,8 +4,9 @@ Description: >-
   Docker (app, PostgreSQL, Redis, object storage). Per-instance secrets are generated on first
   boot and stored encrypted in SSM Parameter Store; nothing secret is written to the instance
   disk. All stateful data lives on a separate, retained, encrypted EBS volume that survives
-  instance replacement and is backed up on a schedule. This is the CloudFormation-delivery
-  template for the AWS Marketplace listing.
+  instance replacement and is backed up on a schedule. It boots a stock Amazon Linux 2023 AMI and
+  pulls the prebuilt TaskFlow images from the public container registry at first boot, so there is
+  no custom AMI to build or maintain.
 
 Metadata:
   AWS::CloudFormation::Interface:
@@ -13,15 +14,18 @@ Metadata:
       - Label: { default: Networking }
         Parameters: [VpcId, SubnetId]
       - Label: { default: Access }
-        Parameters: [DomainName, EnableSsh, KeyName, SshAllowedCidr]
+        Parameters: [DomainName, AssignElasticIp, EnableSsh, KeyName, SshAllowedCidr]
       - Label: { default: Instance }
         Parameters: [InstanceType, RootVolumeSizeGb, DataVolumeSizeGb, KmsKeyId]
+      - Label: { default: Image source }
+        Parameters: [TaskflowVersion, TaskflowImageRepo, LatestAmiId]
       - Label: { default: Backups }
         Parameters: [BackupRetentionDays, BackupScheduleCron]
     ParameterLabels:
       VpcId: { default: VPC }
       SubnetId: { default: Public subnet }
       DomainName: { default: Domain name (optional) }
+      AssignElasticIp: { default: Assign a static Elastic IP }
       EnableSsh: { default: Allow SSH ingress }
       KeyName: { default: SSH key pair (only if SSH enabled) }
       SshAllowedCidr: { default: Allowed SSH source range }
@@ -29,6 +33,9 @@ Metadata:
       RootVolumeSizeGb: { default: OS disk size (GiB) }
       DataVolumeSizeGb: { default: Data disk size (GiB) }
       KmsKeyId: { default: KMS key for disk encryption (optional) }
+      TaskflowVersion: { default: TaskFlow image tag }
+      TaskflowImageRepo: { default: Image registry/namespace }
+      LatestAmiId: { default: Base AMI (Amazon Linux 2023) }
       BackupRetentionDays: { default: 'Backup retention (days, 0 = off)' }
       BackupScheduleCron: { default: Backup schedule (cron) }
 
@@ -40,8 +47,8 @@ Parameters:
     Type: AWS::EC2::Subnet::Id
     Description: >-
       A public subnet in the chosen VPC (its route table must have a route to an internet gateway).
-      The instance gets an Elastic IP here, and needs outbound internet for TLS certificates,
-      SSM and package updates.
+      The instance gets a public IP here, and needs outbound internet for the container images,
+      TLS certificates, SSM and package updates.
   DomainName:
     Type: String
     Default: ''
@@ -50,6 +57,15 @@ Parameters:
       gets automatic HTTPS via Let's Encrypt. Leave blank to start on the instance's public DNS
       name — note that sign-in uses Secure cookies and so needs HTTPS, i.e. a domain or an HTTPS
       load balancer in front. You can add the domain later.
+  AssignElasticIp:
+    Type: String
+    Default: 'yes'
+    AllowedValues: ['yes', 'no']
+    Description: >-
+      Whether to allocate a static Elastic IP so the public address survives stop/start and instance
+      recovery (recommended for a real domain). Set to no for short-lived testing to use the
+      subnet's auto-assigned public IP instead — note that address changes if the instance is
+      replaced. Either way AWS charges for one public IPv4 address while the instance runs.
   EnableSsh:
     Type: String
     Default: 'no'
@@ -98,6 +114,24 @@ Parameters:
     Description: >-
       Optional customer-managed KMS key id/ARN to encrypt both EBS volumes. Leave blank to use the
       account's default AWS-managed EBS key. (Per-instance secrets in SSM always use the SSM key.)
+  TaskflowVersion:
+    Type: String
+    Default: latest
+    Description: >-
+      Which published image tag to run (e.g. latest or v0.1.0). The instance pulls the prebuilt
+      TaskFlow images from the registry below at first boot.
+  TaskflowImageRepo:
+    Type: String
+    Default: ghcr.io/moovendhan-v
+    Description: >-
+      Registry and namespace the TaskFlow images are pulled from. The default is the public GHCR
+      namespace; the images (taskflow-api, taskflow-web) must be published and public there.
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: >-
+      The base OS image. Resolves to the current Amazon Linux 2023 AMI for this region via SSM, so
+      there is no hard-coded AMI id to maintain. Leave this as the default.
   BackupRetentionDays:
     Type: Number
     Default: 7
@@ -111,17 +145,9 @@ Parameters:
     Default: 'cron(0 3 * * ? *)'
     Description: AWS Backup schedule expression (UTC). The default runs daily at 03:00.
 
-Mappings:
-  # The AWS Marketplace build process populates this map with the published AMI id per region.
-  # Replace ami-REPLACE_ME with your scanned AMI id for local testing.
-  RegionMap:
-    us-east-1: { AMI: ami-REPLACE_ME }
-    us-west-2: { AMI: ami-REPLACE_ME }
-    eu-west-1: { AMI: ami-REPLACE_ME }
-    ap-south-1: { AMI: ami-REPLACE_ME }
-
 Conditions:
   HasDomain: !Not [!Equals [!Ref DomainName, '']]
+  AssignEip: !Equals [!Ref AssignElasticIp, 'yes']
   OpenSsh: !Equals [!Ref EnableSsh, 'yes']
   HasKeyName: !Not [!Equals [!Ref KeyName, '']]
   HasKms: !Not [!Equals [!Ref KmsKeyId, '']]
@@ -177,11 +203,13 @@ Resources:
 
   Address:
     Type: AWS::EC2::EIP
+    Condition: AssignEip
     Properties:
       Domain: vpc
 
   AddressAssociation:
     Type: AWS::EC2::EIPAssociation
+    Condition: AssignEip
     Properties:
       AllocationId: !GetAtt Address.AllocationId
       InstanceId: !Ref Instance
@@ -189,7 +217,7 @@ Resources:
   Instance:
     Type: AWS::EC2::Instance
     Properties:
-      ImageId: !FindInMap [RegionMap, !Ref 'AWS::Region', AMI]
+      ImageId: !Ref LatestAmiId
       InstanceType: !Ref InstanceType
       KeyName: !If [HasKeyName, !Ref KeyName, !Ref 'AWS::NoValue']
       IamInstanceProfile: !Ref InstanceProfile
@@ -212,16 +240,25 @@ Resources:
         Fn::Base64: !Sub |
           #!/bin/bash
           set -euxo pipefail
-          mkdir -p /etc/taskflow
+          mkdir -p /etc/taskflow /opt/taskflow
           cat > /etc/taskflow/instance.env <<EOF
           STACK_NAME=${AWS::StackName}
           AWS_REGION=${AWS::Region}
           TASKFLOW_DOMAIN=${DomainName}
           WAIT_HANDLE_URL=${BootWaitHandle}
+          TASKFLOW_VERSION=${TaskflowVersion}
+          TASKFLOW_IMAGE_REPO=${TaskflowImageRepo}
           EOF
           chmod 600 /etc/taskflow/instance.env
-          systemctl daemon-reload
-          systemctl enable --now taskflow.service
+          # Unpack the appliance bundle (compose file, scripts, systemd units) embedded below, then
+          # install Docker/compose/Caddy/AWS-CLI and start the stack. first-boot.sh pulls the
+          # prebuilt images from the registry, so there is no custom AMI to build.
+          base64 -d > /tmp/taskflow-boot.tgz <<'TFB64'
+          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
+          TFB64
+          tar -xzf /tmp/taskflow-boot.tgz -C /opt/taskflow
+          rm -f /tmp/taskflow-boot.tgz
+          bash /opt/taskflow/infra/aws/ec2-install.sh
 
   # The data volume lives in the instance's AZ. It is NOT referenced by the instance (only
   # attached below), so the instance is created first and this does not form a dependency cycle.
@@ -333,8 +370,8 @@ Outputs:
     Description: Where TaskFlow is reachable.
     Value: !If [HasDomain, !Sub 'https://${DomainName}', !Sub 'https://${Instance.PublicDnsName}']
   PublicIP:
-    Description: Elastic IP — point your domain's A record here.
-    Value: !Ref Address
+    Description: The instance's public IP — point your domain's A record here.
+    Value: !If [AssignEip, !Ref Address, !GetAtt Instance.PublicIp]
   SessionManager:
     Description: Open an admin shell without SSH (requires the AWS CLI with the SSM plugin).
     Value: !Sub 'aws ssm start-session --region ${AWS::Region} --target ${Instance}'

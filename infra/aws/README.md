@@ -76,10 +76,17 @@ sudo docker compose -f /opt/taskflow/infra/docker/docker-compose.yml --env-file 
 The CloudFormation stack's **Outputs** tab shows the Session Manager command, this log command, and
 the URL.
 
-## Launching (for testing before publishing)
+## Launching
 
-1. Build the AMI (see the checklist below) and put its id into the `RegionMap` in
-   `cloudformation.yaml` for your region.
+The template boots a stock **Amazon Linux 2023** AMI (resolved automatically per region via SSM —
+no AMI id to fill in) and **pulls the prebuilt images from the public registry at first boot**. So
+there is nothing to build; you only need the images published and public.
+
+1. Publish the images and make them public: push a `v*` tag (or run the **Release images** workflow)
+   to build and push `taskflow-api` / `taskflow-web` to GHCR, then set both packages to **public**
+   (GHCR → package → Package settings → Change visibility). Leave `TaskflowVersion` as `latest`, or
+   pin it to a tag (e.g. `v0.1.0`). To pull from somewhere other than the default public GHCR
+   namespace, set `TaskflowImageRepo`.
 2. Create the stack (pick a VPC and a **public** subnet; SSH stays off — you administer over
    Session Manager):
    ```bash
@@ -105,9 +112,12 @@ instance, Caddy issues a certificate automatically. Without a domain, the defaul
 `*.compute.amazonaws.com` name **cannot** get a Let's Encrypt certificate, so add a domain (or put
 an HTTPS load balancer / CloudFront in front) before real sign-in works.
 
-## AMI build checklist (AWS Marketplace requirements)
+## AMI build checklist (optional — baked-AMI / AWS Marketplace route)
 
-Build the AMI in your own account with the stack baked in, then meet the Marketplace AMI policies:
+You do **not** need this for the launch above, which pulls images at boot. It applies only if you
+instead bake a self-contained AMI (e.g. for an AWS Marketplace AMI listing, which requires the app
+to be in the image). Build the AMI in your own account with the stack baked in (see `packer/`), then
+meet the Marketplace AMI policies:
 
 - [ ] App checked out at `/opt/taskflow`; Docker + compose plugin and Caddy installed.
 - [ ] Prebuilt images present (`taskflow-api:local`, `taskflow-web:local`) so nothing builds at boot.
