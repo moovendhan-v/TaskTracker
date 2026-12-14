@@ -1,8 +1,13 @@
 [Unit]
 Description=TaskFlow appliance (renders secrets to tmpfs and starts the Docker stack)
-Requires=docker.service
+# Order after docker and pull it in, but do NOT hard-require it. first-boot.sh stops and restarts
+# docker while it mounts the data volume over /var/lib/docker/volumes; with Requires=docker.service
+# systemd would tear THIS unit down (SIGTERM mid-boot) the moment first-boot stops docker, so the
+# boot never signals and the stack hangs. Wants= gives the ordering and start-up pull-in without the
+# stop-time cascade; if docker is truly unavailable, first-boot's `docker compose` fails and signals
+# FAILURE, which is the failure mode we want.
 After=docker.service network-online.target
-Wants=network-online.target
+Wants=docker.service network-online.target
 
 [Service]
 Type=oneshot
