@@ -241,13 +241,17 @@ Resources:
           #!/bin/bash
           set -euxo pipefail
           mkdir -p /etc/taskflow /opt/taskflow
+          # Single-quote every value: WAIT_HANDLE_URL is a presigned S3 URL full of '&' and '='
+          # query params, and first-boot.sh sources this file, so an unquoted value would be parsed
+          # as shell commands. CloudFormation substitutes inside the quotes; the values never
+          # contain a single quote (URL-encoded), so the quoting is safe.
           cat > /etc/taskflow/instance.env <<EOF
-          STACK_NAME=${AWS::StackName}
-          AWS_REGION=${AWS::Region}
-          TASKFLOW_DOMAIN=${DomainName}
-          WAIT_HANDLE_URL=${BootWaitHandle}
-          TASKFLOW_VERSION=${TaskflowVersion}
-          TASKFLOW_IMAGE_REPO=${TaskflowImageRepo}
+          STACK_NAME='${AWS::StackName}'
+          AWS_REGION='${AWS::Region}'
+          TASKFLOW_DOMAIN='${DomainName}'
+          WAIT_HANDLE_URL='${BootWaitHandle}'
+          TASKFLOW_VERSION='${TaskflowVersion}'
+          TASKFLOW_IMAGE_REPO='${TaskflowImageRepo}'
           EOF
           chmod 600 /etc/taskflow/instance.env
           # Unpack the appliance bundle (compose file, scripts, systemd units) embedded below, then
