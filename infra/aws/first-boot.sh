@@ -162,6 +162,12 @@ umask 077
   # leaves them unset and the compose file's defaults apply).
   [ -n "${TASKFLOW_IMAGE_REPO:-}" ] && echo "TASKFLOW_IMAGE_REPO=${TASKFLOW_IMAGE_REPO}"
   [ -n "${TASKFLOW_VERSION:-}" ] && echo "TASKFLOW_VERSION=${TASKFLOW_VERSION}"
+  # Outgoing mail, when configured on the stack (SmtpUrl/MailFrom parameters). Left blank, these
+  # lines are omitted and the compose file's defaults apply, which point SMTP at the bundled Mailpit
+  # inbox so mail is caught locally rather than delivered. Written to the --env-file verbatim (no
+  # quoting): docker reads the whole line after '=' as the value, so a MailFrom with spaces is fine.
+  [ -n "${TASKFLOW_SMTP_URL:-}" ] && echo "SMTP_URL=${TASKFLOW_SMTP_URL}"
+  [ -n "${TASKFLOW_MAIL_FROM:-}" ] && echo "MAIL_FROM=${TASKFLOW_MAIL_FROM}"
 } >"$ENV_FILE"
 chmod 600 "$ENV_FILE"
 
