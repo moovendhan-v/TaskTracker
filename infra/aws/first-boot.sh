@@ -154,11 +154,27 @@ umask 077
 } >"$ENV_FILE"
 chmod 600 "$ENV_FILE"
 
-# Pull any images this compose file references but that are not already present. `--ignore-buildable`
-# skips images with a `build:` section (the baked AMI already built the app images), so this is a
-# no-op there and pulls the prebuilt GHCR images on a pull-at-boot instance.
-log "pulling images"
-docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" pull --ignore-buildable || true
+# Pull the images this compose file references. `--ignore-buildable` skips images with a `build:`
+# section (the baked AMI already built the app images), so on that path this only refreshes the
+# third-party images; on a pull-at-boot instance it fetches the prebuilt app images from the
+# registry. A denial here almost always means the images are still private — fail fast with a clear
+# reason (surfaced in the stack's Events) rather than letting it reappear later as an opaque error.
+log "pulling images from ${TASKFLOW_IMAGE_REPO:-ghcr.io/moovendhan-v}"
+pull_log="$(mktemp)"
+if ! docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" pull --ignore-buildable >"$pull_log" 2>&1; then
+  cat "$pull_log" >&2
+  if grep -Eqi 'denied|unauthorized|forbidden|manifest unknown|not found|requested access to the resource is denied' "$pull_log"; then
+    reason="Cannot pull the TaskFlow images from ${TASKFLOW_IMAGE_REPO:-ghcr.io/moovendhan-v} (access denied). Publish taskflow-api and taskflow-web and set both GHCR packages to public, then recreate the stack."
+    log "ERROR: $reason"
+    rm -f "$pull_log"
+    signal FAILURE "$reason"
+    exit 1
+  fi
+  # Other errors (a transient network hiccup, or the baked-AMI path where the images already exist
+  # locally): don't fail here — `docker compose up` below is the real gate.
+  log "WARN: image pull reported errors; continuing (the start step will catch a real problem)"
+fi
+rm -f "$pull_log"
 
 log "starting the stack"
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d --remove-orphans
