@@ -195,7 +195,12 @@ if [ -n "${TASKFLOW_DOMAIN:-}" ] && command -v caddy >/dev/null 2>&1; then
   # restart picks up the domain. Written here, not on the instance disk image.
   install -d -m 755 "${PREFIX}/etc/taskflow"
   printf 'TASKFLOW_DOMAIN=%s\n' "$TASKFLOW_DOMAIN" >"${PREFIX}/etc/taskflow/caddy.env"
-  if caddy validate --config "$caddy_dir/Caddyfile" --adapter caddyfile; then
+  # Pass TASKFLOW_DOMAIN into validate's environment: the Caddyfile site address is {$TASKFLOW_DOMAIN},
+  # and if it is empty the line collapses to a bare `{` that Caddy reads as a global-options block,
+  # failing with "unrecognized global option". Without this the check fails, caddy is never
+  # (re)started, and HTTPS stays down even when a real domain is configured. The caddy.service reads
+  # the same value from /etc/taskflow/caddy.env (EnvironmentFile) at runtime.
+  if TASKFLOW_DOMAIN="$TASKFLOW_DOMAIN" caddy validate --config "$caddy_dir/Caddyfile" --adapter caddyfile; then
     systemctl restart caddy || true
   fi
 fi

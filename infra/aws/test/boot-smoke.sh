@@ -200,5 +200,25 @@ echo "[5] transient pull error falls through to up"
 SMOKE_PULL=neterr SMOKE_UP=ok SMOKE_APP_READY=yes DOMAIN="" run_boot
 { [ "$LAST_RC" = 0 ] && printf '%s' "$LAST_REC" | grep -q "status=SUCCESS"; }; check "continues past a transient pull error and signals SUCCESS" "$?"
 
+# ── Case 6: taskflow.service must not hard-require docker (first-boot stops docker to mount) ─────
+# A stubbed harness can't reproduce a systemd dependency cascade, so this is a static guard: if
+# first-boot stops docker, the unit that runs it must use Wants=, not Requires=docker.service,
+# otherwise systemd SIGTERMs the unit mid-boot and it never signals.
+echo "[6] systemd dependency safety"
+fb="$bdir/infra/aws/first-boot.sh"; unit="$bdir/infra/aws/taskflow.service"
+if grep -q 'systemctl stop docker' "$fb"; then
+  ! grep -Eq '^Requires=docker' "$unit"; check "taskflow.service uses Wants=, not Requires=docker.service" "$?"
+  grep -Eq '^(Wants|After)=.*docker\.service' "$unit"; check "taskflow.service still orders after / pulls in docker.service" "$?"
+else
+  ok "first-boot no longer stops docker; dependency guard N/A"
+fi
+
+# ── Case 7: caddy validate must receive TASKFLOW_DOMAIN ─────────────────────────────────────────
+# The Caddyfile site address is {$TASKFLOW_DOMAIN}; if that env var is absent when `caddy validate`
+# runs, the line collapses to a bare `{` (a global-options block) and validate fails with
+# "unrecognized global option", so caddy is never started and HTTPS stays down.
+echo "[7] caddy validate gets the domain"
+grep -Eq 'TASKFLOW_DOMAIN=.*caddy validate' "$fb"; check "first-boot passes TASKFLOW_DOMAIN into 'caddy validate'" "$?"
+
 echo "== $pass passed, $fail failed =="
 [ "$fail" = 0 ] && exit 0 || exit 1
