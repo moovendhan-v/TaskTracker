@@ -8,9 +8,28 @@ same image on-prem.
 | --- | --- |
 | `cloudformation.yaml` | The launch template: one EC2 instance in your VPC/subnet, a scoped IAM role, a security group, an Elastic IP, a separate retained data volume, scheduled backups, an auto-recovery alarm, and a readiness gate. |
 | `first-boot.sh` | Runs on every boot: mounts the data volume, generates/pulls per-instance secrets, starts the stack, and signals CloudFormation when the app is up. |
+| `ec2-install.sh` | One-time package install (Docker, compose, Caddy, AWS CLI) run from UserData on a stock AMI, before `first-boot.sh`. |
 | `taskflow.service` | systemd unit that runs `first-boot.sh` once per boot. |
 | `Caddyfile` | Automatic HTTPS (Let's Encrypt) in front of the app when a domain is set. |
+| `build-userdata-bundle.sh` | Regenerates the base64 appliance bundle embedded in the template's UserData and writes it into both `cloudformation.yaml` and the landing-site copy. **Run it after editing any bundled file** (the scripts above, the Caddyfile, `taskflow.service`, or the self-host compose/postgres files). |
+| `test/boot-smoke.sh` | Local boot smoke-test — runs the real `first-boot.sh` from the embedded bundle with system commands stubbed (no AWS, EC2, Docker daemon or root). Also fails if the bundle has drifted from its sources. Runs in CI. |
 | `packer/` | Packer build that bakes the appliance AMI (Amazon Linux 2023) the template launches — see [`packer/README.md`](./packer/README.md). |
+
+### Developing the boot flow
+
+The scripts and compose file are shipped inside the CloudFormation UserData as a deterministic
+gzip+base64 bundle, so a change to one of them only reaches a launched stack once the bundle is
+re-embedded. After editing a bundled file:
+
+```bash
+bash infra/aws/build-userdata-bundle.sh   # regenerate + re-embed the bundle
+bash infra/aws/test/boot-smoke.sh         # verify the boot still signals correctly
+```
+
+The smoke-test asserts the two outcomes that have cost real instances: `instance.env` must stay
+sourceable (an unquoted presigned WaitHandle URL truncates it and the stack times out with
+"Received 0 conditions"), and a denied image pull must fail fast with a clear reason instead of
+hanging.
 
 To publish this as a paid Marketplace product (seller registration, AMI scan, listing, pricing and
 a free trial), follow [`MARKETPLACE_LAUNCH.md`](./MARKETPLACE_LAUNCH.md).

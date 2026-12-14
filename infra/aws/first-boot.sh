@@ -16,12 +16,17 @@
 # the CloudFormation stack: STACK_NAME, AWS_REGION, optionally TASKFLOW_DOMAIN, and WAIT_HANDLE_URL.
 set -euo pipefail
 
-APP_DIR="/opt/taskflow"
-RUN_DIR="/run/taskflow"
+# Base-path prefix, for testing only. Empty in production and on the instance, so every path below
+# is its real absolute path; the boot smoke-test (infra/aws/test/boot-smoke.sh) points it at a temp
+# directory so this script can run unprivileged, with the system commands it calls stubbed.
+PREFIX="${TASKFLOW_ROOT_PREFIX:-}"
+
+APP_DIR="${PREFIX}/opt/taskflow"
+RUN_DIR="${PREFIX}/run/taskflow"
 ENV_FILE="$RUN_DIR/.env"
-INSTANCE_ENV="/etc/taskflow/instance.env"
+INSTANCE_ENV="${PREFIX}/etc/taskflow/instance.env"
 COMPOSE_FILE="$APP_DIR/infra/docker/docker-compose.yml"
-DATA_MOUNT="/var/lib/docker/volumes"
+DATA_MOUNT="${PREFIX}/var/lib/docker/volumes"
 DATA_LABEL="taskflow-data"
 WEB_PORT="8080"
 
@@ -188,8 +193,8 @@ if [ -n "${TASKFLOW_DOMAIN:-}" ] && command -v caddy >/dev/null 2>&1; then
   log "configuring Caddy for $TASKFLOW_DOMAIN"
   # The baked caddy.service reads TASKFLOW_DOMAIN from this env file (EnvironmentFile), so a
   # restart picks up the domain. Written here, not on the instance disk image.
-  install -d -m 755 /etc/taskflow
-  printf 'TASKFLOW_DOMAIN=%s\n' "$TASKFLOW_DOMAIN" >/etc/taskflow/caddy.env
+  install -d -m 755 "${PREFIX}/etc/taskflow"
+  printf 'TASKFLOW_DOMAIN=%s\n' "$TASKFLOW_DOMAIN" >"${PREFIX}/etc/taskflow/caddy.env"
   if caddy validate --config "$caddy_dir/Caddyfile" --adapter caddyfile; then
     systemctl restart caddy || true
   fi
