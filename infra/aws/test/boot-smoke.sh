@@ -218,7 +218,27 @@ fi
 # runs, the line collapses to a bare `{` (a global-options block) and validate fails with
 # "unrecognized global option", so caddy is never started and HTTPS stays down.
 echo "[7] caddy validate gets the domain"
-grep -Eq 'TASKFLOW_DOMAIN=.*caddy validate' "$fb"; check "first-boot passes TASKFLOW_DOMAIN into 'caddy validate'" "$?"
+# The domain is set in the environment of the validate call, on the line that continues (trailing
+# backslash) into the `caddy validate` invocation.
+grep -Eq 'TASKFLOW_DOMAIN="\$TASKFLOW_DOMAIN" .*\\$' "$fb"; check "first-boot passes TASKFLOW_DOMAIN into 'caddy validate'" "$?"
+grep -Eq 'caddy validate --config' "$fb"; check "first-boot runs 'caddy validate' before (re)starting caddy" "$?"
+
+# ── Case 8: self-signed TLS fallback when no domain is configured ───────────────────────────────
+# Let's Encrypt refuses to issue for the default *.compute.amazonaws.com hostname ("forbidden by
+# policy"), so with no user domain Caddy must fall back to its internal self-signed CA — otherwise
+# 443 serves no certificate and the app is unreachable in a browser. first-boot sets
+# TASKFLOW_TLS_DIRECTIVE="tls internal" only on the no-domain (IMDS public-hostname) path, writes it
+# into caddy.env, and passes it into `caddy validate`; the Caddyfile must reference it.
+echo "[8] self-signed TLS fallback with no domain"
+# The fallback directive is set exactly on the branch that derives the domain from IMDS.
+grep -Eq 'TASKFLOW_TLS_DIRECTIVE="tls internal"' "$fb"; check "first-boot sets 'tls internal' when no domain is configured" "$?"
+# caddy.env carries the directive so the runtime caddy.service picks it up.
+grep -Eq "printf 'TASKFLOW_TLS_DIRECTIVE=" "$fb"; check "first-boot writes TASKFLOW_TLS_DIRECTIVE into caddy.env" "$?"
+# validate runs with the directive in its environment, mirroring runtime (set on the line that
+# continues, with a trailing backslash, into the `caddy validate` invocation).
+grep -Eq 'TASKFLOW_TLS_DIRECTIVE="\$\{TASKFLOW_TLS_DIRECTIVE:-\}" *\\$' "$fb"; check "first-boot passes TASKFLOW_TLS_DIRECTIVE into 'caddy validate'" "$?"
+# The Caddyfile actually consumes the directive placeholder.
+grep -Eq '\{\$TASKFLOW_TLS_DIRECTIVE\}' "$bdir/infra/aws/Caddyfile"; check "Caddyfile references {\$TASKFLOW_TLS_DIRECTIVE}" "$?"
 
 echo "== $pass passed, $fail failed =="
 [ "$fail" = 0 ] && exit 0 || exit 1

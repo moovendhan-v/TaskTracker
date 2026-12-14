@@ -129,9 +129,15 @@ for s in POSTGRES_PASSWORD APP_DB_OWNER_PASSWORD APP_DB_PASSWORD REDIS_PASSWORD 
 done
 
 # Public address: the configured domain, or the instance's own public DNS name (IMDSv2).
+# A user-supplied domain can get a real Let's Encrypt certificate; the default
+# *.compute.amazonaws.com hostname cannot (Let's Encrypt refuses it by policy), so in that case
+# Caddy falls back to its internal self-signed CA so HTTPS still works out of the box.
 if [ -z "${TASKFLOW_DOMAIN:-}" ]; then
   imds_token="$(curl -sS -X PUT 'http://169.254.169.254/latest/api/token' -H 'X-aws-ec2-metadata-token-ttl-seconds: 300')"
   TASKFLOW_DOMAIN="$(curl -sS -H "X-aws-ec2-metadata-token: $imds_token" 'http://169.254.169.254/latest/meta-data/public-hostname')"
+  TASKFLOW_TLS_DIRECTIVE="tls internal"
+else
+  TASKFLOW_TLS_DIRECTIVE=""
 fi
 PUBLIC_URL="https://${TASKFLOW_DOMAIN}"
 log "public URL: $PUBLIC_URL"
@@ -184,23 +190,28 @@ rm -f "$pull_log"
 log "starting the stack"
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d --remove-orphans
 
-# Automatic HTTPS. Caddy obtains and renews a certificate for the domain and reverse-proxies to the
-# web container on loopback. A Let's Encrypt certificate needs a real domain pointed at this
-# instance; the default *.compute.amazonaws.com name cannot get one, so sign-in (Secure cookies)
-# then needs a domain or an HTTPS load balancer in front — see infra/aws/README.md.
+# HTTPS. Caddy obtains a certificate for the domain and reverse-proxies to the web container on
+# loopback. With a user-supplied domain pointed at this instance, Caddy gets a real Let's Encrypt
+# certificate; without one, TASKFLOW_TLS_DIRECTIVE is "tls internal" so Caddy uses its own
+# self-signed CA (the default *.compute.amazonaws.com name cannot get a Let's Encrypt cert). Either
+# way HTTPS comes up, so Secure cookies (sign-in) work — see infra/aws/README.md.
 if [ -n "${TASKFLOW_DOMAIN:-}" ] && command -v caddy >/dev/null 2>&1; then
   caddy_dir="$APP_DIR/infra/aws"
-  log "configuring Caddy for $TASKFLOW_DOMAIN"
-  # The baked caddy.service reads TASKFLOW_DOMAIN from this env file (EnvironmentFile), so a
-  # restart picks up the domain. Written here, not on the instance disk image.
+  log "configuring Caddy for $TASKFLOW_DOMAIN (${TASKFLOW_TLS_DIRECTIVE:-lets-encrypt})"
+  # The baked caddy.service reads these from this env file (EnvironmentFile), so a restart picks
+  # them up. Written here, not on the instance disk image.
   install -d -m 755 "${PREFIX}/etc/taskflow"
-  printf 'TASKFLOW_DOMAIN=%s\n' "$TASKFLOW_DOMAIN" >"${PREFIX}/etc/taskflow/caddy.env"
-  # Pass TASKFLOW_DOMAIN into validate's environment: the Caddyfile site address is {$TASKFLOW_DOMAIN},
-  # and if it is empty the line collapses to a bare `{` that Caddy reads as a global-options block,
-  # failing with "unrecognized global option". Without this the check fails, caddy is never
-  # (re)started, and HTTPS stays down even when a real domain is configured. The caddy.service reads
-  # the same value from /etc/taskflow/caddy.env (EnvironmentFile) at runtime.
-  if TASKFLOW_DOMAIN="$TASKFLOW_DOMAIN" caddy validate --config "$caddy_dir/Caddyfile" --adapter caddyfile; then
+  {
+    printf 'TASKFLOW_DOMAIN=%s\n' "$TASKFLOW_DOMAIN"
+    printf 'TASKFLOW_TLS_DIRECTIVE=%s\n' "${TASKFLOW_TLS_DIRECTIVE:-}"
+  } >"${PREFIX}/etc/taskflow/caddy.env"
+  # Pass both into validate's environment. The Caddyfile site address is {$TASKFLOW_DOMAIN}, and if
+  # it is empty the line collapses to a bare `{` that Caddy reads as a global-options block, failing
+  # with "unrecognized global option"; {$TASKFLOW_TLS_DIRECTIVE} expands to the TLS directive (or a
+  # blank line when empty). Without this the check fails, caddy is never (re)started, and HTTPS stays
+  # down. The caddy.service reads the same values from /etc/taskflow/caddy.env at runtime.
+  if TASKFLOW_DOMAIN="$TASKFLOW_DOMAIN" TASKFLOW_TLS_DIRECTIVE="${TASKFLOW_TLS_DIRECTIVE:-}" \
+       caddy validate --config "$caddy_dir/Caddyfile" --adapter caddyfile; then
     systemctl restart caddy || true
   fi
 fi
