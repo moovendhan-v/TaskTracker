@@ -1,4 +1,4 @@
-import type { OfficeChosenStatus } from '@taskflow/shared-types';
+import type { OfficeChosenStatus, OfficeZone } from '@taskflow/shared-types';
 
 export interface OfficePresenceRecord {
   userId: string;
@@ -18,4 +18,8 @@ export abstract class OfficeRepository {
   /** Someone other than `exceptUserId` who was seen recently stands here. */
   abstract occupied(workspaceId: string, x: number, y: number, exceptUserId: string, seenSince: Date): Promise<boolean>;
   abstract save(workspaceId: string, userId: string, state: { x: number; y: number; chosen: OfficeChosenStatus; lastSeenAt: Date }): Promise<void>;
+  /** The workspace's saved floor, or null when it has never been customized (use the default). */
+  abstract getZones(workspaceId: string): Promise<OfficeZone[] | null>;
+  /** Replace the workspace's floor. Validate before calling; this only persists. */
+  abstract setZones(workspaceId: string, zones: OfficeZone[], updatedBy: string): Promise<void>;
 }

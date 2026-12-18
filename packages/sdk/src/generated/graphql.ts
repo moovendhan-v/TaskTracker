@@ -577,6 +577,16 @@ export type NotifyAudience =
   | 'creator'
   | 'watchers';
 
+export type OfficeZoneInput = {
+  h: number;
+  id: string;
+  kind: string;
+  name: string;
+  w: number;
+  x: number;
+  y: number;
+};
+
 export type OrganizationSsoInput = {
   clientId: string;
   clientSecret: string;
@@ -1912,6 +1922,23 @@ export type OfficeMeetingRoomMutationVariables = Exact<{
 
 
 export type OfficeMeetingRoomMutation = { officeMeetingRoom: string };
+
+export type OfficeZoneFieldsFragment = { id: string, kind: string, name: string, x: number, y: number, w: number, h: number };
+
+export type OfficeFloorQueryVariables = Exact<{
+  workspaceId: string;
+}>;
+
+
+export type OfficeFloorQuery = { officeFloor: Array<{ id: string, kind: string, name: string, x: number, y: number, w: number, h: number }> };
+
+export type SaveOfficeFloorMutationVariables = Exact<{
+  workspaceId: string;
+  zones: Array<OfficeZoneInput> | OfficeZoneInput;
+}>;
+
+
+export type SaveOfficeFloorMutation = { saveOfficeFloor: Array<{ id: string, kind: string, name: string, x: number, y: number, w: number, h: number }> };
 
 export type ExportChatChannelMutationVariables = Exact<{
   workspaceId: string;
@@ -4262,6 +4289,17 @@ export const OfficePersonFieldsFragmentDoc = new TypedDocumentString(`
   zoneId
 }
     `, {"fragmentName":"OfficePersonFields"}) as unknown as TypedDocumentString<OfficePersonFieldsFragment, unknown>;
+export const OfficeZoneFieldsFragmentDoc = new TypedDocumentString(`
+    fragment OfficeZoneFields on OfficeZone {
+  id
+  kind
+  name
+  x
+  y
+  w
+  h
+}
+    `, {"fragmentName":"OfficeZoneFields"}) as unknown as TypedDocumentString<OfficeZoneFieldsFragment, unknown>;
 export const CurrentUserFieldsFragmentDoc = new TypedDocumentString(`
     fragment CurrentUserFields on CurrentUser {
   id
@@ -7002,6 +7040,36 @@ export const OfficeMeetingRoomDocument = new TypedDocumentString(`
   officeMeetingRoom(workspaceId: $workspaceId, zoneId: $zoneId)
 }
     `) as unknown as TypedDocumentString<OfficeMeetingRoomMutation, OfficeMeetingRoomMutationVariables>;
+export const OfficeFloorDocument = new TypedDocumentString(`
+    query OfficeFloor($workspaceId: ID!) {
+  officeFloor(workspaceId: $workspaceId) {
+    ...OfficeZoneFields
+  }
+}
+    fragment OfficeZoneFields on OfficeZone {
+  id
+  kind
+  name
+  x
+  y
+  w
+  h
+}`) as unknown as TypedDocumentString<OfficeFloorQuery, OfficeFloorQueryVariables>;
+export const SaveOfficeFloorDocument = new TypedDocumentString(`
+    mutation SaveOfficeFloor($workspaceId: ID!, $zones: [OfficeZoneInput!]!) {
+  saveOfficeFloor(workspaceId: $workspaceId, zones: $zones) {
+    ...OfficeZoneFields
+  }
+}
+    fragment OfficeZoneFields on OfficeZone {
+  id
+  kind
+  name
+  x
+  y
+  w
+  h
+}`) as unknown as TypedDocumentString<SaveOfficeFloorMutation, SaveOfficeFloorMutationVariables>;
 export const ExportChatChannelDocument = new TypedDocumentString(`
     mutation ExportChatChannel($workspaceId: ID!, $channelId: ID!, $format: String!) {
   exportChatChannel(

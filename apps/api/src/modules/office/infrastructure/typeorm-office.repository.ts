@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { isOfficeChosenStatus } from '@taskflow/shared-types';
+import { isOfficeChosenStatus, type OfficeZone } from '@taskflow/shared-types';
 import { TransactionalManager } from '../../../core/database/transactional-manager.js';
 import { OfficeRepository, type OfficePresenceRecord } from '../domain/office.repository.js';
 
@@ -69,6 +69,19 @@ export class TypeOrmOfficeRepository extends OfficeRepository {
       `INSERT INTO office_presence (workspace_id, user_id, x, y, status, last_seen_at) VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (workspace_id, user_id) DO UPDATE SET x = EXCLUDED.x, y = EXCLUDED.y, status = EXCLUDED.status, last_seen_at = EXCLUDED.last_seen_at`,
       [workspaceId, userId, state.x, state.y, state.chosen, state.lastSeenAt],
+    );
+  }
+
+  async getZones(workspaceId: string): Promise<OfficeZone[] | null> {
+    const [row] = await this.query<{ zones: OfficeZone[] }>(`SELECT zones FROM office_floor WHERE workspace_id = $1`, [workspaceId]);
+    return row?.zones ?? null;
+  }
+
+  async setZones(workspaceId: string, zones: OfficeZone[], updatedBy: string): Promise<void> {
+    await this.query(
+      `INSERT INTO office_floor (workspace_id, zones, updated_by, updated_at) VALUES ($1, $2::jsonb, $3, now())
+       ON CONFLICT (workspace_id) DO UPDATE SET zones = EXCLUDED.zones, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+      [workspaceId, JSON.stringify(zones), updatedBy],
     );
   }
 }

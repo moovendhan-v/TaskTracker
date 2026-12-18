@@ -2332,6 +2332,9 @@ type Mutation {
   """Saves your layout. Fails with CONFLICT if it changed since baseVersion"""
   saveLayout(input: SaveLayoutInput!, workspaceId: ID!): DashboardLayout!
 
+  """Replace the office floor. Needs workspace.manage."""
+  saveOfficeFloor(workspaceId: ID!, zones: [OfficeZoneInput!]!): [OfficeZone!]!
+
   """Creates (no caseId) or updates a test case"""
   saveQaCase(caseId: ID, input: SaveQaCaseInput!, spaceId: ID!, workspaceId: ID!): QaCase!
 
@@ -2590,6 +2593,31 @@ type OfficePerson {
   x: Int!
   y: Int!
   zoneId: String
+}
+
+"""A room on the office floor"""
+type OfficeZone {
+  h: Int!
+  id: ID!
+
+  """desks, focus, lounge, meeting"""
+  kind: String!
+  name: String!
+  w: Int!
+
+  """Top-left tile and size, in tiles"""
+  x: Int!
+  y: Int!
+}
+
+input OfficeZoneInput {
+  h: Int!
+  id: ID!
+  kind: String!
+  name: String!
+  w: Int!
+  x: Int!
+  y: Int!
 }
 
 """A group of workspaces run together (A3)"""
@@ -3183,6 +3211,11 @@ type Query {
     workspaceId: ID!
   ): NotificationPage!
   office(workspaceId: ID!): Office!
+
+  """
+  The workspace's office floor (its rooms); the built-in default until it's customized
+  """
+  officeFloor(workspaceId: ID!): [OfficeZone!]!
   organization(organizationId: ID!): Organization!
 
   """Latest organization activity; owners and admins only"""
