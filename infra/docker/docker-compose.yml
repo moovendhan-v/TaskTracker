@@ -12,7 +12,9 @@ x-api-env: &api-env
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
   # The browser reaches the API through the web container's /api proxy, so both share one origin.
   BETTER_AUTH_URL: ${PUBLIC_URL:-http://localhost:8080}
-  CORS_ORIGINS: ${PUBLIC_URL:-http://localhost:8080}
+  # EXTRA_ORIGINS (comma-separated, optional): other addresses that also reach this stack, e.g. a
+  # port forwarder's URL next to a custom domain. Links in emails still use PUBLIC_URL.
+  CORS_ORIGINS: ${PUBLIC_URL:-http://localhost:8080}${EXTRA_ORIGINS:+,${EXTRA_ORIGINS}}
   TRUST_PROXY: "1"
   # A5: `invite` (accounts only from an invitation; the default) or `open` (anyone signs up; not in production).
   SIGN_UP_MODE: ${SIGN_UP_MODE:-invite}
