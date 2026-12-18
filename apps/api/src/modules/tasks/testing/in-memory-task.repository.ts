@@ -172,6 +172,17 @@ export class InMemoryTaskRelationRepository extends TaskRelationRepository {
     const index = this.rows.findIndex((r) => r.id === relationId && r.workspaceId === workspaceId);
     if (index >= 0) this.rows.splice(index, 1);
   }
+
+  async incomingBlocks(workspaceId: string, taskIds: readonly string[]): Promise<{ taskId: string; blockerTaskId: string }[]> {
+    const wanted = new Set(taskIds);
+    return this.rows
+      .filter((r) => r.workspaceId === workspaceId && r.kind === 'blocks' && wanted.has(r.relatedTaskId))
+      .map((r) => ({ taskId: r.relatedTaskId, blockerTaskId: r.taskId }));
+  }
+
+  async blockEdges(workspaceId: string): Promise<{ from: string; to: string }[]> {
+    return this.rows.filter((r) => r.workspaceId === workspaceId && r.kind === 'blocks').map((r) => ({ from: r.taskId, to: r.relatedTaskId }));
+  }
 }
 
 export class InMemoryTaskActivityRepository extends TaskActivityRepository {

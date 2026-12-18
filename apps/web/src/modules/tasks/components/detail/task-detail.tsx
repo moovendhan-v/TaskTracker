@@ -1,6 +1,7 @@
 import { AgentBadge } from '@/components/common/agent-badge';
 import { AiSummaryButton } from '@/modules/ai';
 import {
+  BanIcon,
   CheckIcon,
   CopyIcon,
   EyeIcon,
@@ -392,6 +393,12 @@ function TaskMain({
           aria-label="Task title"
           className="field-sizing-content min-w-0 resize-none rounded-md bg-transparent px-1 text-[30px] leading-tight font-semibold tracking-[-0.025em] outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
         />
+        {task.isBlocked && !isClosedCategory(task.status.category) ? (
+          <div role="status" className="mx-1 flex items-center gap-2 rounded-md border border-critical/30 bg-critical/10 px-3 py-2 text-sm text-critical">
+            <BanIcon className="size-4 shrink-0" aria-hidden />
+            <span>Blocked by an unfinished task — see “Blocked by” below. It can’t be marked done until that’s resolved.</span>
+          </div>
+        ) : null}
         {editingDescription ? (
           <Textarea
             autoFocus

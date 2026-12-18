@@ -3990,6 +3990,9 @@ type Task {
   dueDate: String
   estimateMinutes: Int
   id: ID!
+
+  """True when at least one task that blocks this one is still unfinished"""
+  isBlocked: Boolean!
   listId: ID!
 
   """

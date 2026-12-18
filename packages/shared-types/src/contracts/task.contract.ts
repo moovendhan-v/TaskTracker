@@ -47,6 +47,8 @@ export interface TaskResponse {
   /** 0–100. */
   progress: number | null;
   subtaskCount: number;
+  /** True when at least one task that blocks this one is not finished yet. */
+  isBlocked: boolean;
   /** Linked GitHub pull requests by state; null when none are linked. */
   pullRequests?: TaskPullRequestSummary | null;
   /** Null unless a policy lets the caller read `task.metadata`. */

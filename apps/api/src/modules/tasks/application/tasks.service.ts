@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   isClosedCategory,
   PLANNING_VIEW_LIMIT,
+  wouldCreateBlockCycle,
   type CreateTaskRequest,
   type Paginated,
   type SpaceScopedPermission,
@@ -9,6 +10,7 @@ import {
   type TaskRelationKind,
   type TaskRelationResponse,
   type TaskResponse,
+  type TaskStatusResponse,
   type UpdateTaskRequest,
 } from '@taskflow/shared-types';
 import { SpaceGuard } from '../../../core/access/space-guard.js';
@@ -198,6 +200,14 @@ export class TasksService {
     let statusCategory: string | undefined;
     if (request.statusId !== undefined && request.statusId !== task.statusId) {
       const status = await this.statusInSpace(workspaceId, request.statusId, list.spaceId);
+      // You can't mark a task done while something that blocks it is still open.
+      if (status.category === 'done') {
+        const blockers = await this.openBlockers(workspaceId, taskId);
+        if (blockers.length > 0) {
+          const numbers = blockers.map((blocker) => `#${blocker.number}`).join(', ');
+          throw DomainError.invalid(`Blocked by ${numbers} — finish or unlink ${blockers.length > 1 ? 'them' : 'it'} before marking this done`);
+        }
+      }
       const wasClosed = task.completedAt !== null;
       task.statusId = status.id;
       statusCategory = status.category;
@@ -318,6 +328,10 @@ export class TasksService {
     const task = await this.getInWorkspace(workspaceId, taskId);
     await this.assertInSpace(workspaceId, task, 'task.update');
     const related = await this.getInWorkspace(workspaceId, relatedTaskId);
+    // A "blocks" link that closes a loop would make a task wait on itself.
+    if (kind === 'blocks' && wouldCreateBlockCycle(await this.relations.blockEdges(workspaceId), taskId, relatedTaskId)) {
+      throw DomainError.invalid('That blocking link would make a loop');
+    }
     if (!(await this.relations.create({ workspaceId, taskId, relatedTaskId, kind, createdById: actor.userId }))) throw DomainError.conflict('Those tasks are already related that way');
     await this.activity.record([{ workspaceId, taskId, actorId: actor.userId, kind: 'related', field: kind, fromValue: null, toValue: `#${related.number}` }]);
     await this.publish('updated', actor, task, {});
@@ -351,13 +365,33 @@ export class TasksService {
 
   /** Builds responses for a batch of tasks with three lookups, whatever the batch size. */
   private async respond(workspaceId: string, tasks: readonly Task[]): Promise<TaskResponse[]> {
+    const statuses = await this.statusesService.byId(workspaceId);
     const context: TaskContext = {
-      statuses: await this.statusesService.byId(workspaceId),
+      statuses,
       spaceOfList: new Map((await this.listsService.listForWorkspace(workspaceId)).map((list) => [list.id, list.spaceId])),
       subtaskCounts: await this.tasks.countSubtasks(workspaceId, tasks.map((task) => task.id)),
       pullRequests: await this.tasks.pullRequestSummaries(workspaceId, tasks.map((task) => task.id)),
+      blocked: await this.blockedTaskIds(workspaceId, tasks.map((task) => task.id), statuses),
     };
     return tasks.map((task) => TaskMapper.toResponse(task, context));
+  }
+
+  /** Of the given tasks, the ones with at least one unfinished blocker. Two queries, no joins. */
+  private async blockedTaskIds(workspaceId: string, taskIds: readonly string[], statuses: ReadonlyMap<string, TaskStatusResponse>): Promise<Set<string>> {
+    const blocks = await this.relations.incomingBlocks(workspaceId, taskIds);
+    if (blocks.length === 0) return new Set();
+    const blockers = await this.tasks.findMany(workspaceId, [...new Set(blocks.map((edge) => edge.blockerTaskId))]);
+    const open = new Set(blockers.filter((task) => !isClosedCategory(statuses.get(task.statusId)?.category ?? 'unstarted')).map((task) => task.id));
+    return new Set(blocks.filter((edge) => open.has(edge.blockerTaskId)).map((edge) => edge.taskId));
+  }
+
+  /** The unfinished tasks that block this one, for the completion guard and its message. */
+  private async openBlockers(workspaceId: string, taskId: string): Promise<Task[]> {
+    const blocks = await this.relations.incomingBlocks(workspaceId, [taskId]);
+    if (blocks.length === 0) return [];
+    const statuses = await this.statusesService.byId(workspaceId);
+    const blockers = await this.tasks.findMany(workspaceId, [...new Set(blocks.map((edge) => edge.blockerTaskId))]);
+    return blockers.filter((task) => !isClosedCategory(statuses.get(task.statusId)?.category ?? 'unstarted'));
   }
 
   private async respondOne(workspaceId: string, task: Task): Promise<TaskResponse> {

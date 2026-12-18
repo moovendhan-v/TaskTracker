@@ -59,6 +59,28 @@ export class TypeOrmTaskRelationRepository extends TaskRelationRepository {
   async delete(workspaceId: string, relationId: string): Promise<void> {
     await this.repository.delete({ id: relationId, workspaceId });
   }
+
+  incomingBlocks(workspaceId: string, taskIds: readonly string[]): Promise<{ taskId: string; blockerTaskId: string }[]> {
+    if (taskIds.length === 0) return Promise.resolve([]);
+    return this.repository
+      .createQueryBuilder('r')
+      .select('r.relatedTaskId', 'taskId')
+      .addSelect('r.taskId', 'blockerTaskId')
+      .where('r.workspaceId = :workspaceId', { workspaceId })
+      .andWhere('r.kind = :kind', { kind: 'blocks' })
+      .andWhere('r.relatedTaskId IN (:...taskIds)', { taskIds: [...taskIds] })
+      .getRawMany();
+  }
+
+  blockEdges(workspaceId: string): Promise<{ from: string; to: string }[]> {
+    return this.repository
+      .createQueryBuilder('r')
+      .select('r.taskId', 'from')
+      .addSelect('r.relatedTaskId', 'to')
+      .where('r.workspaceId = :workspaceId', { workspaceId })
+      .andWhere('r.kind = :kind', { kind: 'blocks' })
+      .getRawMany();
+  }
 }
 
 @Injectable()
