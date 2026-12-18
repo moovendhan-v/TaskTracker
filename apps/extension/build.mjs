@@ -45,7 +45,7 @@ await build({
   },
 });
 
-for (const name of ['recorder', 'panel']) {
+for (const name of ['recorder', 'panel', 'meeting']) {
   await build({
     root: src,
     logLevel: 'warn',

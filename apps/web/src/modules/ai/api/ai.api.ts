@@ -1,6 +1,7 @@
 import {
   AiSettingsDocument,
   SummarizeChatDocument,
+  SummarizeMeetingDocument,
   SummarizeDocumentDocument,
   SummarizeTaskDocument,
   UpdateAiSettingsDocument,
@@ -12,6 +13,8 @@ import { graphql } from '@/core/api/graphql-client';
 export type SummaryTarget = { kind: 'task'; taskId: string } | { kind: 'document'; documentId: string } | { kind: 'chat'; channelId: string; threadRootId?: string | null };
 
 export const aiApi = {
+  meetingMinutes: async (workspaceId: string, transcript: string) =>
+    (await graphql(SummarizeMeetingDocument, { workspaceId, transcript })).summarizeMeeting,
   settings: async (workspaceId: string): Promise<AiSettingsResponse> => (await graphql(AiSettingsDocument, { workspaceId })).aiSettings,
   updateSettings: async (workspaceId: string, input: UpdateAiSettingsRequest): Promise<AiSettingsResponse> => (await graphql(UpdateAiSettingsDocument, { workspaceId, input })).updateAiSettings,
   summarize: async (workspaceId: string, target: SummaryTarget): Promise<AiSummaryResponse> => {

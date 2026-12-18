@@ -1,3 +1,4 @@
+import { MeetingMinutesPage } from '@/modules/ai';
 import type { QueryClient } from '@tanstack/react-query';
 import { createRootRouteWithContext, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router';
 import { PreferencesEffects } from '@/core/preferences/preferences-effects';
@@ -504,6 +505,7 @@ const routeTree = rootRoute.addChildren([
       timesheetsRoute,
       sprintsRoute,
       sprintBoardRoute,
+      workspacePage('/meeting-minutes', ({workspaceId}) => <MeetingMinutesPage key={workspaceId} workspaceId={workspaceId} />),
       documentsRoute,
       documentRoute,
       chatRoute,

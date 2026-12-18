@@ -1,3 +1,5 @@
+import { AI_LIMITS } from '@taskflow/shared-types';
+import { captionSelectors } from './meeting-sites.js';
 import { browserName, ext, type Tab } from './browser.js';
 import { clearPending, getConnection, getPending, normalizeServer, PENDING_TTL_MS, saveConnection, savePending } from './config.js';
 import { api, NotConnectedError } from './api.js';
@@ -10,6 +12,7 @@ const ALWAYS_ID = 'taskflow-always-capture';
 
 export type BackgroundMessage =
   | { type: 'connect'; server: string }
+  | { type: 'reviewCaptions'; transcript: string }
   | { type: 'finishConnect' }
   | { type: 'startCapture'; tabId: number }
   | { type: 'togglePanel'; tabId: number }
@@ -85,6 +88,9 @@ async function onAction(tab: Tab): Promise<void> {
     await ext.action.setPopup({ tabId: tab.id, popup: 'popup.html' });
     await ext.action.openPopup?.().catch(() => undefined);
     return;
+  }
+  if (tab.url && captionSelectors(new URL(tab.url).hostname)) {
+    await ext.scripting.executeScript({target:{tabId:tab.id}, files:['inject/meeting.js']});
   }
   await togglePanel(tab.id).catch(async () => {
     await ext.action.setPopup({ tabId: tab.id!, popup: 'popup.html' });
@@ -180,6 +186,30 @@ ext.runtime.onMessage.addListener((message, sender, respond) => {
   }
   const run = async () => {
     switch (typed.type) {
+      case 'reviewCaptions': {
+        const from = sender as { url?: string; tab?: Tab };
+        if (!from.tab?.id || !from.url || !captionSelectors(new URL(from.url).hostname) ||
+            typeof typed.transcript !== 'string' || !typed.transcript.trim() || typed.transcript.length > AI_LIMITS.sourceChars) throw new Error('Invalid capture');
+        const connection = await getConnection();
+        if (!connection) throw new NotConnectedError();
+        const session = await api.session();
+        const url = connection.server + '/w/' + session.workspace.id + '/meeting-minutes';
+        const tab = await ext.tabs.create({ url });
+        if (!tab.id) throw new Error('Could not open review');
+        for (let attempt = 0; attempt < 30; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+          const [delivery] = await ext.scripting.executeScript({
+            target: { tabId: tab.id }, args: [url, typed.transcript],
+            func: ((expected: string, transcript: string) => {
+              if (location.origin + location.pathname !== expected || !document.querySelector('[data-meeting-review]')) return false;
+              window.dispatchEvent(new CustomEvent('taskflow:captions', {detail:transcript}));
+              return true;
+            }) as (...args: never[]) => boolean,
+          }).catch(() => []);
+          if (delivery?.result) return {ok:true};
+        }
+        throw new Error('Open your TaskFlow workspace and retry');
+      }
       case 'connect':
         await connect(typed.server);
         return { ok: true };

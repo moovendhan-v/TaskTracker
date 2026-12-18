@@ -38,6 +38,7 @@ const TITLES: [RegExp, string][] = [
   [/\/inbox/, 'Inbox'],
   [/\/chat/, 'Chat'],
   [/\/office/, 'Office'],
+  [/\/meeting-minutes/, 'Meeting minutes'],
   [/\/docs/, 'Docs'],
   [/\/people/, 'People'],
   [/\/settings|\/members|\/roles|\/audit-log/, 'Workspace'],
@@ -94,6 +95,9 @@ export function WorkspaceSidebar({ workspaceId, unread, variant = 'docked' }: { 
           Office
         </SidebarLink>
       ) : null}
+      <SidebarLink to="/w/$workspaceId/meeting-minutes" params={params} icon={<FileTextIcon />}>
+        Meeting minutes
+      </SidebarLink>
       <SidebarLink to="/w/$workspaceId/docs" params={params} icon={<FileTextIcon />}>
         Docs
       </SidebarLink>

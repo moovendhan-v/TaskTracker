@@ -45,3 +45,8 @@ Following the handoff's build order (§10), with A1, A2, B1, C1, C2, C3 and C6 d
 3. **Medium modules**: B2 regions and stacked tabs, B5 templates and `.tflow` import / export, E2 sync mapping and log, E3 policy simulator.
 
 Chat, calls and the virtual office (D1–D3) are new products, not gaps. Each needs its own plan (data model, realtime, RLS policies) before any code.
+
+### Meeting minutes
+Open **Meeting minutes** in a workspace with AI enabled. Paste a transcript, generate minutes, then review and edit suggested tasks. Choose a project and explicitly select items before creating them. Saving the minutes as a document is a separate action.
+
+On Google Meet, Teams web or Zoom web, enable live captions and click the connected TaskFlow extension, then **Capture captions to TaskFlow**. Stopping opens the connected workspace's review page. The extension verifies its connection and hands the transcript to the signed-in web app, which uses the same GraphQL mutation as pasted text. Capture is limited to 24,000 characters. Caption selectors depend on each site's current DOM. Desktop clients are outside this release. TODO: evaluate Teams desktop transcripts through Microsoft Graph with tenant consent as a separate enterprise feature.

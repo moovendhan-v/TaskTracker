@@ -36,3 +36,18 @@ export class AiSummaryGql implements AiSummaryResponse {
   @Field(() => Int) usedToday: number;
   @Field(() => Int) dailyTokens: number;
 }
+
+@ObjectType('MeetingActionItem')
+export class MeetingActionItemGql {
+  @Field() text: string;
+  @Field(() => String, { nullable: true }) owner?: string;
+  @Field(() => String, { nullable: true }) priority?: string;
+  @Field(() => String, { nullable: true }) due?: string;
+}
+
+@ObjectType('MeetingMinutes')
+export class MeetingMinutesGql {
+  @Field() summary: string;
+  @Field(() => [String]) decisions: string[];
+  @Field(() => [MeetingActionItemGql]) actionItems: MeetingActionItemGql[];
+}
