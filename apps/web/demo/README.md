@@ -51,10 +51,39 @@ pnpm demo:record -- --no-mix        # keep the per-scene takes, skip ffmpeg
 Output lands in `demo/out/` (git-ignored): `takes/*.webm` (per scene), `demo.mp4` (final),
 `frames/*.png` (QA stills).
 
-## Writing scenes
+## Customize it — the easy way (declarative scenes)
 
-A scene is a module in `demo/scenes/` exporting `id`, `title`, and `run(actor)`. List it in
-`demo/scenes/index.mjs`; scenes play in that order. The `actor` helpers:
+You don't need to write any Playwright code. A scene can be a plain **list of steps**: export `id`,
+`title`, and a `steps` array, then list the module in `demo/scenes/index.mjs`. See
+`demo/scenes/03-custom.mjs` — reorder, add, or remove lines to build your own demo.
+
+```js
+export const id = '03-custom';
+export const title = 'My demo';
+export const steps = [
+  { goto: '/' },
+  { caption: 'Welcome to TaskFlow', hold: 1800 },   // '' clears the caption
+  { click: { role: 'link', name: 'Spaces' } },      // target: role/name
+  { type: { label: 'Search tasks' }, text: 'launch' },
+  { hover: { text: 'Launch plan' }, optional: true },// optional: skip if missing, don't fail
+  { press: 'Enter' },
+  { wait: 800 },
+];
+```
+
+**Targets** (what to act on) — a string (CSS/text) or one of:
+`{ role, name, exact }`, `{ label }`, `{ text }`, `{ placeholder }`, `{ testId }`, `{ css }`.
+
+**Steps** (what to do): `{ goto }`, `{ caption, hold }`, `{ click }`, `{ hover }`,
+`{ type, text, delay }`, `{ press }`, `{ wait }`. Add `optional: true` to any step to skip it (rather
+than fail the whole render) when it doesn't apply to the current instance. Full reference:
+`demo/lib/steps.mjs`.
+
+## Writing scenes in code (full control)
+
+For anything the step format can't express, a scene can instead export `run(actor)` and use the
+helpers directly (see `01-overview.mjs`). Both styles can be mixed in the scene list. The `actor`
+helpers:
 
 | Call | Does |
 | --- | --- |
