@@ -88,3 +88,7 @@ mutation CreateGithubIssue($workspaceId: ID!, $taskId: ID!, $connectionId: ID!) 
 query GithubIssueRepositories($workspaceId: ID!) {
   githubIssueRepositories(workspaceId: $workspaceId) { connectionId repo }
 }
+
+query EngineeringRows($workspaceId:ID!,$connectionId:ID!,$deployments:Boolean!){
+  githubEngineeringRows(workspaceId:$workspaceId,connectionId:$connectionId,deployments:$deployments){number title state detail updatedAt tasks{id number blockedCount}}
+}

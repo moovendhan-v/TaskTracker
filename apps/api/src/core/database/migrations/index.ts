@@ -73,6 +73,8 @@ import { DashboardLayouts1729740000000 } from './1729740000000-dashboard-layouts
 import { MultipleAssignees1729730000000 } from './1729730000000-multiple-assignees.js';
 
 /** Registered in order. Add new migrations to the end. */
+import { BugRelease1730270000000 } from './1730270000000-bug-release.js';
+
 export const MIGRATIONS = [
   InitialSchema1729550000000,
   HardenUserFields1729550100000,
@@ -147,4 +149,5 @@ export const MIGRATIONS = [
   HrPerOrganization1730240000000,
   PlatformSettings1730250000000,
   TaskExceptions1730260000000,
+  BugRelease1730270000000,
 ];

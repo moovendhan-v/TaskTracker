@@ -2,6 +2,7 @@ import type { PullRequestState } from '@taskflow/shared-types';
 import type { SaveGithubConnectionRequest } from '@taskflow/shared-types';
 import {
   ConnectGithubDocument,
+  EngineeringRowsDocument,
   ConnectGithubRepositoryDocument,
   CreateGithubIssueDocument,
   GithubAppDocument,
@@ -26,6 +27,7 @@ import {
 import { graphql } from '@/core/api/graphql-client';
 
 export const integrationsApi = {
+  engineeringRows: async (workspaceId: string, connectionId: string, deployments: boolean) => (await graphql(EngineeringRowsDocument, {workspaceId,connectionId,deployments})).githubEngineeringRows,
   githubConnections: async (workspaceId: string) => (await graphql(GithubConnectionsDocument, { workspaceId })).githubConnections,
   connectGithub: async (workspaceId: string, input: SaveGithubConnectionRequest) => (await graphql(ConnectGithubDocument, { workspaceId, input })).connectGithub,
   updateGithub: async (workspaceId: string, connectionId: string, input: Omit<SaveGithubConnectionRequest, 'repo'>) =>

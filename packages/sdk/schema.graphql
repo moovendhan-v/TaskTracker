@@ -513,6 +513,7 @@ type Bug {
   pageUrl: String
   priority: String!
   qaState: String!
+  release: String
   reporterId: ID
 
   """For reports from outside the workspace (portal, SDK)"""
@@ -1330,6 +1331,21 @@ enum EmploymentType {
   full_time
   intern
   part_time
+}
+
+type EngineeringRow {
+  detail: String!
+  number: Float!
+  state: String!
+  tasks: [EngineeringTask!]!
+  title: String!
+  updatedAt: String!
+}
+
+type EngineeringTask {
+  blockedCount: Int!
+  id: ID!
+  number: Int!
 }
 
 type EnumOption {
@@ -3124,6 +3140,7 @@ type Query {
   """
   githubConflicts(taskId: ID!, workspaceId: ID!): [GithubSyncConflict!]!
   githubConnections(workspaceId: ID!): [GithubConnection!]!
+  githubEngineeringRows(connectionId: ID!, deployments: Boolean!, workspaceId: ID!): [EngineeringRow!]!
 
   """
   Repositories (owner/name) the installation can reach, as GitHub says now
@@ -3509,6 +3526,7 @@ input ReportBugInput {
   kind: String
   listId: ID
   module: String
+  release: String
   severity: String
   spaceId: ID!
   steps: [String!]

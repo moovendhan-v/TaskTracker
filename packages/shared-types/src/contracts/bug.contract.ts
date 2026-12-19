@@ -14,6 +14,7 @@ export interface BugResponse {
   kind: BugKind;
   severity: BugSeverity;
   environment: BugEnvironment;
+  release?: string | null;
   module: string | null;
   expected: string;
   actual: string;
@@ -56,6 +57,7 @@ export interface ReportBugRequest {
   kind?: BugKind | null;
   severity?: BugSeverity | null;
   environment?: BugEnvironment | null;
+  release?: string | null;
   module?: string | null;
   expected?: string | null;
   actual?: string | null;
