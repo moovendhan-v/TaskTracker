@@ -18,7 +18,7 @@
     "github-app:check": "pnpm build && node --env-file-if-exists=../../.env dist/cli/check-github-app.js"
   },
   "dependencies": {
-    "@apollo/server": "5.5.2",
+    "@apollo/server": "6.0.0",
     "@as-integrations/express5": "2.0.0",
     "@aws-sdk/client-s3": "3.1190.0",
     "@better-auth/passkey": "1.7.30",
