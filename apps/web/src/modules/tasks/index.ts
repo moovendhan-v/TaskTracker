@@ -17,3 +17,5 @@ export { formatPoints, isClosed, PRIORITY_META } from './lib/task-meta';
 export { GROUP_BY, type GroupBy } from './lib/group-tasks';
 export { exportTasks } from './lib/export-tasks';
 export { NewTaskDialog } from './components/new-task-dialog';
+export { TaskMoveDialog } from './components/task-move-dialog';
+export { TASK_DRAG_TYPE } from './components/board-view/task-card';

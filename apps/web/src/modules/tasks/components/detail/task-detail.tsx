@@ -1,3 +1,5 @@
+import { Button } from '@/components/ui/button';
+import { TaskMoveDialog } from '../task-move-dialog';
 import { AgentBadge } from '@/components/common/agent-badge';
 import { AiSummaryButton } from '@/modules/ai';
 import {
@@ -337,6 +339,7 @@ function TaskMain({
   const canEdit = can('task.update');
   const [title, setTitle] = useResettableState(task.title);
   const [description, setDescription] = useResettableState(task.description);
+  const [moving,setMoving]=useState(false);
   const [editingDescription, setEditingDescription] = useState(false);
   const save = (body: UpdateTaskRequest) => update.mutate({ taskId: task.id, body });
 
@@ -358,6 +361,8 @@ function TaskMain({
           </DropdownMenu>
           <StatusPicker variant="pill" workspaceId={workspaceId} value={task.status} disabled={!canEdit} onChange={(status) => update.mutate({ taskId: task.id, body: { statusId: status.id }, status })} />
           <div className="flex-1" />
+          {canEdit && <Button variant="outline" size="sm" onClick={()=>setMoving(true)}>Move task</Button>}
+          {moving && <TaskMoveDialog workspaceId={workspaceId} taskId={task.id} onClose={()=>setMoving(false)}/>}
           <AiSummaryButton key={task.id} workspaceId={workspaceId} target={{ kind: 'task', taskId: task.id }} what="this task" />
           <TaskTimeControls workspaceId={workspaceId} task={{ id: task.id, number: task.number, title: task.title, spaceId: task.spaceId }} />
           {can('task.delete') ? (

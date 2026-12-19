@@ -1,3 +1,4 @@
+import { TASK_DRAG_TYPE } from '../board-view/task-card';
 import { GitBranchIcon, PlusIcon } from 'lucide-react';
 import { isEditable } from '@/lib/keys';
 import { useShareTaskOrder } from '../../store/task-sequence.store';
@@ -211,6 +212,8 @@ function TaskRow({ workspaceId, task, selected, onSelect, onOpen }: TaskRowProps
       role="row"
       aria-selected={selected}
       tabIndex={-1}
+      draggable={canEdit}
+      onDragStart={event=>{event.dataTransfer.setData(TASK_DRAG_TYPE,task.id);event.dataTransfer.effectAllowed='move';}}
       data-task-row={task.id}
       onKeyDown={(event) => {
         if (event.key !== 'Enter' || event.target !== event.currentTarget) return;

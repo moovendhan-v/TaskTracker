@@ -4,7 +4,7 @@ import type { TaskResponse } from '@taskflow/shared-types';
 import { UserAvatar } from '@/components/common/user-avatar';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/cn';
-import { formatPoints, PriorityIcon, StatusDot, isClosed } from '@/modules/tasks';
+import { TASK_DRAG_TYPE, formatPoints, PriorityIcon, StatusDot, isClosed } from '@/modules/tasks';
 import { formatMinutes } from '../lib/sprint-metrics';
 
 /** What a dragged planning row carries: the task id. */
@@ -30,6 +30,7 @@ export function SprintTaskRow({ task, assigneeName, draggable, onOpen, selected,
       draggable={draggable}
       onDragStart={(event) => {
         event.dataTransfer.setData(SPRINT_TASK_DRAG, task.id);
+        event.dataTransfer.setData(TASK_DRAG_TYPE, task.id);
         event.dataTransfer.effectAllowed = 'move';
       }}
       className={cn('group flex items-center gap-2 bg-card px-2 py-1.5 text-sm hover:bg-muted/50', draggable && 'cursor-grab active:cursor-grabbing')}

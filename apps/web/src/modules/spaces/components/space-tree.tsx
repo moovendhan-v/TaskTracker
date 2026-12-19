@@ -1,3 +1,4 @@
+import { TASK_DRAG_TYPE, TaskMoveDialog } from '@/modules/tasks';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   ChevronRightIcon,
@@ -152,6 +153,8 @@ interface TreeContext {
 
 function SpaceNode({ workspaceId, space, counts, defaultView, lists, folders, docs }: SpaceNodeProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const [moving,setMoving]=useState<string|null>(null);
+  const [dragOver,setDragOver]=useState(false);
   const inside = pathname.includes(`/p/${space.id}`);
   const [expanded, setExpanded] = useState(inside);
   const navigate = useNavigate();
@@ -170,7 +173,10 @@ function SpaceNode({ workspaceId, space, counts, defaultView, lists, folders, do
 
   return (
     <div>
-      <div className={cn('group flex items-center gap-1 rounded-md px-1 py-1 hover:bg-sidebar-accent', inside && 'bg-sidebar-accent')}>
+      {moving && <TaskMoveDialog workspaceId={workspaceId} taskId={moving} destination={space.id} onClose={()=>setMoving(null)}/>}
+      <div data-space-drop={space.id} onDragOver={event=>{if(canIn(space.id,'task.update') && event.dataTransfer.types.includes(TASK_DRAG_TYPE)){event.preventDefault();setDragOver(true);}}}
+        onDragLeave={()=>setDragOver(false)} onDrop={event=>{setDragOver(false);const id=event.dataTransfer.getData(TASK_DRAG_TYPE);if(id&&canIn(space.id,'task.update')){event.preventDefault();setMoving(id);}}}
+        className={cn('group flex items-center gap-1 rounded-md px-1 py-1 hover:bg-sidebar-accent', dragOver && 'ring-2 ring-primary', inside && 'bg-sidebar-accent')}>
         <button type="button" onClick={() => setExpanded((value) => !value)} className="rounded p-0.5 text-sidebar-muted" aria-expanded={expanded} aria-label={`${expanded ? 'Collapse' : 'Expand'} ${space.name}`}>
           <ChevronRightIcon className={cn('size-3.5 shrink-0 transition-transform', expanded && 'rotate-90')} />
         </button>
