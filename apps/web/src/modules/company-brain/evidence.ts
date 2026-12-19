@@ -14,8 +14,16 @@ export function keywords(question: string) {
     .slice(0, 4);
 }
 
+export const DECISION_PREFIX = 'Decision update: ';
+export interface DecisionTask {
+  id: string;
+  spaceId: string;
+  owners: string[];
+}
 export interface Evidence {
-  kind: 'Task' | 'Document' | 'Comment';
+  task?: DecisionTask;
+  history?: { body: string; author: string; url: string }[];
+  kind: 'Task' | 'Document' | 'Comment' | 'Current decision';
   title: string;
   url: string;
   quote: string;
@@ -51,12 +59,33 @@ export async function findEvidence(
   await Promise.all(
     rankedTasks.map(async (task) => {
       const url = base + '/t/' + task.id;
-      if (task.description?.trim()) sources.push({ kind: 'Task', title: task.title, url, quote: task.description });
+      const decision = { id: task.id, spaceId: task.spaceId, owners: [task.createdById, ...(task.assigneeIds ?? [])] };
       const comments = await commentsApi.list(workspaceId, task.id);
+      const updates = comments
+        .filter(
+          (c) => decision.owners.includes(c.authorId) && c.body.startsWith(DECISION_PREFIX) && c.body.slice(DECISION_PREFIX.length).trim(),
+        )
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+      const current = updates[0];
+      if (current)
+        sources.push({
+          kind: 'Current decision',
+          title: task.title,
+          url: url + '#comment-' + current.id,
+          quote: current.body.slice(DECISION_PREFIX.length),
+          task: decision,
+          history: updates
+            .slice(1)
+            .map((c) => ({ body: c.body.slice(DECISION_PREFIX.length), author: c.authorName, url: url + '#comment-' + c.id })),
+        });
+      if (task.description?.trim()) sources.push({ kind: 'Task', title: task.title, url, quote: task.description, task: decision });
+      const updateIds = new Set(updates.map((c) => c.id));
       for (const comment of comments) {
+        if (updateIds.has(comment.id)) continue;
         if (score(comment.body) || task.metadata?.companyBrainQuestion === true)
           sources.push({
             kind: 'Comment',
+            task: decision,
             title: task.title + ' · ' + comment.authorName,
             url: url + '#comment-' + comment.id,
             quote: comment.body,
@@ -79,6 +108,12 @@ export async function findEvidence(
       const quote = passages.sort((a, b) => score(b) - score(a))[0] ?? '';
       return { ...source, quote: quote.length > 500 ? quote.slice(0, 497) + '…' : quote, rank: score(source.title) + score(quote) };
     })
-    .sort((a, b) => b.rank - a.rank || a.title.localeCompare(b.title) || a.url.localeCompare(b.url))
+    .sort(
+      (a, b) =>
+        Number(b.kind === 'Current decision') - Number(a.kind === 'Current decision') ||
+        b.rank - a.rank ||
+        a.title.localeCompare(b.title) ||
+        a.url.localeCompare(b.url),
+    )
     .slice(0, 6);
 }

@@ -1,3 +1,4 @@
+import { DecisionActions } from './decision-actions';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowUpRightIcon, BookOpenIcon, BrainCircuitIcon, CornerDownRightIcon, SearchIcon, UserRoundIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -73,7 +74,7 @@ function WorkspaceBrain({ workspaceId }: { workspaceId: string }) {
             </div>
             {evidence.data.length ? (
               <ul className="divide-y">
-                {evidence.data.map((source) => (
+                {evidence.data.map((source, index) => (
                   <li key={source.url} className="grid gap-2 p-5">
                     <span className="text-xs font-semibold text-primary">{source.kind}</span>
                     <blockquote className="border-l-2 border-primary/40 pl-3 text-sm leading-relaxed">{source.quote}</blockquote>
@@ -81,6 +82,24 @@ function WorkspaceBrain({ workspaceId }: { workspaceId: string }) {
                       {source.title}
                       <ArrowUpRightIcon className="size-3" />
                     </a>
+                    {Boolean(source.history?.length) && (
+                      <details className="text-sm">
+                        <summary className="cursor-pointer">Previous updates ({source.history?.length})</summary>
+                        <ul className="mt-2 grid gap-2">
+                          {source.history?.map((entry) => (
+                            <li key={entry.url}>
+                              {entry.body}{' '}
+                              <a className="underline" href={entry.url}>
+                                {entry.author}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                    {source.task && evidence.data.findIndex((row) => row.task?.id === source.task?.id) === index && (
+                      <DecisionActions workspaceId={workspaceId} task={source.task} />
+                    )}
                   </li>
                 ))}
               </ul>

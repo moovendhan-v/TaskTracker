@@ -5,7 +5,7 @@ export { ListView } from './components/views/list-view';
 export { CalendarView } from './components/views/calendar-view';
 export { TimelineView } from './components/views/timeline-view';
 export { PlannerView } from './components/views/planner-view';
-export { useStatuses, useTask, useTasks, useTaskSearch } from './hooks/use-tasks';
+export { useStatuses, useTaskWatchers, useTask, useTasks, useTaskSearch } from './hooks/use-tasks';
 export { useTaskMutations } from './hooks/use-task-mutations';
 export { useOpenTask } from './hooks/use-open-task';
 export { tasksApi } from './api/tasks.api';
