@@ -1,3 +1,4 @@
+import { recoveryCard } from './meeting-drafts.js';
 import { showMeetingPanel } from './meeting-panel.js';
 import { captionSelectors } from './meeting-sites.js';
 import {
@@ -143,6 +144,12 @@ async function main(): Promise<void> {
   if (captionSelectors(host)) {
     const platform = host === 'meet.google.com' ? 'Google Meet' : host === 'teams.microsoft.com' ? 'Microsoft Teams' : 'Zoom';
     return showMeetingPanel(app, tabId, session, platform, reportBug);
+  }
+  const recovery = await recoveryCard(session);
+  if (recovery) {
+    render(app,h('header',{class:'bar'},h('span',{class:'logo'},'T'),h('strong',{},'TaskFlow')),
+      h('div',{class:'body'},recovery,button('Report a bug',{onclick:reportBug})));
+    return;
   }
   await reportBug();
 }

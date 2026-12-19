@@ -1,3 +1,4 @@
+import { recoveryCard } from './meeting-drafts.js';
 import type { ExtensionSessionResponse } from '@taskflow/shared-types';
 import { api, NotConnectedError } from './api.js';
 import type { BackgroundMessage } from './background.js';
@@ -119,6 +120,7 @@ async function showConnected(): Promise<void> {
   render(
     app,
     h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h1', {}, session.workspace.name), h('p', { class: 'muted small' }, `${session.user.name} · ${new URL(connection.server).host}`))),
+    await recoveryCard(session),
     canCapture
       ? h(
           'div',

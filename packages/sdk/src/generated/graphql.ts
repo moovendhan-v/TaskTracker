@@ -373,6 +373,13 @@ export type EmploymentType =
   | 'intern'
   | 'part_time';
 
+export type ExceptionChange = {
+  action: string;
+  expiry?: string | null | undefined;
+  reason: string;
+  version: number;
+};
+
 export type FieldType =
   | 'boolean'
   | 'date'
@@ -679,6 +686,7 @@ export type ReportBugInput = {
   kind?: string | null | undefined;
   listId?: string | null | undefined;
   module?: string | null | undefined;
+  release?: string | null | undefined;
   severity?: string | null | undefined;
   spaceId: string;
   steps?: Array<string> | null | undefined;
@@ -1521,7 +1529,7 @@ export type RevokeBugShareMutationVariables = Exact<{
 
 export type RevokeBugShareMutation = { revokeBugShare: boolean };
 
-export type BugFieldsFragment = { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> };
+export type BugFieldsFragment = { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, release: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> };
 
 export type BugsQueryVariables = Exact<{
   workspaceId: string;
@@ -1530,7 +1538,7 @@ export type BugsQueryVariables = Exact<{
 }>;
 
 
-export type BugsQuery = { bugs: Array<{ taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> }> };
+export type BugsQuery = { bugs: Array<{ taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, release: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> }> };
 
 export type BugQueryVariables = Exact<{
   workspaceId: string;
@@ -1538,7 +1546,7 @@ export type BugQueryVariables = Exact<{
 }>;
 
 
-export type BugQuery = { bug: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
+export type BugQuery = { bug: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, release: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
 
 export type BugCaptureQueryVariables = Exact<{
   workspaceId: string;
@@ -1564,7 +1572,7 @@ export type ReportBugMutationVariables = Exact<{
 }>;
 
 
-export type ReportBugMutation = { reportBug: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
+export type ReportBugMutation = { reportBug: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, release: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
 
 export type UpdateBugMutationVariables = Exact<{
   workspaceId: string;
@@ -1573,7 +1581,7 @@ export type UpdateBugMutationVariables = Exact<{
 }>;
 
 
-export type UpdateBugMutation = { updateBug: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
+export type UpdateBugMutation = { updateBug: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, release: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
 
 export type SetBugQaStateMutationVariables = Exact<{
   workspaceId: string;
@@ -1582,7 +1590,7 @@ export type SetBugQaStateMutationVariables = Exact<{
 }>;
 
 
-export type SetBugQaStateMutation = { setBugQaState: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
+export type SetBugQaStateMutation = { setBugQaState: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, release: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
 
 export type MarkBugDuplicateMutationVariables = Exact<{
   workspaceId: string;
@@ -1591,7 +1599,7 @@ export type MarkBugDuplicateMutationVariables = Exact<{
 }>;
 
 
-export type MarkBugDuplicateMutation = { markBugDuplicate: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
+export type MarkBugDuplicateMutation = { markBugDuplicate: { taskId: string, number: number, title: string, spaceId: string, listId: string, statusName: string, statusCategory: string, priority: string, assigneeIds: Array<string>, kind: string, severity: string, environment: string, module: string | null, release: string | null, expected: string, actual: string, qaState: string, source: string, pageUrl: string | null, browser: string | null, os: string | null, viewport: string | null, reporterId: string | null, reporterName: string | null, duplicateOfTaskId: string | null, consoleErrors: number, failedRequests: number, createdAt: string, updatedAt: string, steps: Array<{ text: string, source: string }> } };
 
 export type BugFixContextQueryVariables = Exact<{
   workspaceId: string;
@@ -2081,6 +2089,30 @@ export type DeleteDocTemplateMutationVariables = Exact<{
 
 export type DeleteDocTemplateMutation = { deleteDocTemplate: boolean };
 
+export type ExceptionHistoryQueryVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+}>;
+
+
+export type ExceptionHistoryQuery = { exceptionHistory: Array<{ version: number, action: string, reason: string, expiry: string | null, actorName: string, createdAt: string }> };
+
+export type MyExceptionReviewsQueryVariables = Exact<{
+  workspaceId: string;
+}>;
+
+
+export type MyExceptionReviewsQuery = { myExceptionReviews: Array<{ taskId: string, title: string, expiry: string }> };
+
+export type ChangeTaskExceptionMutationVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+  input: ExceptionChange;
+}>;
+
+
+export type ChangeTaskExceptionMutation = { changeTaskException: boolean };
+
 export type FormSchemasQueryVariables = Exact<{
   names?: Array<string> | string | null | undefined;
 }>;
@@ -2561,6 +2593,15 @@ export type GithubIssueRepositoriesQueryVariables = Exact<{
 
 
 export type GithubIssueRepositoriesQuery = { githubIssueRepositories: Array<{ connectionId: string, repo: string }> };
+
+export type EngineeringRowsQueryVariables = Exact<{
+  workspaceId: string;
+  connectionId: string;
+  deployments: boolean;
+}>;
+
+
+export type EngineeringRowsQuery = { githubEngineeringRows: Array<{ number: number, title: string, state: string, detail: string, updatedAt: string, tasks: Array<{ id: string, number: number, blockedCount: number }> }> };
 
 export type InvitationFieldsFragment = { id: string, organizationId: string, email: string, organizationRole: string, workspaceId: string | null, workspaceName: string | null, workspaceRoleName: string | null, invitedByName: string | null, state: string, createdAt: string, expiresAt: string };
 
@@ -4199,6 +4240,7 @@ export const BugFieldsFragmentDoc = new TypedDocumentString(`
   severity
   environment
   module
+  release
   expected
   actual
   steps {
@@ -6032,6 +6074,7 @@ export const BugsDocument = new TypedDocumentString(`
   severity
   environment
   module
+  release
   expected
   actual
   steps {
@@ -6072,6 +6115,7 @@ export const BugDocument = new TypedDocumentString(`
   severity
   environment
   module
+  release
   expected
   actual
   steps {
@@ -6133,6 +6177,7 @@ export const ReportBugDocument = new TypedDocumentString(`
   severity
   environment
   module
+  release
   expected
   actual
   steps {
@@ -6173,6 +6218,7 @@ export const UpdateBugDocument = new TypedDocumentString(`
   severity
   environment
   module
+  release
   expected
   actual
   steps {
@@ -6213,6 +6259,7 @@ export const SetBugQaStateDocument = new TypedDocumentString(`
   severity
   environment
   module
+  release
   expected
   actual
   steps {
@@ -6257,6 +6304,7 @@ export const MarkBugDuplicateDocument = new TypedDocumentString(`
   severity
   environment
   module
+  release
   expected
   actual
   steps {
@@ -7333,6 +7381,32 @@ export const DeleteDocTemplateDocument = new TypedDocumentString(`
   deleteDocTemplate(workspaceId: $workspaceId, templateId: $templateId)
 }
     `) as unknown as TypedDocumentString<DeleteDocTemplateMutation, DeleteDocTemplateMutationVariables>;
+export const ExceptionHistoryDocument = new TypedDocumentString(`
+    query ExceptionHistory($workspaceId: ID!, $taskId: ID!) {
+  exceptionHistory(workspaceId: $workspaceId, taskId: $taskId) {
+    version
+    action
+    reason
+    expiry
+    actorName
+    createdAt
+  }
+}
+    `) as unknown as TypedDocumentString<ExceptionHistoryQuery, ExceptionHistoryQueryVariables>;
+export const MyExceptionReviewsDocument = new TypedDocumentString(`
+    query MyExceptionReviews($workspaceId: ID!) {
+  myExceptionReviews(workspaceId: $workspaceId) {
+    taskId
+    title
+    expiry
+  }
+}
+    `) as unknown as TypedDocumentString<MyExceptionReviewsQuery, MyExceptionReviewsQueryVariables>;
+export const ChangeTaskExceptionDocument = new TypedDocumentString(`
+    mutation ChangeTaskException($workspaceId: ID!, $taskId: ID!, $input: ExceptionChange!) {
+  changeTaskException(workspaceId: $workspaceId, taskId: $taskId, input: $input)
+}
+    `) as unknown as TypedDocumentString<ChangeTaskExceptionMutation, ChangeTaskExceptionMutationVariables>;
 export const FormSchemasDocument = new TypedDocumentString(`
     query FormSchemas($names: [String!]) {
   formSchemas(names: $names) {
@@ -8169,6 +8243,26 @@ export const GithubIssueRepositoriesDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<GithubIssueRepositoriesQuery, GithubIssueRepositoriesQueryVariables>;
+export const EngineeringRowsDocument = new TypedDocumentString(`
+    query EngineeringRows($workspaceId: ID!, $connectionId: ID!, $deployments: Boolean!) {
+  githubEngineeringRows(
+    workspaceId: $workspaceId
+    connectionId: $connectionId
+    deployments: $deployments
+  ) {
+    number
+    title
+    state
+    detail
+    updatedAt
+    tasks {
+      id
+      number
+      blockedCount
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<EngineeringRowsQuery, EngineeringRowsQueryVariables>;
 export const InvitationPreviewDocument = new TypedDocumentString(`
     query InvitationPreview($token: String!) {
   invitation(token: $token) {

@@ -1,3 +1,4 @@
+import { TaskException } from './task-exception';
 import { Button } from '@/components/ui/button';
 import { TaskMoveDialog } from '../task-move-dialog';
 import { AgentBadge } from '@/components/common/agent-badge';
@@ -424,6 +425,7 @@ function TaskMain({
       </div>
 
       {properties}
+      <TaskException workspaceId={workspaceId} task={task} />
       <Subtasks workspaceId={workspaceId} task={task} onOpen={onOpen} />
       <Relations workspaceId={workspaceId} task={task} onOpen={onOpen} />
       <TaskChecklist workspaceId={workspaceId} task={task} />
