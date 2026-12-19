@@ -1,4 +1,4 @@
-import { TASK_DRAG_TYPE, TaskMoveDialog } from '@/modules/tasks';
+import { TaskDropRow, SprintDropRows } from './task-drop-row';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   ChevronRightIcon,
@@ -14,7 +14,7 @@ import {
   SettingsIcon,
   TrashIcon,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { DocumentSummaryResponse, FolderResponse, SpaceResponse, SpaceSidebarCountsResponse, TaskListResponse } from '@taskflow/shared-types';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { EntityIcon } from '@/components/common/entity-icon';
@@ -77,6 +77,17 @@ export function SpaceTree({ workspaceId, filter = '', defaultView }: SpaceTreePr
   const newMenu = useMenu();
   const [galleryOpen, setGalleryOpen] = useState(false);
 
+  const [dragSpace, setDragSpace] = useState<string | null>(null);
+  useEffect(() => {
+    const clear = () => setDragSpace(null);
+    window.addEventListener('dragend', clear, true);
+    window.addEventListener('drop', clear);
+    return () => {
+      window.removeEventListener('dragend', clear, true);
+      window.removeEventListener('drop', clear);
+    };
+  }, []);
+
   return (
     <SidebarSection
       title="Spaces"
@@ -119,6 +130,8 @@ export function SpaceTree({ workspaceId, filter = '', defaultView }: SpaceTreePr
           <SpaceNode
             key={space.id}
             workspaceId={workspaceId}
+            dragActive={dragSpace === space.id}
+            onTaskHover={setDragSpace}
             space={space}
             counts={countsBySpace.get(space.id)}
             defaultView={defaultView}
@@ -132,6 +145,8 @@ export function SpaceTree({ workspaceId, filter = '', defaultView }: SpaceTreePr
 }
 
 interface SpaceNodeProps {
+  dragActive: boolean;
+  onTaskHover: (id: string) => void;
   workspaceId: string;
   space: SpaceResponse;
   counts: SpaceSidebarCountsResponse | undefined;
@@ -151,10 +166,8 @@ interface TreeContext {
   canManage: boolean;
 }
 
-function SpaceNode({ workspaceId, space, counts, defaultView, lists, folders, docs }: SpaceNodeProps) {
+function SpaceNode({ workspaceId, space, counts, defaultView, lists, folders, docs, dragActive, onTaskHover }: SpaceNodeProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const [moving,setMoving]=useState<string|null>(null);
-  const [dragOver,setDragOver]=useState(false);
   const inside = pathname.includes(`/p/${space.id}`);
   const [expanded, setExpanded] = useState(inside);
   const navigate = useNavigate();
@@ -173,10 +186,9 @@ function SpaceNode({ workspaceId, space, counts, defaultView, lists, folders, do
 
   return (
     <div>
-      {moving && <TaskMoveDialog workspaceId={workspaceId} taskId={moving} destination={space.id} onClose={()=>setMoving(null)}/>}
-      <div data-space-drop={space.id} onDragOver={event=>{if(canIn(space.id,'task.update') && event.dataTransfer.types.includes(TASK_DRAG_TYPE)){event.preventDefault();setDragOver(true);}}}
-        onDragLeave={()=>setDragOver(false)} onDrop={event=>{setDragOver(false);const id=event.dataTransfer.getData(TASK_DRAG_TYPE);if(id&&canIn(space.id,'task.update')){event.preventDefault();setMoving(id);}}}
-        className={cn('group flex items-center gap-1 rounded-md px-1 py-1 hover:bg-sidebar-accent', dragOver && 'ring-2 ring-primary', inside && 'bg-sidebar-accent')}>
+      <TaskDropRow workspaceId={workspaceId} spaceId={space.id} label={space.name}
+        enabled={canIn(space.id, 'task.update')} onHover={() => onTaskHover(space.id)}
+        className={cn('group flex items-center gap-1 rounded-md px-1 py-1 hover:bg-sidebar-accent', inside && 'bg-sidebar-accent')}>
         <button type="button" onClick={() => setExpanded((value) => !value)} className="rounded p-0.5 text-sidebar-muted" aria-expanded={expanded} aria-label={`${expanded ? 'Collapse' : 'Expand'} ${space.name}`}>
           <ChevronRightIcon className={cn('size-3.5 shrink-0 transition-transform', expanded && 'rotate-90')} />
         </button>
@@ -265,8 +277,14 @@ function SpaceNode({ workspaceId, space, counts, defaultView, lists, folders, do
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null}
-      </div>
-      {expanded ? (
+      </TaskDropRow>
+      {dragActive ? (
+        <div className="ml-4 grid gap-0.5 border-l border-sidebar-border pl-2">
+          {lists.length > 0 && <TreeHeading>Drop into list</TreeHeading>}
+          {lists.map((list) => <ListNode key={list.id} context={context} list={list} />)}
+          {canIn(space.id, 'sprint.manage') && <SprintDropRows workspaceId={workspaceId} spaceId={space.id} />}
+        </div>
+      ) : expanded ? (
         <div className="ml-4 grid gap-0.5 border-l border-sidebar-border pl-2">
           <SidebarLink to="/w/$workspaceId/p/$spaceId/meeting-minutes" params={{workspaceId, spaceId:space.id}} icon={<FileTextIcon />}>Meeting minutes</SidebarLink>
           <SpaceOverview workspaceId={workspaceId} spaceId={space.id} tasksView={defaultView} counts={counts} />
@@ -391,8 +409,10 @@ function ListNode({ context, list }: { context: TreeContext; list: TaskListRespo
   const menu = useMenu();
   const { workspaceId, space, defaultView } = context;
 
+  const { canIn } = usePermissions(workspaceId);
   return (
-    <div className="group relative flex items-center">
+    <TaskDropRow workspaceId={workspaceId} spaceId={space.id} listId={list.id} label={list.name}
+      enabled={canIn(space.id, 'task.update')} className="group relative flex items-center rounded-md">
       <SidebarLink
         to="/w/$workspaceId/p/$spaceId/$view"
         params={{ workspaceId, spaceId: space.id, view: defaultView }}
@@ -443,7 +463,7 @@ function ListNode({ context, list }: { context: TreeContext; list: TaskListRespo
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
-    </div>
+    </TaskDropRow>
   );
 }
 

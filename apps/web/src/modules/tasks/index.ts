@@ -19,3 +19,4 @@ export { exportTasks } from './lib/export-tasks';
 export { NewTaskDialog } from './components/new-task-dialog';
 export { TaskMoveDialog } from './components/task-move-dialog';
 export { TASK_DRAG_TYPE } from './components/board-view/task-card';
+export { useRefreshTaskLocation } from './hooks/use-refresh-task-location';

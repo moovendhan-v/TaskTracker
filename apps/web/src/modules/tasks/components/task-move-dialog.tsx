@@ -1,10 +1,10 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { TaskResponse } from '@taskflow/shared-types';
 import { Modal } from '@/components/kit/modal';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
-import { queryKeys } from '@/lib/query-keys';
+import { useRefreshTaskLocation } from '../hooks/use-refresh-task-location';
 import { getErrorMessage } from '@/lib/errors';
 import { useLists } from '@/modules/lists';
 import { useSpaces } from '@/modules/spaces';
@@ -51,7 +51,7 @@ function MoveForm({ workspaceId, task, destination, onClose }: Props & { task: T
   const lists = useLists(workspaceId);
   const sprints = useSprints(workspaceId, space);
   const { canIn } = usePermissions(workspaceId);
-  const cache = useQueryClient();
+  const refresh = useRefreshTaskLocation(workspaceId);
   const choices = lists.data?.filter((l) => l.spaceId === space) ?? [];
   const target = list || choices[0]?.id || null;
   const cross = space !== task.spaceId;
@@ -59,15 +59,7 @@ function MoveForm({ workspaceId, task, destination, onClose }: Props & { task: T
   const mutation = useMutation({
     mutationFn: () => tasksApi.relocate(workspaceId, task.id, task.listId, space, target, sprint || null),
     onSuccess: async () => {
-      await Promise.all(
-        [
-          queryKeys.tasksRoot(workspaceId),
-          queryKeys.sprintsRoot(workspaceId),
-          queryKeys.spaceCounts(workspaceId),
-          queryKeys.dashboardRoot(workspaceId),
-          queryKeys.lists(workspaceId),
-        ].map((queryKey) => cache.invalidateQueries({ queryKey })),
-      );
+      await refresh();
       toast.success('Task moved');
       onClose();
     },
