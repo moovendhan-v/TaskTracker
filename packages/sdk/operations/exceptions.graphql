@@ -1,0 +1,9 @@
+query ExceptionHistory($workspaceId: ID!, $taskId: ID!) {
+  exceptionHistory(workspaceId:$workspaceId,taskId:$taskId) { version action reason expiry actorName createdAt }
+}
+query MyExceptionReviews($workspaceId: ID!) {
+  myExceptionReviews(workspaceId:$workspaceId) { taskId title expiry }
+}
+mutation ChangeTaskException($workspaceId: ID!, $taskId: ID!, $input: ExceptionChange!) {
+  changeTaskException(workspaceId:$workspaceId,taskId:$taskId,input:$input)
+}
