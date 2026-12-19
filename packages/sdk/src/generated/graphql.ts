@@ -3529,6 +3529,34 @@ export type DeleteRoleMutationVariables = Exact<{
 
 export type DeleteRoleMutation = { deleteRole: boolean };
 
+export type DepartmentRoleFieldsFragment = { departmentId: string, roleId: string, roleName: string, createdAt: unknown };
+
+export type DepartmentRolesQueryVariables = Exact<{
+  workspaceId: string;
+  departmentId: string;
+}>;
+
+
+export type DepartmentRolesQuery = { departmentRoles: Array<{ departmentId: string, roleId: string, roleName: string, createdAt: unknown }> };
+
+export type GrantDepartmentRoleMutationVariables = Exact<{
+  workspaceId: string;
+  departmentId: string;
+  roleId: string;
+}>;
+
+
+export type GrantDepartmentRoleMutation = { grantDepartmentRole: Array<{ departmentId: string, roleId: string, roleName: string, createdAt: unknown }> };
+
+export type RevokeDepartmentRoleMutationVariables = Exact<{
+  workspaceId: string;
+  departmentId: string;
+  roleId: string;
+}>;
+
+
+export type RevokeDepartmentRoleMutation = { revokeDepartmentRole: Array<{ departmentId: string, roleId: string, roleName: string, createdAt: unknown }> };
+
 export type SetupStatusQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -5005,6 +5033,14 @@ export const QaPlanCaseFieldsFragmentDoc = new TypedDocumentString(`
   runs
 }
     `, {"fragmentName":"QaPlanCaseFields"}) as unknown as TypedDocumentString<QaPlanCaseFieldsFragment, unknown>;
+export const DepartmentRoleFieldsFragmentDoc = new TypedDocumentString(`
+    fragment DepartmentRoleFields on DepartmentRole {
+  departmentId
+  roleId
+  roleName
+  createdAt
+}
+    `, {"fragmentName":"DepartmentRoleFields"}) as unknown as TypedDocumentString<DepartmentRoleFieldsFragment, unknown>;
 export const TemplateFieldsFragmentDoc = new TypedDocumentString(`
     fragment TemplateFields on ProjectTemplate {
   id
@@ -10673,6 +10709,50 @@ export const DeleteRoleDocument = new TypedDocumentString(`
   deleteRole(workspaceId: $workspaceId, roleId: $roleId)
 }
     `) as unknown as TypedDocumentString<DeleteRoleMutation, DeleteRoleMutationVariables>;
+export const DepartmentRolesDocument = new TypedDocumentString(`
+    query DepartmentRoles($workspaceId: ID!, $departmentId: ID!) {
+  departmentRoles(workspaceId: $workspaceId, departmentId: $departmentId) {
+    ...DepartmentRoleFields
+  }
+}
+    fragment DepartmentRoleFields on DepartmentRole {
+  departmentId
+  roleId
+  roleName
+  createdAt
+}`) as unknown as TypedDocumentString<DepartmentRolesQuery, DepartmentRolesQueryVariables>;
+export const GrantDepartmentRoleDocument = new TypedDocumentString(`
+    mutation GrantDepartmentRole($workspaceId: ID!, $departmentId: ID!, $roleId: ID!) {
+  grantDepartmentRole(
+    workspaceId: $workspaceId
+    departmentId: $departmentId
+    roleId: $roleId
+  ) {
+    ...DepartmentRoleFields
+  }
+}
+    fragment DepartmentRoleFields on DepartmentRole {
+  departmentId
+  roleId
+  roleName
+  createdAt
+}`) as unknown as TypedDocumentString<GrantDepartmentRoleMutation, GrantDepartmentRoleMutationVariables>;
+export const RevokeDepartmentRoleDocument = new TypedDocumentString(`
+    mutation RevokeDepartmentRole($workspaceId: ID!, $departmentId: ID!, $roleId: ID!) {
+  revokeDepartmentRole(
+    workspaceId: $workspaceId
+    departmentId: $departmentId
+    roleId: $roleId
+  ) {
+    ...DepartmentRoleFields
+  }
+}
+    fragment DepartmentRoleFields on DepartmentRole {
+  departmentId
+  roleId
+  roleName
+  createdAt
+}`) as unknown as TypedDocumentString<RevokeDepartmentRoleMutation, RevokeDepartmentRoleMutationVariables>;
 export const SetupStatusDocument = new TypedDocumentString(`
     query SetupStatus {
   setupStatus {

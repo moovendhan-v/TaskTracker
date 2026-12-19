@@ -58,6 +58,7 @@ import { AgentMarking1730220000000 } from './1730220000000-agent-marking.js';
 import { HrPerOrganization1730240000000 } from './1730240000000-hr-per-organization.js';
 import { PlatformSettings1730250000000 } from './1730250000000-platform-settings.js';
 import { OfficeFloor1730260000000 } from './1730260000000-office-floor.js';
+import { DepartmentRoles1730270000000 } from './1730270000000-department-roles.js';
 import { OrganizationFirst1730230000000 } from './1730230000000-organization-first.js';
 import { QaTestManagement1730210000000 } from './1730210000000-qa-test-management.js';
 import { BugIntakeShares1730200000000 } from './1730200000000-bug-intake-shares.js';
@@ -147,4 +148,5 @@ export const MIGRATIONS = [
   HrPerOrganization1730240000000,
   PlatformSettings1730250000000,
   OfficeFloor1730260000000,
+  DepartmentRoles1730270000000,
 ];

@@ -1,4 +1,4 @@
-import { Building2Icon, PencilIcon, PlusIcon, TrashIcon } from 'lucide-react';
+import { Building2Icon, PencilIcon, PlusIcon, ShieldIcon, TrashIcon } from 'lucide-react';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { EmptyState } from '@/components/common/empty-state';
 import { NameDialog } from '@/components/common/name-dialog';
@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useMemberName } from '@/modules/members';
+import { DepartmentRolesDialog } from '@/modules/roles';
 import { usePermissions } from '@/modules/workspaces';
 import { useDepartmentMutations, useDepartments } from '../hooks/use-hr';
 
@@ -15,6 +16,7 @@ export function DepartmentsPage({ workspaceId }: { workspaceId: string }) {
   const memberName = useMemberName(workspaceId);
   const { can } = usePermissions(workspaceId);
   const canManage = can('hr.manage');
+  const canManageRoles = can('roles.manage');
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -47,6 +49,18 @@ export function DepartmentsPage({ workspaceId }: { workspaceId: string }) {
           <Card key={department.id} className="grid gap-2 p-4">
             <div className="flex items-start gap-2">
               <h3 className="flex-1 font-semibold">{department.name}</h3>
+              {canManageRoles ? (
+                <DepartmentRolesDialog
+                  workspaceId={workspaceId}
+                  departmentId={department.id}
+                  departmentName={department.name}
+                  trigger={
+                    <Button variant="ghost" size="icon-sm" aria-label={`Manage roles for ${department.name}`}>
+                      <ShieldIcon />
+                    </Button>
+                  }
+                />
+              ) : null}
               {canManage ? (
                 <>
                   <NameDialog

@@ -9,3 +9,17 @@ mutation UpdateRole($workspaceId: ID!, $roleId: ID!, $input: UpdateRoleInput!) {
 }
 
 mutation DeleteRole($workspaceId: ID!, $roleId: ID!) { deleteRole(workspaceId: $workspaceId, roleId: $roleId) }
+
+fragment DepartmentRoleFields on DepartmentRole { departmentId roleId roleName createdAt }
+
+query DepartmentRoles($workspaceId: ID!, $departmentId: ID!) {
+  departmentRoles(workspaceId: $workspaceId, departmentId: $departmentId) { ...DepartmentRoleFields }
+}
+
+mutation GrantDepartmentRole($workspaceId: ID!, $departmentId: ID!, $roleId: ID!) {
+  grantDepartmentRole(workspaceId: $workspaceId, departmentId: $departmentId, roleId: $roleId) { ...DepartmentRoleFields }
+}
+
+mutation RevokeDepartmentRole($workspaceId: ID!, $departmentId: ID!, $roleId: ID!) {
+  revokeDepartmentRole(workspaceId: $workspaceId, departmentId: $departmentId, roleId: $roleId) { ...DepartmentRoleFields }
+}

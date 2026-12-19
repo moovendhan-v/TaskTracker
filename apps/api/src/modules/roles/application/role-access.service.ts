@@ -50,6 +50,24 @@ export class RoleAccessService {
   }
 
   /**
+   * The combined access of several roles plus the holder's running grants, for a
+   * person whose own role is joined by roles their department is granted (group
+   * access). Every role's documents are evaluated together, so allows union across
+   * roles and a deny in any role still wins. Not cached itself: the membership
+   * lookup that calls it is, per person, and drops on any role, policy or grant change.
+   */
+  async forRolesWithGrants(workspaceId: string, roleIds: readonly string[], grants: readonly ActiveGrant[]): Promise<RoleAccess | null> {
+    const unique = [...new Set(roleIds)];
+    if (unique.length <= 1) return this.forRoleWithGrants(workspaceId, unique[0] ?? '', grants);
+    const roles = (await Promise.all(unique.map((roleId) => this.roles.findInWorkspace(workspaceId, roleId)))).filter((role): role is WorkspaceRole => role !== null);
+    if (roles.length === 0) return null;
+    const attachments = await this.policies.listAttachments(workspaceId, roles.map((role) => role.id));
+    const custom = new Map((await this.policies.findMany(workspaceId, attachments.flatMap((item) => (item.policyId ? [item.policyId] : [])))).map((policy) => [policy.id, policy]));
+    const documents = roles.flatMap((role) => documentsForRole(role, attachments.filter((item) => item.roleId === role.id), custom));
+    return toRoleAccess(effectiveAccessWithGrants(documents, grants));
+  }
+
+  /**
    * Every policy document a role gets its rights from, named for people: its own
    * permissions, its inline statements, and each attached policy. For explaining
    * decisions (the access checker); evaluates the same documents as forRole.

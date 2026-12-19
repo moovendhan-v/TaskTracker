@@ -13,6 +13,8 @@ export const queryKeys = {
   roles: (workspaceId: string) => ['workspaces', workspaceId, 'roles'] as const,
   /** Under `roles`, so role and policy changes refresh each other. */
   policies: (workspaceId: string) => ['workspaces', workspaceId, 'roles', 'policies'] as const,
+  /** Under `roles`, so granting a role to a department refreshes with role changes. */
+  departmentRoles: (workspaceId: string, departmentId: string) => ['workspaces', workspaceId, 'roles', 'department-roles', departmentId] as const,
   spaces: (workspaceId: string) => ['workspaces', workspaceId, 'spaces'] as const,
   spaceCounts: (workspaceId: string) => ['workspaces', workspaceId, 'space-counts'] as const,
   // Under spaces, so a space change refreshes its statuses too.
