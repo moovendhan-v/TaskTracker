@@ -1250,6 +1250,14 @@ export type SummarizeChatMutationVariables = Exact<{
 
 export type SummarizeChatMutation = { summarizeChat: { text: string, providerLabel: string, model: string, tokens: number, usedToday: number, dailyTokens: number } };
 
+export type SummarizeMeetingMutationVariables = Exact<{
+  workspaceId: string;
+  transcript: string;
+}>;
+
+
+export type SummarizeMeetingMutation = { summarizeMeeting: { summary: string, decisions: Array<string>, actionItems: Array<{ text: string, owner: string | null, priority: string | null, due: string | null }> } };
+
 export type DashboardTaskFieldsFragment = { id: string, number: number, title: string, spaceId: string, spaceName: string, assigneeName: string | null, priority: TaskPriority, dueDate: string | null, updatedAt: string, status: { name: string, color: string, category: StatusCategory } };
 
 export type DashboardQueryVariables = Exact<{
@@ -5291,6 +5299,20 @@ export const SummarizeChatDocument = new TypedDocumentString(`
   usedToday
   dailyTokens
 }`) as unknown as TypedDocumentString<SummarizeChatMutation, SummarizeChatMutationVariables>;
+export const SummarizeMeetingDocument = new TypedDocumentString(`
+    mutation SummarizeMeeting($workspaceId: ID!, $transcript: String!) {
+  summarizeMeeting(workspaceId: $workspaceId, transcript: $transcript) {
+    summary
+    decisions
+    actionItems {
+      text
+      owner
+      priority
+      due
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<SummarizeMeetingMutation, SummarizeMeetingMutationVariables>;
 export const DashboardDocument = new TypedDocumentString(`
     query Dashboard($workspaceId: ID!, $input: DashboardInput!) {
   dashboard(workspaceId: $workspaceId, input: $input) {

@@ -38,6 +38,7 @@ const TITLES: [RegExp, string][] = [
   [/\/inbox/, 'Inbox'],
   [/\/chat/, 'Chat'],
   [/\/office/, 'Office'],
+  [/\/meeting-minutes/, 'Meeting minutes'],
   [/\/docs/, 'Docs'],
   [/\/people/, 'People'],
   [/\/settings|\/members|\/roles|\/audit-log/, 'Workspace'],

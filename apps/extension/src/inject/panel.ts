@@ -1,3 +1,4 @@
+import { meetingCapture, type CaptionCommand } from './meeting.js';
 import { pickElement, type PickedElement } from '@taskflow/bug-capture';
 
 /**
@@ -19,6 +20,7 @@ export type PanelRequest =
   | { type: 'panel:pick' }
   | { type: 'panel:area' }
   | { type: 'panel:selection' }
+  | { type: 'panel:captions'; command: CaptionCommand }
   | { type: 'panel:page' }
   /** Pen drawing on the page while recording: on, off (the marks stay), or clear the marks. */
   | { type: 'panel:draw'; action: 'on' | 'off' | 'clear' };
@@ -160,7 +162,7 @@ if (!state.__taskflowPanel) {
     const root = host.attachShadow({ mode: 'closed' });
     frame = document.createElement('iframe');
     frame.src = chrome.runtime.getURL(`panel.html?tab=${tabId}`);
-    frame.title = 'TaskFlow bug reporter';
+    frame.title = 'TaskFlow capture panel';
     // Screen recording and the microphone happen in the panel, which is a frame of this page.
     frame.allow = 'display-capture; microphone; clipboard-write';
     Object.assign(frame.style, { flex: '1', minWidth: '0', height: '100%', border: '0', display: 'block', background: 'transparent' });
@@ -233,6 +235,7 @@ if (!state.__taskflowPanel) {
     }
   };
 
+  const captions = meetingCapture(location.hostname, document);
   const handle = async (message: PanelRequest): Promise<unknown> => {
     switch (message.type) {
       case 'panel:toggle':
@@ -274,6 +277,7 @@ if (!state.__taskflowPanel) {
         return aside(selectArea);
       case 'panel:selection':
         return { text: readSelection() || selection };
+      case 'panel:captions': return captions(message.command);
       case 'panel:page':
         return {
           url: location.href,

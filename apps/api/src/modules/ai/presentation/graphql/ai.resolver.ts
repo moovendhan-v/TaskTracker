@@ -7,7 +7,8 @@ import { CurrentActor } from '../../../../core/http/decorators/current-actor.dec
 import type { Actor, WorkspaceAccess } from '../../../../core/http/types/authenticated-request.js';
 import { AiAssistantService } from '../../application/ai-assistant.service.js';
 import { AiSettingsService } from '../../application/ai-settings.service.js';
-import { AiSettingsGql, AiSummaryGql, UpdateAiSettingsInput } from './ai.types.js';
+import { AgentTool } from '../../../../core/agent/agent-tool.decorator.js';
+import { MeetingMinutesGql, AiSettingsGql, AiSummaryGql, UpdateAiSettingsInput } from './ai.types.js';
 
 const PER_MINUTE = (limit: number) => ({ default: { limit, ttl: 60_000 } });
 
@@ -34,6 +35,14 @@ export class AiResolver {
   @Throttle(PER_MINUTE(20))
   updateAiSettings(@WorkspaceIdArg() _workspaceId: string, @Args('input') input: UpdateAiSettingsInput, @CurrentActor() actor: Actor, @CurrentAccess() access: WorkspaceAccess): Promise<AiSettingsGql> {
     return this.settings.update(actor, access, input);
+  }
+
+  @Mutation(() => MeetingMinutesGql)
+  @RequirePermissions()
+  @AgentTool(false)
+  @Throttle(PER_MINUTE(10))
+  summarizeMeeting(@WorkspaceIdArg() _workspaceId: string, @Args('transcript') transcript: string, @CurrentActor() actor: Actor, @CurrentAccess() access: WorkspaceAccess) {
+    return this.assistant.summarizeMeeting(actor, access, transcript);
   }
 
   @Mutation(() => AiSummaryGql, { description: 'Summarise a task with its comments' })

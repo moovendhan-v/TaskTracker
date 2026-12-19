@@ -262,6 +262,7 @@ function SpaceNode({ workspaceId, space, counts, defaultView, lists, folders, do
       </div>
       {expanded ? (
         <div className="ml-4 grid gap-0.5 border-l border-sidebar-border pl-2">
+          <SidebarLink to="/w/$workspaceId/p/$spaceId/meeting-minutes" params={{workspaceId, spaceId:space.id}} icon={<FileTextIcon />}>Meeting minutes</SidebarLink>
           <SpaceOverview workspaceId={workspaceId} spaceId={space.id} tasksView={defaultView} counts={counts} />
           {lists.length > 0 || folders.length > 0 ? <TreeHeading>Lists</TreeHeading> : null}
           <FolderChildren context={context} parentId={null} />

@@ -1885,6 +1885,19 @@ type Md2SlidesTemplate {
   name: String!
 }
 
+type MeetingActionItem {
+  due: String
+  owner: String
+  priority: String
+  text: String!
+}
+
+type MeetingMinutes {
+  actionItems: [MeetingActionItem!]!
+  decisions: [String!]!
+  summary: String!
+}
+
 type Member {
   """
   Protected (member.email): null unless a policy lets the caller read it.
@@ -2412,6 +2425,7 @@ type Mutation {
 
   """Summarise a doc page"""
   summarizeDocument(documentId: ID!, workspaceId: ID!): AiSummary!
+  summarizeMeeting(transcript: String!, workspaceId: ID!): MeetingMinutes!
 
   """Summarise a task with its comments"""
   summarizeTask(taskId: ID!, workspaceId: ID!): AiSummary!

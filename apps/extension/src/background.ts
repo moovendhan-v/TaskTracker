@@ -1,3 +1,5 @@
+import { formatTranscript } from './meeting-sites.js';
+import type { CaptionState } from './inject/meeting.js';
 import { browserName, ext, type Tab } from './browser.js';
 import { clearPending, getConnection, getPending, normalizeServer, PENDING_TTL_MS, saveConnection, savePending } from './config.js';
 import { api, NotConnectedError } from './api.js';
@@ -130,6 +132,30 @@ async function screenshot(tabId: number): Promise<string> {
 /** Does what the side panel asks, for the tab it's shown on (see panel-bridge.ts). */
 async function panelCall(tabId: number, call: PanelCall): Promise<unknown> {
   switch (call.name) {
+    case 'reviewMeeting': {
+        const connection = await getConnection();
+        if (!connection) throw new NotConnectedError();
+        const session = await api.session();
+        if (!session.projects.some(space => space.id === call.spaceId)) throw new Error('Choose an accessible space.');
+        const capture = await ext.tabs.sendMessage<CaptionState>(tabId,{type:'panel:captions',command:'read'});
+        if (capture.recording || !capture.lines.length) throw new Error('Stop recording first.');
+        const transcript = formatTranscript(capture.lines);
+        const url = connection.server + '/w/' + session.workspace.id + '/p/' + call.spaceId + '/meeting-minutes';
+        const tab = await ext.tabs.create({ url });
+        if (!tab.id) throw new Error('Could not open review');
+        for (let attempt = 0; attempt < 30; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+          const [delivery] = await ext.scripting.executeScript({
+            target: { tabId: tab.id }, args: [url, transcript],
+            func: ((expected: string, transcript: string) => {
+              if (location.origin + location.pathname !== expected || !document.querySelector('[data-meeting-review]')) return false;
+              return !window.dispatchEvent(new CustomEvent('taskflow:captions', { detail: transcript, cancelable: true }));
+            }) as (...args: never[]) => boolean,
+          }).catch(() => []);
+          if (delivery?.result) return {ok:true};
+        }
+        throw new Error('Open your TaskFlow workspace and retry');
+      }
     case 'relay':
       return ext.tabs.sendMessage(tabId, call.request);
     case 'screenshot':

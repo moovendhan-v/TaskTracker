@@ -15,6 +15,7 @@ export type PanelCall =
   | { name: 'screenshot' }
   | { name: 'readCapture'; full: boolean }
   | { name: 'session' }
+  | { name: 'reviewMeeting'; spaceId: string }
   | { name: 'similar'; spaceId: string; title: string }
   | { name: 'report'; input: Omit<ReportBugRequest, 'capture'> & { captureJson: string | null } }
   | { name: 'upload'; taskId: string; fileName: string; mimeType: string; base64: string }
@@ -69,6 +70,7 @@ export function panelBridge(tabId: number) {
     tab: <T>(request: PanelRequest) => call<T>(tabId, { name: 'relay', request }),
     screenshot: () => call<string>(tabId, { name: 'screenshot' }),
     readCapture: (full: boolean) => call<CaptureRead>(tabId, { name: 'readCapture', full }),
+    reviewMeeting: (spaceId: string) => call<void>(tabId, { name:'reviewMeeting', spaceId }),
     session: () => call<ExtensionSessionResponse>(tabId, { name: 'session' }),
     similar: (spaceId: string, title: string) => call<SimilarBugResponse[]>(tabId, { name: 'similar', spaceId, title }),
     report: (input: Omit<ReportBugRequest, 'capture'> & { captureJson: string | null }) => call<BugResponse & { url: string }>(tabId, { name: 'report', input }),

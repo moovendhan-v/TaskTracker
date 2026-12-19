@@ -1,3 +1,4 @@
+import { MeetingMinutesPage } from '@/modules/ai';
 import type { QueryClient } from '@tanstack/react-query';
 import { createRootRouteWithContext, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router';
 import { PreferencesEffects } from '@/core/preferences/preferences-effects';
@@ -260,6 +261,15 @@ const listRoute = createRoute({
   },
 });
 
+const meetingRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: '/p/$spaceId/meeting-minutes',
+  component: function SpaceMeetingMinutes() {
+    const { workspaceId, spaceId } = meetingRoute.useParams();
+    return <MeetingMinutesPage key={spaceId} workspaceId={workspaceId} spaceId={spaceId} />;
+  },
+});
+
 const projectRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: '/p/$spaceId/$view',
@@ -504,6 +514,7 @@ const routeTree = rootRoute.addChildren([
       timesheetsRoute,
       sprintsRoute,
       sprintBoardRoute,
+      meetingRoute,
       documentsRoute,
       documentRoute,
       chatRoute,
