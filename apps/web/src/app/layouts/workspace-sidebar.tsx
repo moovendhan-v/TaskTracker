@@ -2,6 +2,7 @@ import { cn } from '@/lib/cn';
 import { useRouterState } from '@tanstack/react-router';
 import {
   Building2Icon,
+  BrainCircuitIcon,
   CalendarCheckIcon,
   CheckSquareIcon,
   ClipboardCheckIcon,
@@ -32,6 +33,7 @@ import { usePermissions } from '@/modules/workspaces';
 
 const TITLES: [RegExp, string][] = [
   [/\/p\//, 'Projects'],
+  [/\/company-brain/, 'Company brain'],
   [/\/my-tasks/, 'My tasks'],
   [/\/daily-log/, 'Daily log'],
   [/\/timesheets/, 'Timesheets'],
@@ -95,6 +97,7 @@ export function WorkspaceSidebar({ workspaceId, unread, variant = 'docked' }: { 
           Office
         </SidebarLink>
       ) : null}
+      <SidebarLink to="/w/$workspaceId/company-brain" params={params} icon={<BrainCircuitIcon />}>Company brain</SidebarLink>
       <SidebarLink to="/w/$workspaceId/docs" params={params} icon={<FileTextIcon />}>
         Docs
       </SidebarLink>

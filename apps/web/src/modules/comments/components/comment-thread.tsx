@@ -52,7 +52,7 @@ export function CommentThread({ workspaceId, taskId, spaceId, heading = true }: 
       ) : null}
       <ol className="grid gap-3">
         {comments.map((comment) => (
-          <li key={comment.id} className="group">
+          <li key={comment.id} id={`comment-${comment.id}`} className="group">
             <div className="min-w-0 rounded-lg border bg-background p-3">
               <div className="flex items-center gap-2 text-xs">
                 <UserAvatar name={comment.authorName} className="size-[22px] text-[9px]" />
