@@ -47,7 +47,7 @@ Following the handoff's build order (§10), with A1, A2, B1, C1, C2, C3 and C6 d
 Chat, calls and the virtual office (D1–D3) are new products, not gaps. Each needs its own plan (data model, realtime, RLS policies) before any code.
 
 ### Meeting minutes
-Expand a space and open **Meeting minutes**, or click the connected TaskFlow extension during a Google Meet, Teams web or Zoom web call. Choose a space, turn on the meeting's live captions and click **Record captions**. The panel shows recent caption lines with the displayed speaker names. Missing names appear as “Unknown speaker”. **Stop recording** keeps the transcript in the meeting tab. Download it or choose **Review in space** before closing that tab.
+Expand a space and open **Meeting minutes** at the bottom of its navigation, or click the connected TaskFlow extension during a Google Meet, Teams web or Zoom web call. Choose a space, turn on the meeting's live captions and click **Record captions**. The panel shows recent caption lines with the displayed speaker names. Missing names appear as “Unknown speaker”. **Stop recording** keeps the transcript in the meeting tab. Download it or choose **Review in space** before closing that tab.
 
 **Generate minutes** sends the transcript through the workspace's configured AI provider. Long transcripts are processed in sections under the existing AI budget. Review suggested owners, edit and select the tasks, then confirm creation in this space. **Save minutes as doc** saves to the same space and includes the transcript when it fits the document size limit. The full transcript can also be downloaded. Desktop clients are outside this release. TODO: evaluate Microsoft Graph transcripts with tenant consent separately.
 
