@@ -373,6 +373,13 @@ export type EmploymentType =
   | 'intern'
   | 'part_time';
 
+export type ExceptionChange = {
+  action: string;
+  expiry?: string | null | undefined;
+  reason: string;
+  version: number;
+};
+
 export type FieldType =
   | 'boolean'
   | 'date'
@@ -2081,6 +2088,30 @@ export type DeleteDocTemplateMutationVariables = Exact<{
 
 
 export type DeleteDocTemplateMutation = { deleteDocTemplate: boolean };
+
+export type ExceptionHistoryQueryVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+}>;
+
+
+export type ExceptionHistoryQuery = { exceptionHistory: Array<{ version: number, action: string, reason: string, expiry: string | null, actorName: string, createdAt: string }> };
+
+export type MyExceptionReviewsQueryVariables = Exact<{
+  workspaceId: string;
+}>;
+
+
+export type MyExceptionReviewsQuery = { myExceptionReviews: Array<{ taskId: string, title: string, expiry: string }> };
+
+export type ChangeTaskExceptionMutationVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+  input: ExceptionChange;
+}>;
+
+
+export type ChangeTaskExceptionMutation = { changeTaskException: boolean };
 
 export type FormSchemasQueryVariables = Exact<{
   names?: Array<string> | string | null | undefined;
@@ -7338,6 +7369,32 @@ export const DeleteDocTemplateDocument = new TypedDocumentString(`
   deleteDocTemplate(workspaceId: $workspaceId, templateId: $templateId)
 }
     `) as unknown as TypedDocumentString<DeleteDocTemplateMutation, DeleteDocTemplateMutationVariables>;
+export const ExceptionHistoryDocument = new TypedDocumentString(`
+    query ExceptionHistory($workspaceId: ID!, $taskId: ID!) {
+  exceptionHistory(workspaceId: $workspaceId, taskId: $taskId) {
+    version
+    action
+    reason
+    expiry
+    actorName
+    createdAt
+  }
+}
+    `) as unknown as TypedDocumentString<ExceptionHistoryQuery, ExceptionHistoryQueryVariables>;
+export const MyExceptionReviewsDocument = new TypedDocumentString(`
+    query MyExceptionReviews($workspaceId: ID!) {
+  myExceptionReviews(workspaceId: $workspaceId) {
+    taskId
+    title
+    expiry
+  }
+}
+    `) as unknown as TypedDocumentString<MyExceptionReviewsQuery, MyExceptionReviewsQueryVariables>;
+export const ChangeTaskExceptionDocument = new TypedDocumentString(`
+    mutation ChangeTaskException($workspaceId: ID!, $taskId: ID!, $input: ExceptionChange!) {
+  changeTaskException(workspaceId: $workspaceId, taskId: $taskId, input: $input)
+}
+    `) as unknown as TypedDocumentString<ChangeTaskExceptionMutation, ChangeTaskExceptionMutationVariables>;
 export const FormSchemasDocument = new TypedDocumentString(`
     query FormSchemas($names: [String!]) {
   formSchemas(names: $names) {

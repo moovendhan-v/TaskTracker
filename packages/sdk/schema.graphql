@@ -1354,6 +1354,28 @@ type EnumOption {
   value: String!
 }
 
+input ExceptionChange {
+  action: String!
+  expiry: String
+  reason: String!
+  version: Int!
+}
+
+type ExceptionEvent {
+  action: String!
+  actorName: String!
+  createdAt: String!
+  expiry: String
+  reason: String!
+  version: Int!
+}
+
+type ExceptionReview {
+  expiry: String!
+  taskId: ID!
+  title: String!
+}
+
 """A data field whose visibility policies control"""
 type FieldDefinition {
   description: String!
@@ -1982,6 +2004,7 @@ type Mutation {
     workspaceId: ID!
   ): Role!
   cancelLeaveRequest(requestId: ID!, workspaceId: ID!): LeaveRequest!
+  changeTaskException(input: ExceptionChange!, taskId: ID!, workspaceId: ID!): Boolean!
 
   """
   Tells the channel you are typing. A live signal only; nothing is stored
@@ -3095,6 +3118,7 @@ type Query {
 
   """Current members with their HR profiles"""
   employees(workspaceId: ID!): [Employee!]!
+  exceptionHistory(taskId: ID!, workspaceId: ID!): [ExceptionEvent!]!
 
   """
   Why a member can or can’t do something, optionally in one space (the policy simulator)
@@ -3177,6 +3201,7 @@ type Query {
 
   """Whether you are clocked in, and your recent shifts"""
   myAttendance(workspaceId: ID!): MyAttendance!
+  myExceptionReviews(workspaceId: ID!): [ExceptionReview!]!
 
   """Your saved layout for a page; null means the built-in default"""
   myLayout(pageKey: String!, workspaceId: ID!): DashboardLayout

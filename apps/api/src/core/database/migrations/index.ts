@@ -1,3 +1,4 @@
+import { TaskExceptions1730260000000 } from './1730260000000-task-exceptions.js';
 import { InitialSchema1729550000000 } from './1729550000000-initial-schema.js';
 import { HardenUserFields1729550100000 } from './1729550100000-harden-user-fields.js';
 import { TaskComments1729560000000 } from './1729560000000-task-comments.js';
@@ -147,5 +148,6 @@ export const MIGRATIONS = [
   OrganizationFirst1730230000000,
   HrPerOrganization1730240000000,
   PlatformSettings1730250000000,
+  TaskExceptions1730260000000,
   BugRelease1730270000000,
 ];

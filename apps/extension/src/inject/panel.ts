@@ -20,7 +20,7 @@ export type PanelRequest =
   | { type: 'panel:pick' }
   | { type: 'panel:area' }
   | { type: 'panel:selection' }
-  | { type: 'panel:captions'; command: CaptionCommand }
+  | { type: 'panel:captions'; command: CaptionCommand; draftKey?: string }
   | { type: 'panel:page' }
   /** Pen drawing on the page while recording: on, off (the marks stay), or clear the marks. */
   | { type: 'panel:draw'; action: 'on' | 'off' | 'clear' };
@@ -235,7 +235,10 @@ if (!state.__taskflowPanel) {
     }
   };
 
-  const captions = meetingCapture(location.hostname, document);
+  const captions = meetingCapture(location.hostname, document, async (key,lines) => {
+    const reply = await chrome.runtime.sendMessage({type:'checkpointMeeting',key,lines}) as {ok:boolean};
+    if (!reply?.ok) throw new Error('Draft could not be saved');
+  });
   const handle = async (message: PanelRequest): Promise<unknown> => {
     switch (message.type) {
       case 'panel:toggle':
@@ -277,7 +280,7 @@ if (!state.__taskflowPanel) {
         return aside(selectArea);
       case 'panel:selection':
         return { text: readSelection() || selection };
-      case 'panel:captions': return captions(message.command);
+      case 'panel:captions': return captions(message.command,message.draftKey);
       case 'panel:page':
         return {
           url: location.href,

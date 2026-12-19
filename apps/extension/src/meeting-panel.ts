@@ -1,3 +1,4 @@
+import { recoveryCard, startDraft } from './meeting-drafts.js';
 import type { ExtensionSessionResponse } from '@taskflow/shared-types';
 import { ext } from './browser.js';
 import { h, render } from './dom.js';
@@ -5,16 +6,24 @@ import type { CaptionState, CaptionCommand } from './inject/meeting.js';
 import { formatTranscript } from './meeting-sites.js';
 import { panelBridge } from './panel-bridge.js';
 
-export async function showMeetingPanel(root: HTMLElement, tabId: number, session: ExtensionSessionResponse, platform: string, reportBug: () => Promise<void>) {
+export async function showMeetingPanel(
+  root: HTMLElement,
+  tabId: number,
+  session: ExtensionSessionResponse,
+  platform: string,
+  reportBug: () => Promise<void>,
+) {
   const bridge = panelBridge(tabId);
-  const capture = (command: CaptionCommand) => bridge.tab<CaptionState>({ type: 'panel:captions', command });
+  const capture = (command: CaptionCommand, draftKey?: string) =>
+    bridge.tab<CaptionState>({ type: 'panel:captions', command, ...(draftKey ? { draftKey } : {}) });
   const space = h('select', { id: 'meeting-space' }, ...session.projects.map((p) => h('option', { value: p.id }, p.name)));
   const spaceKey = 'meeting-space:' + session.workspace.id + ':' + tabId;
   const previousSpace = (await ext.storage.session.get(spaceKey))[spaceKey];
-  if (typeof previousSpace === 'string' && session.projects.some(project => project.id === previousSpace)) space.value = previousSpace;
+  if (typeof previousSpace === 'string' && session.projects.some((project) => project.id === previousSpace)) space.value = previousSpace;
   space.onchange = () => void ext.storage.session.set({ [spaceKey]: space.value });
   const status = h('span', { class: 'meeting-status' });
   const transcript = h('div', { class: 'caption-lines' });
+  const lastCaption = h('p', { class: 'small muted' });
   const count = h('span', { class: 'tiny muted' });
   const record = h('button', { class: 'primary' });
   const review = h('button', { class: 'primary' }, 'Review in space');
@@ -25,7 +34,21 @@ export async function showMeetingPanel(root: HTMLElement, tabId: number, session
   let state = await capture('status');
   let busy = false;
   function draw() {
-    status.textContent = state.recording ? '● Recording' : state.count ? 'Stopped' : 'Ready';
+    const age = state.lastCaptionAt ? Math.floor((Date.now() - Date.parse(state.lastCaptionAt)) / 1000) : 0;
+    status.textContent = state.recording
+      ? state.count && age < 30
+        ? '● Capturing captions'
+        : 'Waiting for captions'
+      : state.count
+        ? 'Stopped'
+        : 'Ready';
+    lastCaption.textContent = state.backupFailed
+      ? 'Draft storage unavailable. Download your transcript before leaving.'
+      : state.lastCaptionAt
+        ? 'Last caption at ' + new Date(state.lastCaptionAt).toLocaleTimeString() + ' · ' + age + 's ago'
+        : '';
+    space.disabled = busy || !!state.draftKey;
+
     status.classList.toggle('active', state.recording);
     record.textContent = state.recording ? 'Stop recording' : state.count ? 'Resume recording' : 'Record captions';
     record.disabled = busy;
@@ -69,7 +92,7 @@ export async function showMeetingPanel(root: HTMLElement, tabId: number, session
   }
   record.onclick = () =>
     void run(async () => {
-      state = await capture(state.recording ? 'stop' : 'start');
+      state = state.recording ? await capture('stop') : await capture('start', await startDraft(tabId, session, space.value, state.draftKey));
     });
   review.onclick = () =>
     void run(async () => {
@@ -89,9 +112,15 @@ export async function showMeetingPanel(root: HTMLElement, tabId: number, session
       'div',
       { class: 'body meeting-body' },
       h('div', { class: 'meeting-title' }, h('span', { class: 'muted small' }, platform), h('h1', {}, 'Meeting minutes')),
+      await recoveryCard(session, state.draftKey),
       h('label', { class: 'field' }, 'Space', space),
       h('div', { class: 'meeting-controls' }, status, record),
-      h('p', { class: 'muted small' }, 'Turn on live captions in the call. Keep this tab open until you review or download the transcript.'),
+      lastCaption,
+      h(
+        'p',
+        { class: 'muted small' },
+        'Enable live captions in the call. Drafts stay available in this browser session after the meeting tab closes.',
+      ),
       h('section', { class: 'meeting-transcript' }, h('div', { class: 'caption-meta' }, h('h2', {}, 'Live transcript'), count), transcript),
       error,
     ),
@@ -114,6 +143,8 @@ export async function showMeetingPanel(root: HTMLElement, tabId: number, session
   const timer = window.setInterval(() => void refresh(), 1000);
   bug.onclick = () => {
     clearInterval(timer);
-    void reportBug().catch(e => { error.textContent = e instanceof Error ? e.message : 'Could not open the reporter.'; });
+    void reportBug().catch((e) => {
+      error.textContent = e instanceof Error ? e.message : 'Could not open the reporter.';
+    });
   };
 }

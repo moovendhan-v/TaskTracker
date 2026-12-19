@@ -1,7 +1,9 @@
 import { cn } from '@/lib/cn';
 import { useRouterState } from '@tanstack/react-router';
 import {
-  Building2Icon, GitPullRequestIcon, BugIcon, LayersIcon,
+  Building2Icon,
+  BrainCircuitIcon,
+  GitPullRequestIcon, BugIcon, LayersIcon,
   CalendarCheckIcon,
   CheckSquareIcon,
   ClipboardCheckIcon,
@@ -32,6 +34,7 @@ import { usePermissions } from '@/modules/workspaces';
 
 const TITLES: [RegExp, string][] = [
   [/\/p\//, 'Projects'],
+  [/\/company-brain/, 'Company brain'],
   [/\/pull-requests/, 'Pull request queue'], [/\/environments/, 'Environment map'], [/\/bug-triage/, 'Bug triage'],
   [/\/my-tasks/, 'My tasks'],
   [/\/daily-log/, 'Daily log'],
@@ -96,6 +99,7 @@ export function WorkspaceSidebar({ workspaceId, unread, variant = 'docked' }: { 
           Office
         </SidebarLink>
       ) : null}
+      <SidebarLink to="/w/$workspaceId/company-brain" params={params} icon={<BrainCircuitIcon />}>Company brain</SidebarLink>
       <SidebarLink to="/w/$workspaceId/docs" params={params} icon={<FileTextIcon />}>
         Docs
       </SidebarLink>
