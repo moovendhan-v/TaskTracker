@@ -1,3 +1,4 @@
+import { TaskException } from './task-exception';
 import { AgentBadge } from '@/components/common/agent-badge';
 import { AiSummaryButton } from '@/modules/ai';
 import {
@@ -419,6 +420,7 @@ function TaskMain({
       </div>
 
       {properties}
+      <TaskException workspaceId={workspaceId} task={task} />
       <Subtasks workspaceId={workspaceId} task={task} onOpen={onOpen} />
       <Relations workspaceId={workspaceId} task={task} onOpen={onOpen} />
       <TaskChecklist workspaceId={workspaceId} task={task} />

@@ -1,3 +1,4 @@
+import { ExceptionResolver } from './modules/tasks/presentation/graphql/exception.resolver.js';
 /**
  * Every GraphQL resolver in the app, used to export the schema without a running server.
  * graphql-resolvers.spec.ts fails if a resolver is added to a module but not listed here.
@@ -70,6 +71,7 @@ export const RESOLVERS = [
   GithubAppResolver,
   GithubResolver,
   TasksResolver,
+  ExceptionResolver,
   CommentsResolver,
   SprintsResolver,
   DocumentsResolver,
