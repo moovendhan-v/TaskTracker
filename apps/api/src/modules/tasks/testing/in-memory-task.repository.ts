@@ -75,6 +75,18 @@ export class InMemoryTaskRepository extends TaskRepository {
     return [...this.rows.values()].filter((t) => t.workspaceId === workspaceId && t.parentId === parentId).slice(0, limit);
   }
 
+  async lockSubtree(workspaceId: string, taskId: string): Promise<Task[]> {
+    const tree: Task[] = [];
+    const visit = (id: string) => {
+      const task = this.rows.get(id);
+      if (!task || task.workspaceId !== workspaceId) return;
+      tree.push({...task});
+      for (const child of this.rows.values()) if (child.parentId === id) visit(child.id);
+    };
+    visit(taskId);
+    return tree;
+  }
+
   async moveSubtree(workspaceId: string, taskId: string, listId: string, position: number): Promise<number> {
     const ids = new Set([taskId]);
     for (let grew = true; grew; ) {

@@ -3847,6 +3847,18 @@ export type UnrelateTasksMutationVariables = Exact<{
 
 export type UnrelateTasksMutation = { unrelateTasks: boolean };
 
+export type RelocateTaskMutationVariables = Exact<{
+  workspaceId: string;
+  taskId: string;
+  sourceListId: string;
+  spaceId: string;
+  listId?: string | null | undefined;
+  sprintId?: string | null | undefined;
+}>;
+
+
+export type RelocateTaskMutation = { relocateTask: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
+
 export type TemplateFieldsFragment = { id: string, name: string, description: string, category: TemplateCategory, builtIn: boolean, icon: IconKey | null, color: string, content: Record<string, unknown>, createdAt: string | null, counts: { statuses: number, customFields: number, folders: number, lists: number, tasks: number, docs: number, automations: number } };
 
 export type ProjectTemplatesQueryVariables = Exact<{
@@ -11580,6 +11592,64 @@ export const UnrelateTasksDocument = new TypedDocumentString(`
   unrelateTasks(workspaceId: $workspaceId, relationId: $relationId)
 }
     `) as unknown as TypedDocumentString<UnrelateTasksMutation, UnrelateTasksMutationVariables>;
+export const RelocateTaskDocument = new TypedDocumentString(`
+    mutation RelocateTask($workspaceId: ID!, $taskId: ID!, $sourceListId: ID!, $spaceId: ID!, $listId: ID, $sprintId: ID) {
+  relocateTask(
+    workspaceId: $workspaceId
+    taskId: $taskId
+    sourceListId: $sourceListId
+    spaceId: $spaceId
+    listId: $listId
+    sprintId: $sprintId
+  ) {
+    ...TaskFields
+  }
+}
+    fragment TaskStatusFields on TaskStatus {
+  id
+  spaceId
+  name
+  color
+  category
+  position
+  wipLimit
+}
+fragment TaskFields on Task {
+  id
+  number
+  listId
+  spaceId
+  parentId
+  type
+  title
+  description
+  statusId
+  status {
+    ...TaskStatusFields
+  }
+  priority
+  startDate
+  dueDate
+  assigneeId
+  assigneeIds
+  sprintId
+  position
+  estimateMinutes
+  storyPoints
+  progress
+  subtaskCount
+  pullRequests {
+    open
+    merged
+    closed
+  }
+  metadata
+  customFields
+  completedAt
+  createdById
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<RelocateTaskMutation, RelocateTaskMutationVariables>;
 export const ProjectTemplatesDocument = new TypedDocumentString(`
     query ProjectTemplates($workspaceId: ID!) {
   projectTemplates(workspaceId: $workspaceId) {

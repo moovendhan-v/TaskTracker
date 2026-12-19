@@ -38,6 +38,7 @@ export abstract class TaskRepository {
   abstract listSubtasks(workspaceId: string, parentId: string, limit: number): Promise<Task[]>;
   /** How many ancestors a task has (0 for a top-level task). */
   /** Moves a task and all its subtasks to another list; the task itself goes to `position`. Returns how many moved. */
+  abstract lockSubtree(workspaceId: string, taskId: string): Promise<Task[]>;
   abstract moveSubtree(workspaceId: string, taskId: string, listId: string, position: number): Promise<number>;
   abstract depthOf(workspaceId: string, taskId: string): Promise<number>;
   abstract create(task: NewTask): Promise<Task>;

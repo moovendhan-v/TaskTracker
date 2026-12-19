@@ -19,6 +19,14 @@ import { CreateTaskInput, TaskActivityGql, TaskGql, TaskPageGql, TaskRelationGql
 export class TasksResolver {
   constructor(private readonly tasksService: TasksService) {}
 
+  @Mutation(() => TaskGql)
+  @RequirePermissions('task.update')
+  relocateTask(@WorkspaceIdArg() _w: string, @UuidArg('taskId') id: string, @UuidArg('sourceListId') source: string,
+    @UuidArg('spaceId') space: string, @OptionalUuidArg('listId') list: string | null, @OptionalUuidArg('sprintId') sprint: string | null,
+    @CurrentActor() actor: Actor, @CurrentAccess() access: WorkspaceAccess) {
+    return this.tasksService.relocate(actor,access,id,source,space,list,sprint);
+  }
+
   @Query(() => TaskPageGql, {
     complexity: resourceQueryComplexity,
     description: 'Tasks matching filters, sort and paging; see resourceSchema(resource: "tasks"). Optionally limited to a list or a space.',

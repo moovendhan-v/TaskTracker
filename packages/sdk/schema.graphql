@@ -2297,6 +2297,7 @@ type Mutation {
   """Records a result; a failure files a bug, a passing retest verifies it"""
   recordQaRun(input: RecordQaRunInput!, workspaceId: ID!): QaPlanCase!
   relateTasks(kind: TaskRelationKind!, relatedTaskId: ID!, taskId: ID!, workspaceId: ID!): [TaskRelation!]!
+  relocateTask(listId: ID, sourceListId: ID!, spaceId: ID!, sprintId: ID, taskId: ID!, workspaceId: ID!): Task!
   removeChatChannelMember(channelId: ID!, userId: ID!, workspaceId: ID!): Boolean!
 
   """
