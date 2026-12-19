@@ -74,6 +74,15 @@ export class TypeOrmGithubRepository extends GithubRepository {
     );
   }
 
+  linkedTaskNumbers(workspaceId: string, connectionId: string, prs: number[]): Promise<{ pr: number; id: string; number: number; blockedCount: number }[]> {
+    return this.transactional.manager.query(`SELECT l.number AS pr, t.id, t.number,
+      (SELECT count(*)::int FROM task_relation rel JOIN task blocked
+       ON blocked.id=rel.related_task_id AND blocked.workspace_id=rel.workspace_id
+       WHERE rel.workspace_id=t.workspace_id AND rel.task_id=t.id AND rel.kind='blocks'
+       AND t.completed_at IS NULL AND blocked.completed_at IS NULL) AS "blockedCount"
+      FROM github_pull_request l JOIN task t ON t.id=l.task_id AND t.workspace_id=l.workspace_id WHERE l.workspace_id=$1 AND l.connection_id=$2 AND l.number=ANY($3::int[]) ORDER BY t.number`,[workspaceId,connectionId,prs]);
+  }
+
   listLinksForTask(workspaceId: string, taskId: string): Promise<PullRequestLink[]> {
     return this.links.find({ where: { workspaceId, taskId }, order: { updatedAt: 'DESC' }, take: 50 });
   }

@@ -6,3 +6,4 @@ export { FeedbackSettingsCard } from './components/feedback-settings-card';
 export { FeedbackPortalPage } from './pages/feedback-portal.page';
 export { PublicBugPage } from './pages/public-bug.page';
 export { AiAssistantsCard } from './components/ai-assistants-card';
+export { BugTriagePage } from './pages/bug-triage.page';

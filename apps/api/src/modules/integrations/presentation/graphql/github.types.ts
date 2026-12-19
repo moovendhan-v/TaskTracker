@@ -1,4 +1,4 @@
-import { Field, ID, InputType, Int, ObjectType } from '@nestjs/graphql';
+import { Float, Field, ID, InputType, Int, ObjectType } from '@nestjs/graphql';
 import { Type } from 'class-transformer';
 import { IsIn, IsString, IsUUID, Matches, MaxLength, ValidateIf, ValidateNested } from 'class-validator';
 import {
@@ -178,4 +178,20 @@ export class ConnectGithubRepositoryInput {
 export class GithubIssueRepositoryGql {
   @Field(() => ID) connectionId: string;
   @Field() repo: string;
+}
+
+@ObjectType('EngineeringTask')
+export class EngineeringTaskGql {
+  @Field(()=>Int) blockedCount:number;
+  @Field(()=>ID) id:string;
+  @Field(()=>Int) number:number;
+}
+@ObjectType('EngineeringRow')
+export class EngineeringRowGql {
+  @Field(()=>Float) number:number;
+  @Field() title:string;
+  @Field() state:string;
+  @Field() detail:string;
+  @Field() updatedAt:string;
+  @Field(()=>[EngineeringTaskGql]) tasks:EngineeringTaskGql[];
 }
