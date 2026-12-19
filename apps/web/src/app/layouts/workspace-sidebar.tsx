@@ -95,9 +95,6 @@ export function WorkspaceSidebar({ workspaceId, unread, variant = 'docked' }: { 
           Office
         </SidebarLink>
       ) : null}
-      <SidebarLink to="/w/$workspaceId/meeting-minutes" params={params} icon={<FileTextIcon />}>
-        Meeting minutes
-      </SidebarLink>
       <SidebarLink to="/w/$workspaceId/docs" params={params} icon={<FileTextIcon />}>
         Docs
       </SidebarLink>

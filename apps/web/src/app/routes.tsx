@@ -261,6 +261,15 @@ const listRoute = createRoute({
   },
 });
 
+const meetingRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: '/p/$spaceId/meeting-minutes',
+  component: function SpaceMeetingMinutes() {
+    const { workspaceId, spaceId } = meetingRoute.useParams();
+    return <MeetingMinutesPage key={spaceId} workspaceId={workspaceId} spaceId={spaceId} />;
+  },
+});
+
 const projectRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: '/p/$spaceId/$view',
@@ -505,7 +514,7 @@ const routeTree = rootRoute.addChildren([
       timesheetsRoute,
       sprintsRoute,
       sprintBoardRoute,
-      workspacePage('/meeting-minutes', ({workspaceId}) => <MeetingMinutesPage key={workspaceId} workspaceId={workspaceId} />),
+      meetingRoute,
       documentsRoute,
       documentRoute,
       chatRoute,

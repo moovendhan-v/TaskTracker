@@ -1,68 +1,52 @@
-import { ext } from '../browser.js';
 import { captionSelectors } from '../meeting-sites.js';
-import { AI_LIMITS } from '@taskflow/shared-types';
 
-const site = captionSelectors(location.hostname);
-if (site && !document.getElementById('taskflow-caption-control')) {
-  const host = document.createElement('div');
-  host.id = 'taskflow-caption-control';
-  host.style.cssText = 'position:fixed;left:24px;bottom:88px;z-index:2147483647';
-  const button = document.createElement('button');
-  button.textContent = 'Capture captions to TaskFlow';
-  button.style.cssText = 'background:#232634;color:white;border:1px solid #888;border-radius:8px;padding:12px;cursor:pointer';
-  host.attachShadow({ mode: 'closed' }).append(button);
-  document.body.append(host);
-  const lines: string[] = [];
-  const seen = new WeakMap<Element, { index: number; speaker: string; text: string; at: string }>();
-  let size = 0;
-  const scan = () => {
-    for (const row of document.querySelectorAll(site.row)) {
+export type CaptionCommand = 'start' | 'stop' | 'status' | 'read';
+export interface CaptionLine {
+  speaker: string;
+  text: string;
+  at: string;
+}
+export interface CaptionState {
+  recording: boolean;
+  count: number;
+  lines: CaptionLine[];
+}
+
+export function meetingCapture(host: string, root: Document) {
+  const site = captionSelectors(host);
+  const lines: CaptionLine[] = [];
+  const seen = new WeakMap<Element, CaptionLine>();
+  let observer: MutationObserver | undefined;
+  function scan() {
+    if (!site) return;
+    for (const row of root.querySelectorAll(site.row)) {
       const text = row.querySelector(site.text)?.textContent?.trim();
-      const speaker = row.querySelector(site.speaker)?.textContent?.trim() ?? '';
       if (!text) continue;
+      const speaker = row.querySelector(site.speaker)?.textContent?.trim() || 'Unknown speaker';
       const previous = seen.get(row);
-      if (previous?.speaker === speaker && previous.text === text) continue;
-      const revising = previous && previous.speaker === speaker && (text.startsWith(previous.text) || previous.text.startsWith(text));
-      const index = revising ? previous.index : lines.length;
-      const at = revising ? previous.at : new Date().toISOString();
-      const line = '[' + at + '] ' + (speaker ? speaker + ': ' : '') + text;
-      const separator = index === lines.length && lines.length > 0 ? 1 : 0;
-      size += separator - (lines[index]?.length ?? 0);
-      const room = AI_LIMITS.sourceChars - size;
-      if (room > 0) lines[index] = line.slice(0, room);
-      size += lines[index]?.length ?? 0;
-      seen.set(row, { index, speaker, text, at });
-      if (size >= AI_LIMITS.sourceChars) {
-        observer.disconnect();
-        button.textContent = 'Caption limit reached · Review minutes';
-        return;
+      const sameSpeaker = previous && (previous.speaker === speaker || previous.speaker === 'Unknown speaker');
+      if (previous && sameSpeaker && (previous.text.startsWith(text) || text.startsWith(previous.text))) {
+        previous.text = text;
+        previous.speaker = speaker;
+      } else {
+        const line = { speaker, text, at: new Date().toISOString() };
+        lines.push(line);
+        seen.set(row, line);
       }
     }
-  };
-  const observer = new MutationObserver(scan);
-  let started = false;
-  button.onclick = async (event) => {
-    if (!event.isTrusted) return;
-    if (!started) {
-      started = true;
-      observer.observe(document.body, { subtree: true, childList: true, characterData: true });
-      button.textContent = 'Stop and generate minutes';
+  }
+  return (command: CaptionCommand): CaptionState => {
+    if (!site) throw new Error('Open a supported meeting in this tab.');
+    if (command === 'start' && !observer) {
+      observer = new MutationObserver(scan);
+      observer.observe(root.body, { subtree: true, childList: true, characterData: true });
       scan();
-      return;
     }
-    if (!lines.length) {
-      button.textContent = 'Turn on live captions · Waiting for speech';
-      return;
+    if (command === 'stop' && observer) {
+      scan();
+      observer.disconnect();
+      observer = undefined;
     }
-    observer.disconnect();
-    button.disabled = true;
-    try {
-      const reply = await ext.runtime.sendMessage<{ ok: boolean; error?: string }>({ type: 'reviewCaptions', transcript: lines.join('\n') });
-      if (!reply.ok) throw new Error(reply.error);
-      host.remove();
-    } catch {
-      button.textContent = 'Sign in to TaskFlow · Retry review';
-      button.disabled = false;
-    }
+    return { recording: !!observer, count: lines.length, lines: command === 'read' ? lines : lines.slice(-8) };
   };
 }

@@ -10,3 +10,7 @@ export function captionSelectors(host: string) {
     };
   return null;
 }
+
+export function formatTranscript(lines: readonly { at: string; speaker: string; text: string }[]) {
+  return lines.map((line) => '[' + line.at + '] ' + line.speaker + ': ' + line.text).join('\n');
+}

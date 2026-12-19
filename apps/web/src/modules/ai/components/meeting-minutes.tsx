@@ -1,6 +1,7 @@
+import { toast } from '@/components/ui/sonner';
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { AI_LIMITS, TASK_PRIORITIES, type TaskPriority } from '@taskflow/shared-types';
+import { DOC_CONTENT_MAX, TASK_PRIORITIES, type TaskPriority } from '@taskflow/shared-types';
 import { aiApi } from '../api/ai.api';
 import { Button } from '@/components/ui/button';
 import { getErrorMessage } from '@/lib/errors';
@@ -13,6 +14,7 @@ import { tasksApi } from '@/modules/tasks';
 interface Row {
   title: string;
   assigneeId: string;
+  suggestedOwner: string;
   priority: TaskPriority;
   due: string;
   selected: boolean;
@@ -22,10 +24,10 @@ interface Row {
 const field = 'rounded-md border bg-background px-2 py-1.5 text-sm';
 const section = 'rounded-xl border bg-card p-5 space-y-4';
 
-export function MeetingMinutesPage({ workspaceId }: { workspaceId: string }) {
+export function MeetingMinutesPage({ workspaceId, spaceId }: { workspaceId: string; spaceId: string }) {
   const cache = useQueryClient();
   const [transcript, setTranscript] = useState('');
-  const [project, setProject] = useState('');
+
   const [rows, setRows] = useState<Row[]>([]);
   const { create: save } = useDocumentMutations(workspaceId);
   const members = useMembers(workspaceId);
@@ -39,6 +41,7 @@ export function MeetingMinutesPage({ workspaceId }: { workspaceId: string }) {
           const matches = members.data?.filter((member) => member.name.toLowerCase() === item.owner?.toLowerCase());
           return {
             title: item.text,
+            suggestedOwner: matches?.length === 1 ? '' : item.owner ?? '',
             priority: TASK_PRIORITIES.find((p) => p === item.priority) ?? 'none',
             due: item.due ?? '',
             assigneeId: matches?.length === 1 ? matches[0]!.userId : '',
@@ -53,13 +56,13 @@ export function MeetingMinutesPage({ workspaceId }: { workspaceId: string }) {
   useEffect(() => {
     function receive(event: Event) {
       const text: unknown = (event as CustomEvent<unknown>).detail;
-      if (typeof text !== 'string' || !text.trim() || text.length > AI_LIMITS.sourceChars) return;
+      if (typeof text !== 'string' || !text.trim()) return;
+      event.preventDefault();
       setTranscript(text);
-      generate(text);
     }
     window.addEventListener('taskflow:captions', receive);
     return () => window.removeEventListener('taskflow:captions', receive);
-  }, [generate]);
+  }, []);
   const minutes = summarize.data;
   const update = (index: number, values: Partial<Row>) => setRows((current) => current.map((row, i) => (i === index ? { ...row, ...values } : row)));
   const selected = rows.filter((row) => row.selected && !row.created);
@@ -67,7 +70,7 @@ export function MeetingMinutesPage({ workspaceId }: { workspaceId: string }) {
     mutationFn: async () => {
       for (const [index, row] of rows.entries()) {
         if (!row.selected || row.created) continue;
-        await tasksApi.createInSpace(workspaceId, project, {
+        await tasksApi.createInSpace(workspaceId, spaceId, {
           title: row.title.trim(),
           assigneeId: row.assigneeId || null,
           priority: row.priority,
@@ -85,12 +88,15 @@ export function MeetingMinutesPage({ workspaceId }: { workspaceId: string }) {
       return '- ' + [row.title, owner, row.priority === 'none' ? '' : row.priority, row.due].filter(Boolean).join(' · ');
     });
     const content = [minutes.summary, '## Decisions', ...minutes.decisions.map((d) => '- ' + d), '## Action items', ...actions].join('\n');
-    save.mutate({ title: 'Meeting minutes', content });
+    const withTranscript = content + '\n\n## Transcript\n' + transcript;
+    if (withTranscript.length > DOC_CONTENT_MAX) toast.info('The transcript exceeds the document limit. Download it to keep the full text.');
+    save.mutate({ title: 'Meeting minutes', spaceId, content: withTranscript.length <= DOC_CONTENT_MAX ? withTranscript : content });
   }
   const busy = summarize.isPending || create.isPending || save.isPending;
   const error = summarize.error ?? create.error ?? save.error;
   return (
     <main data-meeting-review className="mx-auto w-full max-w-5xl space-y-5 overflow-auto p-6">
+      <p className="text-sm text-muted-foreground">{projects.data?.find((space) => space.id === spaceId)?.name}</p>
       <h1 className="text-2xl font-semibold">Meeting minutes</h1>
       <section className={section}>
         <label className="block font-medium" htmlFor="transcript">
@@ -100,7 +106,6 @@ export function MeetingMinutesPage({ workspaceId }: { workspaceId: string }) {
           id="transcript"
           className={field + ' w-full min-h-24'}
           value={transcript}
-          maxLength={AI_LIMITS.sourceChars}
           disabled={busy}
           placeholder="Paste your meeting captions…"
           onChange={(e) => {
@@ -110,6 +115,21 @@ export function MeetingMinutesPage({ workspaceId }: { workspaceId: string }) {
             save.reset();
           }}
         />
+        {transcript && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              const url = URL.createObjectURL(new Blob([transcript], { type: 'text/plain;charset=utf-8' }));
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = 'meeting-transcript.txt';
+              link.click();
+              setTimeout(() => URL.revokeObjectURL(url), 10000);
+            }}
+          >
+            Download transcript
+          </Button>
+        )}
         <Button disabled={busy || !transcript.trim()} onClick={() => generate(transcript)}>
           {summarize.isPending ? 'Preparing minutes…' : 'Generate minutes'}
         </Button>
@@ -155,7 +175,7 @@ export function MeetingMinutesPage({ workspaceId }: { workspaceId: string }) {
                   onChange={(e) => update(i, { title: e.target.value })}
                 />
                 <select className={field} aria-label="Owner" value={row.assigneeId} onChange={(e) => update(i, { assigneeId: e.target.value })}>
-                  <option value="">Unassigned</option>
+                  <option value="">{row.suggestedOwner ? `Unassigned · suggested: ${row.suggestedOwner}` : 'Unassigned'}</option>
                   {members.data?.map((m) => (
                     <option key={m.userId} value={m.userId}>
                       {m.name}
@@ -177,15 +197,7 @@ export function MeetingMinutesPage({ workspaceId }: { workspaceId: string }) {
               </fieldset>
             ))}
             <div className="flex items-center gap-3">
-              <select className={field} aria-label="Project" disabled={busy} value={project} onChange={(e) => setProject(e.target.value)}>
-                <option value="">Choose project</option>
-                {projects.data?.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-              <Button disabled={busy || !project || !selected.length || selected.some((row) => !row.title.trim())} onClick={() => create.mutate()}>
+              <Button disabled={busy || !selected.length || selected.some((row) => !row.title.trim())} onClick={() => create.mutate()}>
                 Create {selected.length} {selected.length === 1 ? 'task' : 'tasks'}
               </Button>
             </div>
