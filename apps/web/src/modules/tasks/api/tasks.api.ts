@@ -1,5 +1,6 @@
 import type { CreateTaskRequest, ResourceQuery, TaskRelationKind, UpdateTaskRequest } from '@taskflow/shared-types';
 import {
+  RelocateTaskDocument,
   CreateTaskDocument,
   CreateTaskInSpaceDocument,
   DeleteTaskDocument,
@@ -26,6 +27,8 @@ export interface TaskScope {
 }
 
 export const tasksApi = {
+  relocate: async (workspaceId:string, taskId:string, sourceListId:string, spaceId:string, listId:string|null, sprintId:string|null) =>
+    (await graphql(RelocateTaskDocument,{workspaceId,taskId,sourceListId,spaceId,listId,sprintId})).relocateTask,
   search: async (workspaceId: string, scope: TaskScope, query: ResourceQuery) =>
     (await graphql(SearchTasksDocument, { workspaceId, listId: scope.listId ?? null, spaceId: scope.spaceId ?? null, query: query as ResourceQueryInput })).searchTasks,
   get: async (workspaceId: string, taskId: string) => (await graphql(TaskDocument, { workspaceId, taskId })).task,

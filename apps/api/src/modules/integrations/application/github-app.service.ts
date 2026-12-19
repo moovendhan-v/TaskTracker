@@ -1,3 +1,4 @@
+import { engineeringQuery, engineeringRows } from '../domain/engineering-feed.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import {
@@ -191,6 +192,22 @@ export class GithubAppService {
   /** Repositories connected through the app, where issues can be opened for tasks (names only). */
   async issueRepositories(workspaceId: string): Promise<{ connectionId: string; repo: string }[]> {
     return (await this.github.list(workspaceId)).filter((connection) => connection.installationRef !== null).map((connection) => ({ connectionId: connection.id, repo: connection.repo }));
+  }
+
+  async engineering(workspaceId: string, connectionId: string, deployments: boolean) {
+    const connection = found(await this.github.findInWorkspace(workspaceId,connectionId),'Connection');
+    if (!connection.installationRef) throw DomainError.invalid('Connect this repository through the GitHub App.');
+    const install = found(await this.apps.findInstallation(workspaceId,connection.installationRef),'Installation');
+    const [owner,name] = connection.repo.split('/');
+    let rows;
+    try {
+      const raw = await this.client.asInstallation(install.installationId,'POST','/graphql',{query:engineeringQuery(deployments),variables:{owner,name}});
+      rows = engineeringRows(raw,deployments);
+    } catch {
+      throw DomainError.invalid('Could not read GitHub activity. Check repository access and GitHub App permissions.');
+    }
+    const links = await this.github.linkedTaskNumbers(workspaceId,connectionId,[...new Set(rows.flatMap(row=>row.prs))]);
+    return rows.map(row=>({...row,tasks:[...new Map(links.filter(l=>row.prs.includes(l.pr)).map(l=>[l.id,l])).values()]}));
   }
 
   async issuesForTask(workspaceId: string, taskId: string): Promise<GithubIssueLinkResponse[]> {

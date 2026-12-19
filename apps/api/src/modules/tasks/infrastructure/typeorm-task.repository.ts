@@ -124,6 +124,17 @@ export class TypeOrmTaskRepository extends TaskRepository {
     return this.repository.find({ where: { workspaceId, parentId }, order: { position: 'ASC', createdAt: 'ASC' }, take: limit });
   }
 
+  async lockSubtree(workspaceId: string, taskId: string): Promise<Task[]> {
+    const rows: { id: string }[] = await this.transactional.manager.query(
+      `WITH RECURSIVE tree(id) AS (
+        SELECT id FROM task WHERE workspace_id=$1 AND id=$2
+        UNION SELECT child.id FROM task child JOIN tree ON tree.id=child.parent_id WHERE child.workspace_id=$1
+      ) SELECT t.id FROM task t JOIN tree ON tree.id=t.id WHERE t.workspace_id=$1 ORDER BY t.id FOR UPDATE OF t`,
+      [workspaceId, taskId],
+    );
+    return this.findMany(workspaceId, rows.map(row => row.id));
+  }
+
   async moveSubtree(workspaceId: string, taskId: string, listId: string, position: number): Promise<number> {
     const result: unknown = await this.transactional.manager.query(
       `WITH RECURSIVE tree AS (

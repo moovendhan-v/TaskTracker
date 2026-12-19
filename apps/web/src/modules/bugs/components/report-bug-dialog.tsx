@@ -37,6 +37,7 @@ type Phase = 'form' | 'annotating' | 'hidden' | 'recording';
 const MAX_UPLOAD = 10 * 1024 * 1024;
 
 interface Props {
+  initialEnvironment?: BugEnvironment;
   workspaceId: string;
   spaceId: string;
   open: boolean;
@@ -51,13 +52,14 @@ interface Props {
  * at fault, and the page's recent console, errors, requests and clicks (redacted). Mount it only
  * while open, so every report starts from a blank form.
  */
-export function ReportBugDialog({ workspaceId, spaceId, open, onOpenChange, onCreated, onOpenExisting }: Props) {
+export function ReportBugDialog({ workspaceId, spaceId, open, onOpenChange, onCreated, onOpenExisting, initialEnvironment }: Props) {
   const queryClient = useQueryClient();
   const [phase, setPhase] = useState<Phase>('form');
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<BugKind>('bug');
   const [severity, setSeverity] = useState<BugSeverity>('P2');
-  const [environment, setEnvironment] = useState<BugEnvironment>(import.meta.env.PROD ? 'production' : 'development');
+  const [environment, setEnvironment] = useState<BugEnvironment>(initialEnvironment ?? (import.meta.env.PROD ? 'production' : 'development'));
+  const [release, setRelease] = useState('');
   const [module, setModule] = useState('');
   const [expected, setExpected] = useState('');
   const [actual, setActual] = useState('');
@@ -156,6 +158,7 @@ export function ReportBugDialog({ workspaceId, spaceId, open, onOpenChange, onCr
         kind,
         severity,
         environment,
+        release: release.trim() || null,
         module: module.trim() || null,
         expected: expected.trim() || null,
         actual: actual.trim() || null,
@@ -248,6 +251,7 @@ export function ReportBugDialog({ workspaceId, spaceId, open, onOpenChange, onCr
                 <Choice label="Kind" value={kind} onChange={(value) => setKind(value as BugKind)} options={BUG_KINDS.map((value) => [value, BUG_KIND_LABELS[value]])} />
                 <Choice label="Severity" value={severity} onChange={(value) => setSeverity(value as BugSeverity)} options={BUG_SEVERITIES.map((value) => [value, BUG_SEVERITY_LABELS[value]])} />
                 <Choice label="Environment" value={environment} onChange={(value) => setEnvironment(value as BugEnvironment)} options={BUG_ENVIRONMENTS.map((value) => [value, BUG_ENVIRONMENT_LABELS[value]])} />
+                <FormField id="bug-release" label="Observed release"><Input id="bug-release" placeholder="Version or build identifier" maxLength={80} value={release} onChange={event=>setRelease(event.target.value)} /></FormField>
                 <FormField id="bug-module" label="Module">
                   <Input id="bug-module" placeholder="e.g. Billing" maxLength={BUG_LIMITS.module} value={module} onChange={(event) => setModule(event.target.value)} />
                 </FormField>

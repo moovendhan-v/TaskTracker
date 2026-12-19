@@ -39,6 +39,7 @@ export class BugGql implements BugResponse {
   @Field(() => String) kind: BugKind;
   @Field(() => String) severity: BugSeverity;
   @Field(() => String) environment: BugEnvironment;
+  @Field(() => String, { nullable: true }) release?: string | null;
   @Field(() => String, { nullable: true }) module: string | null;
   @Field() expected: string;
   @Field() actual: string;
@@ -85,6 +86,7 @@ export class ReportBugInput {
   @Field(() => String, { nullable: true }) @IsOptional() @IsIn(BUG_KINDS) kind?: BugKind | null;
   @Field(() => String, { nullable: true }) @IsOptional() @IsIn(BUG_SEVERITIES) severity?: BugSeverity | null;
   @Field(() => String, { nullable: true }) @IsOptional() @IsIn(BUG_ENVIRONMENTS) environment?: BugEnvironment | null;
+  @Field(() => String, { nullable: true }) @IsOptional() @IsString() @MaxLength(80) release?: string | null;
   @Field(() => String, { nullable: true }) @IsOptional() @IsString() @MaxLength(BUG_LIMITS.module) module?: string | null;
   @Field(() => String, { nullable: true }) @IsOptional() @IsString() @MaxLength(BUG_LIMITS.text) expected?: string | null;
   @Field(() => String, { nullable: true }) @IsOptional() @IsString() @MaxLength(BUG_LIMITS.text) actual?: string | null;

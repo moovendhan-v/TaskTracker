@@ -1,3 +1,6 @@
+import { CompanyBrainPage } from '@/modules/company-brain/company-brain-page';
+import { PullQueuePage, EnvironmentMapPage } from '@/modules/integrations';
+import { BugTriagePage } from '@/modules/bugs';
 import { MeetingMinutesPage } from '@/modules/ai';
 import type { QueryClient } from '@tanstack/react-query';
 import { createRootRouteWithContext, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router';
@@ -414,6 +417,10 @@ const approvalsRoute = workspacePage('/people/approvals', ApprovalsPage);
 const leaveTypesRoute = workspacePage('/people/leave-types', LeaveTypesPage);
 const auditLogRoute = workspacePage('/audit-log', WorkspaceAuditLogPage);
 const inboxRoute = workspacePage('/inbox', InboxPage);
+const companyBrainRoute = workspacePage('/company-brain', CompanyBrainPage);
+const pullQueueRoute = workspacePage('/pull-requests', PullQueuePage);
+const environmentMapRoute = workspacePage('/environments', EnvironmentMapPage);
+const bugTriageRoute = workspacePage('/bug-triage', BugTriagePage);
 const myTasksRoute = workspacePage('/my-tasks', MyTasksPage);
 const dailyLogRoute = workspacePage('/daily-log', DailyLogPage);
 const timesheetsRoute = workspacePage('/timesheets', TimesheetsPage);
@@ -509,6 +516,8 @@ const routeTree = rootRoute.addChildren([
       listRoute,
       projectRoute,
       projectIndexRoute,
+      companyBrainRoute,
+      pullQueueRoute, environmentMapRoute, bugTriageRoute,
       myTasksRoute,
       dailyLogRoute,
       timesheetsRoute,

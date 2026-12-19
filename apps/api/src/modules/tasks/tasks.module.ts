@@ -1,3 +1,6 @@
+import { ExceptionRepository } from './domain/exception.repository.js';
+import { ExceptionResolver } from './presentation/graphql/exception.resolver.js';
+import { ExceptionStore } from './infrastructure/exception-store.js';
 import { Module } from '@nestjs/common';
 // Registers the module's query resource (filters, sorting, resourceSchema).
 import './infrastructure/task.query-resource.js';
@@ -19,6 +22,8 @@ import { TasksResolver } from './presentation/graphql/tasks.resolver.js';
   providers: [
     TasksService,
     TasksResolver,
+    { provide: ExceptionRepository, useClass: ExceptionStore },
+    ExceptionResolver,
     { provide: TaskRepository, useClass: TypeOrmTaskRepository },
     { provide: TaskWatcherRepository, useClass: TypeOrmTaskWatcherRepository },
     { provide: TaskRelationRepository, useClass: TypeOrmTaskRelationRepository },

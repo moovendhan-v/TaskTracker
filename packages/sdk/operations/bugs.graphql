@@ -12,6 +12,7 @@ fragment BugFields on Bug {
   severity
   environment
   module
+  release
   expected
   actual
   steps {
