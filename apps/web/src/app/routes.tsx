@@ -1,3 +1,4 @@
+import { BusinessCalendarPage } from '@/modules/business-calendar/business-calendar-page';
 import { CompanyBrainPage } from '@/modules/company-brain/company-brain-page';
 import { PullQueuePage, EnvironmentMapPage } from '@/modules/integrations';
 import { BugTriagePage } from '@/modules/bugs';
@@ -417,6 +418,7 @@ const approvalsRoute = workspacePage('/people/approvals', ApprovalsPage);
 const leaveTypesRoute = workspacePage('/people/leave-types', LeaveTypesPage);
 const auditLogRoute = workspacePage('/audit-log', WorkspaceAuditLogPage);
 const inboxRoute = workspacePage('/inbox', InboxPage);
+const businessCalendarRoute = workspacePage('/business-calendar', BusinessCalendarPage);
 const companyBrainRoute = workspacePage('/company-brain', CompanyBrainPage);
 const pullQueueRoute = workspacePage('/pull-requests', PullQueuePage);
 const environmentMapRoute = workspacePage('/environments', EnvironmentMapPage);
@@ -516,6 +518,7 @@ const routeTree = rootRoute.addChildren([
       listRoute,
       projectRoute,
       projectIndexRoute,
+      businessCalendarRoute,
       companyBrainRoute,
       pullQueueRoute, environmentMapRoute, bugTriageRoute,
       myTasksRoute,
