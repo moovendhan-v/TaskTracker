@@ -1042,7 +1042,7 @@ test('opens the platform admin console after promotion by the operator CLI', asy
   await page.getByRole('link', { name: 'Audit log' }).click();
   await expect(page.getByRole('columnheader', { name: 'IP' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'admin.user.promote' }).first()).toBeVisible();
-  await page.getByRole('link', { name: 'Back to workspaces' }).click();
+  await page.getByRole('link', { name: 'Back to workspace', exact: true }).click();
   await expect(page).toHaveURL(/\/w\//);
 });
 
