@@ -1,3 +1,4 @@
+import { ArchitectureAtlasPage } from '@/modules/architecture-atlas/architecture-atlas-page';
 import { CompanyBrainPage } from '@/modules/company-brain/company-brain-page';
 import { PullQueuePage, EnvironmentMapPage } from '@/modules/integrations';
 import { BugTriagePage } from '@/modules/bugs';
@@ -417,6 +418,18 @@ const approvalsRoute = workspacePage('/people/approvals', ApprovalsPage);
 const leaveTypesRoute = workspacePage('/people/leave-types', LeaveTypesPage);
 const auditLogRoute = workspacePage('/audit-log', WorkspaceAuditLogPage);
 const inboxRoute = workspacePage('/inbox', InboxPage);
+const atlasRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: '/architecture-atlas',
+  validateSearch: (query: Record<string, unknown>): { system?: string; service?: string } => ({
+    system: typeof query.system === 'string' && UUID.test(query.system) ? query.system : undefined,
+    service: typeof query.service === 'string' && UUID.test(query.service) ? query.service : undefined,
+  }),
+  component: function AtlasRoute() {
+    const { workspaceId } = atlasRoute.useParams();
+    return <ArchitectureAtlasPage workspaceId={workspaceId} />;
+  },
+});
 const companyBrainRoute = workspacePage('/company-brain', CompanyBrainPage);
 const pullQueueRoute = workspacePage('/pull-requests', PullQueuePage);
 const environmentMapRoute = workspacePage('/environments', EnvironmentMapPage);
@@ -516,6 +529,7 @@ const routeTree = rootRoute.addChildren([
       listRoute,
       projectRoute,
       projectIndexRoute,
+      atlasRoute,
       companyBrainRoute,
       pullQueueRoute, environmentMapRoute, bugTriageRoute,
       myTasksRoute,

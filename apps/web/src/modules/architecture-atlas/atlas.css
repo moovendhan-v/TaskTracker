@@ -1,0 +1,59 @@
+.atlas-page {
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+.atlas-page > header {
+  margin-bottom: 1.5rem;
+}
+.atlas-page aside h3 {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+.atlas-page aside a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: var(--primary);
+}
+.atlas-chip {
+  border: 1px solid var(--border);
+  padding: 0.25rem 0.6rem;
+  margin: 0.12rem;
+  border-radius: 0.4rem;
+  font-size: 0.8rem;
+}
+.atlas-chip:hover,
+.atlas-chip[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--primary);
+}
+.atlas-input {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--background);
+  padding: 0.5rem;
+  margin-top: 0.25rem;
+  border-radius: 0.4rem;
+}
+.atlas-canvas {
+  background-color: #f6faf9;
+  background-image: radial-gradient(#bed3d0 1px, transparent 1px);
+  background-size: 16px 16px;
+  min-height: 300px;
+  padding: 2rem 1rem;
+  display: grid;
+  align-items: center;
+  overflow: auto;
+}
+.atlas-canvas svg {
+  margin: auto;
+  min-width: min(100%, 300px);
+}
+.atlas-canvas .node {
+  cursor: pointer;
+}
+.atlas-canvas .node:hover rect {
+  stroke-width: 3px !important;
+}
