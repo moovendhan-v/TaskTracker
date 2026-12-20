@@ -58,6 +58,7 @@ export class TaskGql implements TaskResponse {
   @Field(() => Int, { nullable: true, description: 'Story points, 0–100' }) storyPoints: number | null;
   @Field(() => Int, { nullable: true, description: '0–100' }) progress: number | null;
   @Field(() => Int) subtaskCount: number;
+  @Field({ description: 'True when at least one task that blocks this one is still unfinished' }) isBlocked: boolean;
   @Field(() => TaskPullRequestSummaryGql, { nullable: true, description: 'Linked GitHub pull requests by state; null when none' }) pullRequests?: TaskPullRequestSummaryGql | null;
   @SensitiveField('task.metadata', () => MetadataScalar) metadata: TaskMetadata | null;
   @Field(() => CustomFieldValuesScalar) customFields: CustomFieldValues;

@@ -13,6 +13,7 @@ import { useTaskMutations } from '../../hooks/use-task-mutations';
 import { groupTasks, type GroupBy, type TaskGroup } from '../../lib/group-tasks';
 import { exportTasks } from '../../lib/export-tasks';
 import { AssigneePicker } from '../shared/assignee-picker';
+import { BlockedBadge } from '../shared/blocked-badge';
 import { PriorityPicker } from '../shared/priority-picker';
 import { QuickAddTask } from '../shared/quick-add-task';
 import { StatusPicker } from '../shared/status-picker';
@@ -246,6 +247,7 @@ function TaskRow({ workspaceId, task, selected, onSelect, onOpen }: TaskRowProps
             {task.subtaskCount}
           </span>
         ) : null}
+        {task.isBlocked && !closed ? <BlockedBadge /> : null}
       </span>
       <span role="cell" className="min-w-0">
         <StatusPicker variant="pill" workspaceId={workspaceId} value={task.status} disabled={!canEdit} onChange={setStatus} />

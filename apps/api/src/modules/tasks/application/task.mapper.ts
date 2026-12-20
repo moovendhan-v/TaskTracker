@@ -8,6 +8,8 @@ export interface TaskContext {
   subtaskCounts: ReadonlyMap<string, number>;
   /** Linked pull requests by state, for tasks that have any. */
   pullRequests: ReadonlyMap<string, TaskPullRequestSummary>;
+  /** Tasks with at least one unfinished blocker. */
+  blocked: ReadonlySet<string>;
 }
 
 const MISSING_STATUS: Omit<TaskStatusResponse, 'id'> = { spaceId: '', name: 'Unknown', color: '#94a3b8', category: 'unstarted', position: 0, wipLimit: null };
@@ -36,6 +38,7 @@ export const TaskMapper = {
       storyPoints: task.storyPoints ?? null,
       progress: task.progress,
       subtaskCount: context.subtaskCounts.get(task.id) ?? 0,
+      isBlocked: context.blocked.has(task.id),
       pullRequests: context.pullRequests.get(task.id) ?? null,
       metadata: task.metadata ?? {},
       customFields: task.customFields ?? {},

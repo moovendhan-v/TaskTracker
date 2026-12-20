@@ -15,6 +15,7 @@ import { NotificationOrmEntity } from '../../modules/notifications/infrastructur
 import { TimeEntryOrmEntity } from '../../modules/time-tracking/infrastructure/time-entry.orm-entity.js';
 import { DashboardLayoutOrmEntity } from '../../modules/layouts/infrastructure/dashboard-layout.orm-entity.js';
 import { UserPreferenceOrmEntity } from '../../modules/preferences/infrastructure/user-preference.orm-entity.js';
+import { DepartmentRoleOrmEntity } from '../../modules/roles/infrastructure/department-role.orm-entity.js';
 import { PolicyOrmEntity } from '../../modules/roles/infrastructure/policy.orm-entity.js';
 import { RolePolicyOrmEntity } from '../../modules/roles/infrastructure/role-policy.orm-entity.js';
 import { WorkspaceRoleOrmEntity } from '../../modules/roles/infrastructure/workspace-role.orm-entity.js';
@@ -35,6 +36,7 @@ export const ORM_ENTITIES = [
   UserOrmEntity,
   WorkspaceOrmEntity,
   WorkspaceRoleOrmEntity,
+  DepartmentRoleOrmEntity,
   PolicyOrmEntity,
   UserPreferenceOrmEntity,
   DashboardLayoutOrmEntity,

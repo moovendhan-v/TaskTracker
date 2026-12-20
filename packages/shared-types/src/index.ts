@@ -1,4 +1,5 @@
 export * from './domain/task.js';
+export * from './domain/quick-task.js';
 export * from './domain/custom-field.js';
 export * from './domain/workspace.js';
 export * from './domain/permissions.js';

@@ -63,6 +63,12 @@ export default tseslint.config(
     files: ['apps/web/public/sw.js'],
     languageOptions: { globals: globals.serviceworker },
   },
+  {
+    // Demo-video recorder: Node driver code plus helpers injected into the page, so it uses both
+    // Node globals and browser globals (window/document inside addInitScript and page.evaluate).
+    files: ['apps/web/demo/**/*.mjs'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
 
   // ── API: NestJS decorators need runtime imports for DI tokens, so keep `import { X }` there.
   {

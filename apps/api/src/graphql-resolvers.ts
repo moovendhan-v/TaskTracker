@@ -48,6 +48,7 @@ import { CallsResolver } from './modules/chat/presentation/graphql/calls.resolve
 import { ChatResolver } from './modules/chat/presentation/graphql/chat.resolver.js';
 import { TaskAttachmentsResolver } from './modules/attachments/presentation/graphql/task-attachments.resolver.js';
 import { ResourceSchemaResolver } from './modules/resources/presentation/graphql/resource-schema.resolver.js';
+import { DepartmentRolesResolver } from './modules/roles/presentation/graphql/department-roles.resolver.js';
 import { PoliciesResolver } from './modules/roles/presentation/graphql/policies.resolver.js';
 import { RolesResolver } from './modules/roles/presentation/graphql/roles.resolver.js';
 import { SpacesResolver } from './modules/spaces/presentation/graphql/spaces.resolver.js';
@@ -62,6 +63,7 @@ export const RESOLVERS = [
   MembersResolver,
   RolesResolver,
   PoliciesResolver,
+  DepartmentRolesResolver,
   SpacesResolver,
   ListsResolver,
   FoldersResolver,

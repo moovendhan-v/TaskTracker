@@ -218,7 +218,39 @@ fi
 # runs, the line collapses to a bare `{` (a global-options block) and validate fails with
 # "unrecognized global option", so caddy is never started and HTTPS stays down.
 echo "[7] caddy validate gets the domain"
-grep -Eq 'TASKFLOW_DOMAIN=.*caddy validate' "$fb"; check "first-boot passes TASKFLOW_DOMAIN into 'caddy validate'" "$?"
+# The domain is set in the environment of the validate call, on the line that continues (trailing
+# backslash) into the `caddy validate` invocation.
+grep -Eq 'TASKFLOW_DOMAIN="\$TASKFLOW_DOMAIN" .*\\$' "$fb"; check "first-boot passes TASKFLOW_DOMAIN into 'caddy validate'" "$?"
+grep -Eq 'caddy validate --config' "$fb"; check "first-boot runs 'caddy validate' before (re)starting caddy" "$?"
+
+# ── Case 8: self-signed TLS fallback when no domain is configured ───────────────────────────────
+# Let's Encrypt refuses to issue for the default *.compute.amazonaws.com hostname ("forbidden by
+# policy"), so with no user domain Caddy must fall back to its internal self-signed CA — otherwise
+# 443 serves no certificate and the app is unreachable in a browser. first-boot sets
+# TASKFLOW_TLS_DIRECTIVE="tls internal" only on the no-domain (IMDS public-hostname) path, writes it
+# into caddy.env, and passes it into `caddy validate`; the Caddyfile must reference it.
+echo "[8] self-signed TLS fallback with no domain"
+# The fallback directive is set exactly on the branch that derives the domain from IMDS.
+grep -Eq 'TASKFLOW_TLS_DIRECTIVE="tls internal"' "$fb"; check "first-boot sets 'tls internal' when no domain is configured" "$?"
+# caddy.env carries the directive so the runtime caddy.service picks it up.
+grep -Eq "printf 'TASKFLOW_TLS_DIRECTIVE=" "$fb"; check "first-boot writes TASKFLOW_TLS_DIRECTIVE into caddy.env" "$?"
+# validate runs with the directive in its environment, mirroring runtime (set on the line that
+# continues, with a trailing backslash, into the `caddy validate` invocation).
+grep -Eq 'TASKFLOW_TLS_DIRECTIVE="\$\{TASKFLOW_TLS_DIRECTIVE:-\}" *\\$' "$fb"; check "first-boot passes TASKFLOW_TLS_DIRECTIVE into 'caddy validate'" "$?"
+# The Caddyfile actually consumes the directive placeholder.
+grep -Eq '\{\$TASKFLOW_TLS_DIRECTIVE\}' "$bdir/infra/aws/Caddyfile"; check "Caddyfile references {\$TASKFLOW_TLS_DIRECTIVE}" "$?"
+
+# ── Case 9: optional SMTP config flows from stack params into the runtime env ────────────────────
+# The SmtpUrl/MailFrom CloudFormation parameters arrive as TASKFLOW_SMTP_URL/TASKFLOW_MAIL_FROM in
+# instance.env; first-boot writes SMTP_URL/MAIL_FROM into the compose --env-file only when set, so a
+# blank parameter leaves the compose default (the bundled Mailpit inbox) in place.
+echo "[9] optional SMTP config passthrough"
+# The template threads both params into instance.env.
+grep -Eq "TASKFLOW_SMTP_URL='\\\$\{SmtpUrl\}'" "$template"; check "template writes TASKFLOW_SMTP_URL into instance.env" "$?"
+grep -Eq "TASKFLOW_MAIL_FROM='\\\$\{MailFrom\}'" "$template"; check "template writes TASKFLOW_MAIL_FROM into instance.env" "$?"
+# first-boot renders SMTP_URL/MAIL_FROM only when the corresponding value is non-empty.
+grep -Eq '\[ -n "\$\{TASKFLOW_SMTP_URL:-\}" \] && echo "SMTP_URL=' "$fb"; check "first-boot writes SMTP_URL only when configured" "$?"
+grep -Eq '\[ -n "\$\{TASKFLOW_MAIL_FROM:-\}" \] && echo "MAIL_FROM=' "$fb"; check "first-boot writes MAIL_FROM only when configured" "$?"
 
 echo "== $pass passed, $fail failed =="
 [ "$fail" = 0 ] && exit 0 || exit 1

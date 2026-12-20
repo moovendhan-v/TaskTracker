@@ -1235,6 +1235,11 @@ type DashboardWeekFlow {
   weekStart: String!
 }
 
+"""
+A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
+"""
+scalar DateTime
+
 input DecideLeaveInput {
   decision: LeaveDecision!
   note: String
@@ -1245,6 +1250,15 @@ type Department {
   id: ID!
   memberCount: Int!
   name: String!
+}
+
+type DepartmentRole {
+  createdAt: DateTime!
+  departmentId: ID!
+  roleId: ID!
+
+  """Name of the granted role"""
+  roleName: String!
 }
 
 enum DocKind {
@@ -2213,6 +2227,9 @@ type Mutation {
   """
   githubAppInstallUrl(workspaceId: ID!): String!
 
+  """Grant a role to a department"""
+  grantDepartmentRole(departmentId: ID!, roleId: ID!, workspaceId: ID!): [DepartmentRole!]!
+
   """Adds a template from an exported JSON file"""
   importTemplate(input: ImportTemplateInput!, workspaceId: ID!): ProjectTemplate!
 
@@ -2360,6 +2377,9 @@ type Mutation {
   """Disconnects a client at once"""
   revokeApiToken(tokenId: ID!, workspaceId: ID!): Boolean!
   revokeBugShare(shareId: ID!, workspaceId: ID!): Boolean!
+
+  """Revoke a role from a department"""
+  revokeDepartmentRole(departmentId: ID!, roleId: ID!, workspaceId: ID!): [DepartmentRole!]!
   revokeInvitation(invitationId: ID!): Invitation!
   revokeWorkspaceInvitation(invitationId: ID!, workspaceId: ID!): Invitation!
 
@@ -2384,6 +2404,9 @@ type Mutation {
 
   """Saves your layout. Fails with CONFLICT if it changed since baseVersion"""
   saveLayout(input: SaveLayoutInput!, workspaceId: ID!): DashboardLayout!
+
+  """Replace the office floor. Needs workspace.manage."""
+  saveOfficeFloor(workspaceId: ID!, zones: [OfficeZoneInput!]!): [OfficeZone!]!
 
   """Creates (no caseId) or updates a test case"""
   saveQaCase(caseId: ID, input: SaveQaCaseInput!, spaceId: ID!, workspaceId: ID!): QaCase!
@@ -2644,6 +2667,31 @@ type OfficePerson {
   x: Int!
   y: Int!
   zoneId: String
+}
+
+"""A room on the office floor"""
+type OfficeZone {
+  h: Int!
+  id: ID!
+
+  """desks, focus, lounge, meeting"""
+  kind: String!
+  name: String!
+  w: Int!
+
+  """Top-left tile and size, in tiles"""
+  x: Int!
+  y: Int!
+}
+
+input OfficeZoneInput {
+  h: Int!
+  id: ID!
+  kind: String!
+  name: String!
+  w: Int!
+  x: Int!
+  y: Int!
 }
 
 """A group of workspaces run together (A3)"""
@@ -3103,6 +3151,9 @@ type Query {
     spaceId: ID
     workspaceId: ID!
   ): [NamedDashboard!]!
+
+  """Roles granted to a department (inherited by its members)"""
+  departmentRoles(departmentId: ID!, workspaceId: ID!): [DepartmentRole!]!
   departments(workspaceId: ID!): [Department!]!
 
   """The built-in starters, then this workspace’s saved templates"""
@@ -3240,6 +3291,11 @@ type Query {
     workspaceId: ID!
   ): NotificationPage!
   office(workspaceId: ID!): Office!
+
+  """
+  The workspace's office floor (its rooms); the built-in default until it's customized
+  """
+  officeFloor(workspaceId: ID!): [OfficeZone!]!
   organization(organizationId: ID!): Organization!
 
   """Latest organization activity; owners and admins only"""
@@ -4015,6 +4071,9 @@ type Task {
   dueDate: String
   estimateMinutes: Int
   id: ID!
+
+  """True when at least one task that blocks this one is still unfinished"""
+  isBlocked: Boolean!
   listId: ID!
 
   """

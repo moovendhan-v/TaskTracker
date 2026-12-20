@@ -173,6 +173,33 @@ describe('TasksService', () => {
     await expect(service.addRelation(actor, WORKSPACE, a.id, b.id, 'blocks')).rejects.toThrow(/already related/);
   });
 
+  it('rejects a blocking link that would make a loop', async () => {
+    const a = await service.create(actor, accessWith('task.create'), LIST, { title: 'A' });
+    const b = await service.create(actor, accessWith('task.create'), LIST, { title: 'B' });
+    const c = await service.create(actor, accessWith('task.create'), LIST, { title: 'C' });
+    await service.addRelation(actor, WORKSPACE, a.id, b.id, 'blocks'); // A blocks B
+    await service.addRelation(actor, WORKSPACE, b.id, c.id, 'blocks'); // B blocks C
+    await expect(service.addRelation(actor, WORKSPACE, c.id, a.id, 'blocks')).rejects.toThrow(/loop/); // C blocks A → cycle
+    // A non-blocking relation is free to form any shape.
+    await expect(service.addRelation(actor, WORKSPACE, c.id, a.id, 'relates')).resolves.toBeDefined();
+  });
+
+  it("won't mark a task done while an unfinished task blocks it, and flags it as blocked", async () => {
+    const blocker = await service.create(actor, accessWith('task.create'), LIST, { title: 'Blocker' });
+    const target = await service.create(actor, accessWith('task.create'), LIST, { title: 'Target' });
+    await service.addRelation(actor, WORKSPACE, blocker.id, target.id, 'blocks'); // blocker blocks target
+
+    expect(await service.get(WORKSPACE, target.id)).toMatchObject({ isBlocked: true });
+    expect(await service.get(WORKSPACE, blocker.id)).toMatchObject({ isBlocked: false });
+    await expect(service.update(actor, accessWith('task.update'), target.id, { statusId: 's-done' })).rejects.toThrow(/Blocked by #\d/);
+
+    // Finish the blocker, and the target can be completed and is no longer blocked.
+    await service.update(actor, accessWith('task.update'), blocker.id, { statusId: 's-done' });
+    expect(await service.get(WORKSPACE, target.id)).toMatchObject({ isBlocked: false });
+    const done = await service.update(actor, accessWith('task.update'), target.id, { statusId: 's-done' });
+    expect(done.completedAt).not.toBeNull();
+  });
+
   it('does not find a task through another workspace', async () => {
     const task = await service.create(actor, accessWith('task.create'), LIST, { title: 'Private' });
     await expect(service.get(OTHER_WORKSPACE, task.id)).rejects.toBeInstanceOf(DomainError);

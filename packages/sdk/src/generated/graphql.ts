@@ -584,6 +584,16 @@ export type NotifyAudience =
   | 'creator'
   | 'watchers';
 
+export type OfficeZoneInput = {
+  h: number;
+  id: string;
+  kind: string;
+  name: string;
+  w: number;
+  x: number;
+  y: number;
+};
+
 export type OrganizationSsoInput = {
   clientId: string;
   clientSecret: string;
@@ -1929,6 +1939,23 @@ export type OfficeMeetingRoomMutationVariables = Exact<{
 
 export type OfficeMeetingRoomMutation = { officeMeetingRoom: string };
 
+export type OfficeZoneFieldsFragment = { id: string, kind: string, name: string, x: number, y: number, w: number, h: number };
+
+export type OfficeFloorQueryVariables = Exact<{
+  workspaceId: string;
+}>;
+
+
+export type OfficeFloorQuery = { officeFloor: Array<{ id: string, kind: string, name: string, x: number, y: number, w: number, h: number }> };
+
+export type SaveOfficeFloorMutationVariables = Exact<{
+  workspaceId: string;
+  zones: Array<OfficeZoneInput> | OfficeZoneInput;
+}>;
+
+
+export type SaveOfficeFloorMutation = { saveOfficeFloor: Array<{ id: string, kind: string, name: string, x: number, y: number, w: number, h: number }> };
+
 export type ExportChatChannelMutationVariables = Exact<{
   workspaceId: string;
   channelId: string;
@@ -2143,7 +2170,7 @@ export type FolderFieldsFragment = { id: string, spaceId: string, parentId: stri
 
 export type TaskStatusFieldsFragment = { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null };
 
-export type TaskFieldsFragment = { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null };
+export type TaskFieldsFragment = { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, isBlocked: boolean, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null };
 
 export type CustomFieldFieldsFragment = { id: string, spaceId: string | null, entity: CustomFieldEntity, name: string, type: CustomFieldType, required: boolean, position: number, options: Array<{ id: string, label: string, color: string | null }> };
 
@@ -3501,7 +3528,7 @@ export type SearchTasksQueryVariables = Exact<{
 }>;
 
 
-export type SearchTasksQuery = { searchTasks: { page: number, pageSize: number, total: number, items: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null }> } };
+export type SearchTasksQuery = { searchTasks: { page: number, pageSize: number, total: number, items: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, isBlocked: boolean, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null }> } };
 
 export type SearchMembersQueryVariables = Exact<{
   workspaceId: string;
@@ -3550,6 +3577,34 @@ export type DeleteRoleMutationVariables = Exact<{
 
 
 export type DeleteRoleMutation = { deleteRole: boolean };
+
+export type DepartmentRoleFieldsFragment = { departmentId: string, roleId: string, roleName: string, createdAt: unknown };
+
+export type DepartmentRolesQueryVariables = Exact<{
+  workspaceId: string;
+  departmentId: string;
+}>;
+
+
+export type DepartmentRolesQuery = { departmentRoles: Array<{ departmentId: string, roleId: string, roleName: string, createdAt: unknown }> };
+
+export type GrantDepartmentRoleMutationVariables = Exact<{
+  workspaceId: string;
+  departmentId: string;
+  roleId: string;
+}>;
+
+
+export type GrantDepartmentRoleMutation = { grantDepartmentRole: Array<{ departmentId: string, roleId: string, roleName: string, createdAt: unknown }> };
+
+export type RevokeDepartmentRoleMutationVariables = Exact<{
+  workspaceId: string;
+  departmentId: string;
+  roleId: string;
+}>;
+
+
+export type RevokeDepartmentRoleMutation = { revokeDepartmentRole: Array<{ departmentId: string, roleId: string, roleName: string, createdAt: unknown }> };
 
 export type SetupStatusQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -3727,7 +3782,7 @@ export type TaskQueryVariables = Exact<{
 }>;
 
 
-export type TaskQuery = { task: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
+export type TaskQuery = { task: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, isBlocked: boolean, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
 
 export type SprintTasksQueryVariables = Exact<{
   workspaceId: string;
@@ -3735,7 +3790,7 @@ export type SprintTasksQueryVariables = Exact<{
 }>;
 
 
-export type SprintTasksQuery = { sprintTasks: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null }> };
+export type SprintTasksQuery = { sprintTasks: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, isBlocked: boolean, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null }> };
 
 export type BacklogQueryVariables = Exact<{
   workspaceId: string;
@@ -3743,7 +3798,7 @@ export type BacklogQueryVariables = Exact<{
 }>;
 
 
-export type BacklogQuery = { backlog: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null }> };
+export type BacklogQuery = { backlog: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, isBlocked: boolean, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null }> };
 
 export type CreateTaskMutationVariables = Exact<{
   workspaceId: string;
@@ -3752,7 +3807,7 @@ export type CreateTaskMutationVariables = Exact<{
 }>;
 
 
-export type CreateTaskMutation = { createTask: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
+export type CreateTaskMutation = { createTask: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, isBlocked: boolean, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
 
 export type CreateTaskInSpaceMutationVariables = Exact<{
   workspaceId: string;
@@ -3761,7 +3816,7 @@ export type CreateTaskInSpaceMutationVariables = Exact<{
 }>;
 
 
-export type CreateTaskInSpaceMutation = { createTaskInSpace: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
+export type CreateTaskInSpaceMutation = { createTaskInSpace: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, isBlocked: boolean, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
 
 export type UpdateTaskMutationVariables = Exact<{
   workspaceId: string;
@@ -3770,7 +3825,7 @@ export type UpdateTaskMutationVariables = Exact<{
 }>;
 
 
-export type UpdateTaskMutation = { updateTask: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
+export type UpdateTaskMutation = { updateTask: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, isBlocked: boolean, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
 
 export type DeleteTaskMutationVariables = Exact<{
   workspaceId: string;
@@ -3786,7 +3841,7 @@ export type TaskByNumberQueryVariables = Exact<{
 }>;
 
 
-export type TaskByNumberQuery = { taskByNumber: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
+export type TaskByNumberQuery = { taskByNumber: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, isBlocked: boolean, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
 
 export type SubtasksQueryVariables = Exact<{
   workspaceId: string;
@@ -3794,7 +3849,7 @@ export type SubtasksQueryVariables = Exact<{
 }>;
 
 
-export type SubtasksQuery = { subtasks: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null }> };
+export type SubtasksQuery = { subtasks: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, isBlocked: boolean, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null }> };
 
 export type TaskRelationsQueryVariables = Exact<{
   workspaceId: string;
@@ -3857,7 +3912,7 @@ export type RelocateTaskMutationVariables = Exact<{
 }>;
 
 
-export type RelocateTaskMutation = { relocateTask: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
+export type RelocateTaskMutation = { relocateTask: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, isBlocked: boolean, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
 
 export type TemplateFieldsFragment = { id: string, name: string, description: string, category: TemplateCategory, builtIn: boolean, icon: IconKey | null, color: string, content: Record<string, unknown>, createdAt: string | null, counts: { statuses: number, customFields: number, folders: number, lists: number, tasks: number, docs: number, automations: number } };
 
@@ -4324,6 +4379,17 @@ export const OfficePersonFieldsFragmentDoc = new TypedDocumentString(`
   zoneId
 }
     `, {"fragmentName":"OfficePersonFields"}) as unknown as TypedDocumentString<OfficePersonFieldsFragment, unknown>;
+export const OfficeZoneFieldsFragmentDoc = new TypedDocumentString(`
+    fragment OfficeZoneFields on OfficeZone {
+  id
+  kind
+  name
+  x
+  y
+  w
+  h
+}
+    `, {"fragmentName":"OfficeZoneFields"}) as unknown as TypedDocumentString<OfficeZoneFieldsFragment, unknown>;
 export const CurrentUserFieldsFragmentDoc = new TypedDocumentString(`
     fragment CurrentUserFields on CurrentUser {
   id
@@ -4475,6 +4541,7 @@ export const TaskFieldsFragmentDoc = new TypedDocumentString(`
   storyPoints
   progress
   subtaskCount
+  isBlocked
   pullRequests {
     open
     merged
@@ -5028,6 +5095,14 @@ export const QaPlanCaseFieldsFragmentDoc = new TypedDocumentString(`
   runs
 }
     `, {"fragmentName":"QaPlanCaseFields"}) as unknown as TypedDocumentString<QaPlanCaseFieldsFragment, unknown>;
+export const DepartmentRoleFieldsFragmentDoc = new TypedDocumentString(`
+    fragment DepartmentRoleFields on DepartmentRole {
+  departmentId
+  roleId
+  roleName
+  createdAt
+}
+    `, {"fragmentName":"DepartmentRoleFields"}) as unknown as TypedDocumentString<DepartmentRoleFieldsFragment, unknown>;
 export const TemplateFieldsFragmentDoc = new TypedDocumentString(`
     fragment TemplateFields on ProjectTemplate {
   id
@@ -7084,6 +7159,36 @@ export const OfficeMeetingRoomDocument = new TypedDocumentString(`
   officeMeetingRoom(workspaceId: $workspaceId, zoneId: $zoneId)
 }
     `) as unknown as TypedDocumentString<OfficeMeetingRoomMutation, OfficeMeetingRoomMutationVariables>;
+export const OfficeFloorDocument = new TypedDocumentString(`
+    query OfficeFloor($workspaceId: ID!) {
+  officeFloor(workspaceId: $workspaceId) {
+    ...OfficeZoneFields
+  }
+}
+    fragment OfficeZoneFields on OfficeZone {
+  id
+  kind
+  name
+  x
+  y
+  w
+  h
+}`) as unknown as TypedDocumentString<OfficeFloorQuery, OfficeFloorQueryVariables>;
+export const SaveOfficeFloorDocument = new TypedDocumentString(`
+    mutation SaveOfficeFloor($workspaceId: ID!, $zones: [OfficeZoneInput!]!) {
+  saveOfficeFloor(workspaceId: $workspaceId, zones: $zones) {
+    ...OfficeZoneFields
+  }
+}
+    fragment OfficeZoneFields on OfficeZone {
+  id
+  kind
+  name
+  x
+  y
+  w
+  h
+}`) as unknown as TypedDocumentString<SaveOfficeFloorMutation, SaveOfficeFloorMutationVariables>;
 export const ExportChatChannelDocument = new TypedDocumentString(`
     mutation ExportChatChannel($workspaceId: ID!, $channelId: ID!, $format: String!) {
   exportChatChannel(
@@ -10564,6 +10669,7 @@ fragment TaskFields on Task {
   storyPoints
   progress
   subtaskCount
+  isBlocked
   pullRequests {
     open
     merged
@@ -10731,6 +10837,50 @@ export const DeleteRoleDocument = new TypedDocumentString(`
   deleteRole(workspaceId: $workspaceId, roleId: $roleId)
 }
     `) as unknown as TypedDocumentString<DeleteRoleMutation, DeleteRoleMutationVariables>;
+export const DepartmentRolesDocument = new TypedDocumentString(`
+    query DepartmentRoles($workspaceId: ID!, $departmentId: ID!) {
+  departmentRoles(workspaceId: $workspaceId, departmentId: $departmentId) {
+    ...DepartmentRoleFields
+  }
+}
+    fragment DepartmentRoleFields on DepartmentRole {
+  departmentId
+  roleId
+  roleName
+  createdAt
+}`) as unknown as TypedDocumentString<DepartmentRolesQuery, DepartmentRolesQueryVariables>;
+export const GrantDepartmentRoleDocument = new TypedDocumentString(`
+    mutation GrantDepartmentRole($workspaceId: ID!, $departmentId: ID!, $roleId: ID!) {
+  grantDepartmentRole(
+    workspaceId: $workspaceId
+    departmentId: $departmentId
+    roleId: $roleId
+  ) {
+    ...DepartmentRoleFields
+  }
+}
+    fragment DepartmentRoleFields on DepartmentRole {
+  departmentId
+  roleId
+  roleName
+  createdAt
+}`) as unknown as TypedDocumentString<GrantDepartmentRoleMutation, GrantDepartmentRoleMutationVariables>;
+export const RevokeDepartmentRoleDocument = new TypedDocumentString(`
+    mutation RevokeDepartmentRole($workspaceId: ID!, $departmentId: ID!, $roleId: ID!) {
+  revokeDepartmentRole(
+    workspaceId: $workspaceId
+    departmentId: $departmentId
+    roleId: $roleId
+  ) {
+    ...DepartmentRoleFields
+  }
+}
+    fragment DepartmentRoleFields on DepartmentRole {
+  departmentId
+  roleId
+  roleName
+  createdAt
+}`) as unknown as TypedDocumentString<RevokeDepartmentRoleMutation, RevokeDepartmentRoleMutationVariables>;
 export const SetupStatusDocument = new TypedDocumentString(`
     query SetupStatus {
   setupStatus {
@@ -11150,6 +11300,7 @@ fragment TaskFields on Task {
   storyPoints
   progress
   subtaskCount
+  isBlocked
   pullRequests {
     open
     merged
@@ -11201,6 +11352,7 @@ fragment TaskFields on Task {
   storyPoints
   progress
   subtaskCount
+  isBlocked
   pullRequests {
     open
     merged
@@ -11252,6 +11404,7 @@ fragment TaskFields on Task {
   storyPoints
   progress
   subtaskCount
+  isBlocked
   pullRequests {
     open
     merged
@@ -11303,6 +11456,7 @@ fragment TaskFields on Task {
   storyPoints
   progress
   subtaskCount
+  isBlocked
   pullRequests {
     open
     merged
@@ -11354,6 +11508,7 @@ fragment TaskFields on Task {
   storyPoints
   progress
   subtaskCount
+  isBlocked
   pullRequests {
     open
     merged
@@ -11405,6 +11560,7 @@ fragment TaskFields on Task {
   storyPoints
   progress
   subtaskCount
+  isBlocked
   pullRequests {
     open
     merged
@@ -11461,6 +11617,7 @@ fragment TaskFields on Task {
   storyPoints
   progress
   subtaskCount
+  isBlocked
   pullRequests {
     open
     merged
@@ -11512,6 +11669,7 @@ fragment TaskFields on Task {
   storyPoints
   progress
   subtaskCount
+  isBlocked
   pullRequests {
     open
     merged
@@ -11638,6 +11796,7 @@ fragment TaskFields on Task {
   storyPoints
   progress
   subtaskCount
+  isBlocked
   pullRequests {
     open
     merged

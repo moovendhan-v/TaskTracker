@@ -58,6 +58,8 @@ import { RevokeRuntimeMigrationsTable1730170000000 } from './1730170000000-revok
 import { AgentMarking1730220000000 } from './1730220000000-agent-marking.js';
 import { HrPerOrganization1730240000000 } from './1730240000000-hr-per-organization.js';
 import { PlatformSettings1730250000000 } from './1730250000000-platform-settings.js';
+import { OfficeFloor1730280000000 } from './1730280000000-office-floor.js';
+import { DepartmentRoles1730290000000 } from './1730290000000-department-roles.js';
 import { OrganizationFirst1730230000000 } from './1730230000000-organization-first.js';
 import { QaTestManagement1730210000000 } from './1730210000000-qa-test-management.js';
 import { BugIntakeShares1730200000000 } from './1730200000000-bug-intake-shares.js';
@@ -150,4 +152,6 @@ export const MIGRATIONS = [
   PlatformSettings1730250000000,
   TaskExceptions1730260000000,
   BugRelease1730270000000,
+  OfficeFloor1730280000000,
+  DepartmentRoles1730290000000,
 ];

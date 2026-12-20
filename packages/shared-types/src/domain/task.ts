@@ -33,6 +33,31 @@ export type TaskType = (typeof TASK_TYPES)[number];
 export const TASK_RELATION_KINDS = ['relates', 'blocks', 'duplicates'] as const;
 export type TaskRelationKind = (typeof TASK_RELATION_KINDS)[number];
 
+/**
+ * Would adding a "from blocks to" edge create a loop in the blocking graph? True when `from` is
+ * the same task, or is already reachable by following existing blocks edges out of `to` — adding
+ * the new edge would then close a cycle. Edges are {from, to} meaning "from blocks to".
+ */
+export function wouldCreateBlockCycle(edges: readonly { from: string; to: string }[], from: string, to: string): boolean {
+  if (from === to) return true;
+  const out = new Map<string, string[]>();
+  for (const edge of edges) {
+    const list = out.get(edge.from);
+    if (list) list.push(edge.to);
+    else out.set(edge.from, [edge.to]);
+  }
+  const seen = new Set<string>();
+  const stack = [to];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (node === from) return true;
+    if (seen.has(node)) continue;
+    seen.add(node);
+    for (const next of out.get(node) ?? []) stack.push(next);
+  }
+  return false;
+}
+
 export const TASK_TITLE_MAX = 200;
 export const TASK_DESCRIPTION_MAX = 10_000;
 /** Subtasks can nest this deep below a top-level task. */

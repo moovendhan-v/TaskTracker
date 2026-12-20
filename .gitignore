@@ -27,3 +27,6 @@ infra/docker/docker-compose.dev.override.yml
 
 # Private keys (e.g. a GitHub App .pem)
 *.pem
+
+# Demo recorder output (saved session, per-scene clips, final video, QA frames)
+apps/web/demo/out/

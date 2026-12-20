@@ -10,7 +10,7 @@ import {
   type OfficeStatus,
   type OfficeZoneKind,
 } from '@taskflow/shared-types';
-import { ArmchairIcon, HeadphonesIcon, MessagesSquareIcon } from 'lucide-react';
+import { ArmchairIcon, HeadphonesIcon, MessagesSquareIcon, PencilRulerIcon } from 'lucide-react';
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { PageHeader } from '@/components/common/page-header';
 import { UserAvatar } from '@/components/common/user-avatar';
@@ -20,7 +20,9 @@ import { useCurrentUser } from '@/core/auth/use-current-user';
 import { cn } from '@/lib/cn';
 import { queryKeys } from '@/lib/query-keys';
 import { useCall } from '@/modules/chat';
+import { usePermissions } from '@/modules/workspaces';
 import { officeApi } from '../api/office.api';
+import { OfficeFloorEditor } from '../components/office-floor-editor';
 
 /** One tile, in pixels. */
 const TILE = 36;
@@ -51,8 +53,12 @@ export function OfficePage({ workspaceId }: { workspaceId: string }) {
   const navigate = useNavigate();
   const key = [...queryKeys.workspace(workspaceId), 'office'] as const;
   const office = useQuery({ queryKey: key, queryFn: () => officeApi.get(workspaceId), refetchInterval: 60_000 });
+  const floor = useQuery({ queryKey: [...key, 'floor'], queryFn: () => officeApi.floor(workspaceId) });
+  const zones = floor.data ?? OFFICE_ZONES;
+  const { can } = usePermissions(workspaceId);
   const { data: me } = useCurrentUser();
   const [view, setView] = useState<View>('flat');
+  const [editing, setEditing] = useState(false);
   const openLobby = useCall((state) => state.openLobby);
   const people = office.data ?? [];
   const mine = people.find((person) => person.userId === me?.id);
@@ -113,7 +119,7 @@ export function OfficePage({ workspaceId }: { workspaceId: string }) {
     event.preventDefault();
     walk(mine.x + delta[0], mine.y + delta[1]);
   };
-  const myZone = OFFICE_ZONES.find((zone) => zone.id === mine?.zoneId);
+  const myZone = zones.find((zone) => zone.id === mine?.zoneId);
   const here = people.filter((person) => person.status !== 'offline');
 
   return (
@@ -139,6 +145,11 @@ export function OfficePage({ workspaceId }: { workspaceId: string }) {
                 ))}
               </select>
             </label>
+            {can('workspace.manage') ? (
+              <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>
+                <PencilRulerIcon /> Edit layout
+              </Button>
+            ) : null}
             <div role="group" aria-label="Floor view" className="flex rounded-md border p-0.5">
               {(['flat', 'isometric'] as const).map((option) => (
                 <button
@@ -194,7 +205,7 @@ export function OfficePage({ workspaceId }: { workspaceId: string }) {
               >
                 {/* Walls */}
                 <div aria-hidden className="pointer-events-none absolute inset-0 rounded-xl border-[6px] border-border" />
-                {OFFICE_ZONES.map((zone) => (
+                {zones.map((zone) => (
                   <div
                     key={zone.id}
                     className={cn('pointer-events-none absolute rounded-lg border-2 border-dashed', ZONE_STYLE[zone.kind])}
@@ -246,7 +257,7 @@ export function OfficePage({ workspaceId }: { workspaceId: string }) {
                     <li key={person.userId} className="flex items-center gap-2 text-sm">
                       <UserAvatar name={person.name} className="size-6 text-[9px]" />
                       <span className="min-w-0 flex-1 truncate">{person.name}</span>
-                      <span className="truncate text-xs text-muted-foreground">{OFFICE_ZONES.find((zone) => zone.id === person.zoneId)?.name ?? ''}</span>
+                      <span className="truncate text-xs text-muted-foreground">{zones.find((zone) => zone.id === person.zoneId)?.name ?? ''}</span>
                     </li>
                   ))}
                 </ul>
@@ -255,6 +266,7 @@ export function OfficePage({ workspaceId }: { workspaceId: string }) {
           })}
         </aside>
       </div>
+      {editing ? <OfficeFloorEditor workspaceId={workspaceId} zones={[...zones]} onClose={() => setEditing(false)} /> : null}
     </div>
   );
 }

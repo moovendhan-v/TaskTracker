@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn';
 import { isOverdue } from '@/lib/dates';
 import { formatNumericDate } from '@/lib/periods';
 import { useMemberName } from '@/modules/members';
+import { BlockedBadge } from '../shared/blocked-badge';
 import { PriorityIcon } from '../shared/priority-picker';
 import { TypeBadge } from '../shared/type-badge';
 
@@ -40,6 +41,7 @@ export function TaskCard({ workspaceId, task, context, draggable, onOpen, onDrop
         <TypeBadge type={task.type} />
         <span className="tabular-nums">#{task.number}</span>
         {context ? <span className="truncate">· {context}</span> : null}
+        {task.isBlocked && !closed ? <BlockedBadge /> : null}
       </div>
       <button
         type="button"

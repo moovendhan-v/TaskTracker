@@ -38,8 +38,15 @@ export class TypeOrmMembershipReader extends MembershipReader {
         [workspaceId, userId],
       )) as { permission: string; space_id: string | null }[];
       const running = grants.filter((grant) => (PERMISSIONS as readonly string[]).includes(grant.permission)).map((grant) => ({ permission: grant.permission as Permission, spaceId: grant.space_id }));
-      // Row-level security lets a user read the role and policies they hold, nothing else.
-      const access = await this.roleAccess.forRoleWithGrants(workspaceId, membership.roleId, running);
+      // Roles granted to the caller's department(s) are inherited (group access). In user scope,
+      // row-level security returns only the department_role rows of departments the caller belongs to.
+      const departmentGrants = (await this.transactional.manager.query(
+        `SELECT role_id FROM department_role WHERE workspace_id = $1 LIMIT 100`,
+        [workspaceId],
+      )) as { role_id: string }[];
+      // Row-level security lets a user read the roles and policies they hold (their own plus their
+      // department's), nothing else.
+      const access = await this.roleAccess.forRolesWithGrants(workspaceId, [membership.roleId, ...departmentGrants.map((row) => row.role_id)], running);
       if (!access) return null;
       // Members can read their own workspace's row; the requirement is applied per request in AccessService.
       // The workspace's own rule and its organization's (A3), whichever is stricter. Members can read

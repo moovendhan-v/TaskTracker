@@ -15,6 +15,10 @@ export abstract class TaskRelationRepository {
   /** Returns null when the same relation already exists. */
   abstract create(relation: Omit<TaskRelation, 'id' | 'createdAt'>): Promise<TaskRelation | null>;
   abstract delete(workspaceId: string, relationId: string): Promise<void>;
+  /** For each of the given tasks, the "blocks" relations pointing at it: {taskId, blockerTaskId}. */
+  abstract incomingBlocks(workspaceId: string, taskIds: readonly string[]): Promise<{ taskId: string; blockerTaskId: string }[]>;
+  /** Every "blocks" edge in the workspace as {from, to} ("from blocks to"), for cycle checks. */
+  abstract blockEdges(workspaceId: string): Promise<{ from: string; to: string }[]>;
 }
 
 export abstract class TaskActivityRepository {

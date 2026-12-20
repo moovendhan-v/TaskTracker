@@ -1,8 +1,17 @@
-# Automatic HTTPS for the TaskFlow appliance. Caddy obtains and renews a Let's Encrypt
-# certificate for the configured domain and reverse-proxies to the web container, which listens
-# on loopback only. The domain comes from the TASKFLOW_DOMAIN environment variable, set by
-# first-boot.sh. A real domain must point at this instance's public IP for a certificate to issue.
+# HTTPS for the TaskFlow appliance. Caddy terminates TLS and reverse-proxies to the web container,
+# which listens on loopback only. The domain comes from the TASKFLOW_DOMAIN environment variable,
+# set by first-boot.sh.
+#
+# TASKFLOW_TLS_DIRECTIVE (also set by first-boot.sh) selects how the certificate is obtained:
+#   - empty  -> Caddy's default automatic HTTPS (Let's Encrypt). Needs a real domain pointed at this
+#               instance's public IP; used when DomainName is configured on the stack.
+#   - "tls internal" -> Caddy's internal self-signed CA. Used when no domain is configured, because
+#               Let's Encrypt refuses to issue for the default *.compute.amazonaws.com hostname. The
+#               browser shows a one-time "not trusted" warning, but HTTPS works out of the box and
+#               Secure cookies (sign-in) function. An empty/unset value expands to a blank line that
+#               Caddy ignores, so the default ACME path is preserved.
 {$TASKFLOW_DOMAIN} {
 	encode zstd gzip
+	{$TASKFLOW_TLS_DIRECTIVE}
 	reverse_proxy 127.0.0.1:8080
 }
