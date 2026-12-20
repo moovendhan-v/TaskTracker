@@ -69,19 +69,19 @@ describe('validateOfficeZones', () => {
 
   it('rejects rooms off the floor, overlaps, bad ids and duplicate ids', () => {
     const offFloor = clone();
-    offFloor[1] = { ...offFloor[1], x: 20, w: 6 }; // 20 + 6 = 26 > 24 - 1
+    offFloor[1] = { ...offFloor[1]!, x: 20, w: 6 }; // 20 + 6 = 26 > 24 - 1
     expect(validateOfficeZones(offFloor)).toMatch(/outside the floor/);
 
     const overlap = clone();
-    overlap[1] = { ...overlap[1], x: 3, y: 3 }; // sits on top of desks
+    overlap[1] = { ...overlap[1]!, x: 3, y: 3 }; // sits on top of desks
     expect(validateOfficeZones(overlap)).toMatch(/overlap/);
 
     const badId = clone();
-    badId[1] = { ...badId[1], id: 'Aurora Room' };
+    badId[1] = { ...badId[1]!, id: 'Aurora Room' };
     expect(validateOfficeZones(badId)).toMatch(/id of lowercase/);
 
     const dupe = clone();
-    dupe[1] = { ...dupe[1], id: 'desks' };
+    dupe[1] = { ...dupe[1]!, id: 'desks' };
     expect(validateOfficeZones(dupe)).toMatch(/share the id/);
   });
 
