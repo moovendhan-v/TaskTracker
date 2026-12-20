@@ -34,6 +34,7 @@ export interface TabDescription {
 const PAGES: Record<string, Omit<TabDescription, 'entity'>> = {
   '': { label: 'Home', icon: HomeIcon },
   '/inbox': { label: 'Inbox', icon: InboxIcon },
+  '/business-calendar': { label: 'Business calendar', icon: CalendarCheckIcon },
   '/architecture-atlas': { label: 'Architecture Atlas', icon: NetworkIcon },
   '/docs': { label: 'Docs', icon: FileTextIcon },
   '/chat': { label: 'Chat', icon: MessagesSquareIcon },

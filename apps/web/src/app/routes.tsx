@@ -1,3 +1,4 @@
+import { BusinessCalendarPage } from '@/modules/business-calendar/business-calendar-page';
 import { ArchitectureAtlasPage } from '@/modules/architecture-atlas/architecture-atlas-page';
 import { CompanyBrainPage } from '@/modules/company-brain/company-brain-page';
 import { PullQueuePage, EnvironmentMapPage } from '@/modules/integrations';
@@ -418,6 +419,7 @@ const approvalsRoute = workspacePage('/people/approvals', ApprovalsPage);
 const leaveTypesRoute = workspacePage('/people/leave-types', LeaveTypesPage);
 const auditLogRoute = workspacePage('/audit-log', WorkspaceAuditLogPage);
 const inboxRoute = workspacePage('/inbox', InboxPage);
+const businessCalendarRoute = workspacePage('/business-calendar', BusinessCalendarPage);
 const atlasRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: '/architecture-atlas',
@@ -529,6 +531,7 @@ const routeTree = rootRoute.addChildren([
       listRoute,
       projectRoute,
       projectIndexRoute,
+      businessCalendarRoute,
       atlasRoute,
       companyBrainRoute,
       pullQueueRoute, environmentMapRoute, bugTriageRoute,
