@@ -9,6 +9,7 @@ import {
   HomeIcon,
   InboxIcon,
   ListIcon,
+  NetworkIcon,
   MessagesSquareIcon,
   PaletteIcon,
   PalmtreeIcon,
@@ -33,6 +34,7 @@ export interface TabDescription {
 const PAGES: Record<string, Omit<TabDescription, 'entity'>> = {
   '': { label: 'Home', icon: HomeIcon },
   '/inbox': { label: 'Inbox', icon: InboxIcon },
+  '/architecture-atlas': { label: 'Architecture Atlas', icon: NetworkIcon },
   '/docs': { label: 'Docs', icon: FileTextIcon },
   '/chat': { label: 'Chat', icon: MessagesSquareIcon },
   '/office': { label: 'Office', icon: ArmchairIcon },
