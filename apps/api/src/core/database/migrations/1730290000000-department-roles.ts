@@ -17,8 +17,8 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * able to read their own HR profile and their department's grants, so two
  * own-row SELECT policies are added (both expose only the caller's own rows).
  */
-export class DepartmentRoles1730270000000 implements MigrationInterface {
-  name = 'DepartmentRoles1730270000000';
+export class DepartmentRoles1730290000000 implements MigrationInterface {
+  name = 'DepartmentRoles1730290000000';
 
   async up(queryRunner: QueryRunner): Promise<void> {
     const q = (sql: string) => queryRunner.query(sql);

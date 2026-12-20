@@ -2,6 +2,9 @@ import { cn } from '@/lib/cn';
 import { useRouterState } from '@tanstack/react-router';
 import {
   Building2Icon,
+  BrainCircuitIcon,
+  NetworkIcon,
+  GitPullRequestIcon, BugIcon, LayersIcon,
   CalendarCheckIcon,
   CheckSquareIcon,
   ClipboardCheckIcon,
@@ -32,12 +35,17 @@ import { usePermissions } from '@/modules/workspaces';
 
 const TITLES: [RegExp, string][] = [
   [/\/p\//, 'Projects'],
+  [/\/business-calendar/, 'Business calendar'],
+  [/\/architecture-atlas/, 'Architecture Atlas'],
+  [/\/company-brain/, 'Company brain'],
+  [/\/pull-requests/, 'Pull request queue'], [/\/environments/, 'Environment map'], [/\/bug-triage/, 'Bug triage'],
   [/\/my-tasks/, 'My tasks'],
   [/\/daily-log/, 'Daily log'],
   [/\/timesheets/, 'Timesheets'],
   [/\/inbox/, 'Inbox'],
   [/\/chat/, 'Chat'],
   [/\/office/, 'Office'],
+  [/\/meeting-minutes/, 'Meeting minutes'],
   [/\/docs/, 'Docs'],
   [/\/people/, 'People'],
   [/\/settings|\/members|\/roles|\/audit-log/, 'Workspace'],
@@ -94,6 +102,9 @@ export function WorkspaceSidebar({ workspaceId, unread, variant = 'docked' }: { 
           Office
         </SidebarLink>
       ) : null}
+      {can('doc.view') && <SidebarLink to="/w/$workspaceId/business-calendar" params={params} icon={<CalendarCheckIcon />}>Business calendar</SidebarLink>}
+      {can('doc.view') && <SidebarLink to="/w/$workspaceId/architecture-atlas" params={params} icon={<NetworkIcon />}>Architecture Atlas</SidebarLink>}
+      <SidebarLink to="/w/$workspaceId/company-brain" params={params} icon={<BrainCircuitIcon />}>Company brain</SidebarLink>
       <SidebarLink to="/w/$workspaceId/docs" params={params} icon={<FileTextIcon />}>
         Docs
       </SidebarLink>
@@ -194,6 +205,11 @@ export function WorkspaceSidebar({ workspaceId, unread, variant = 'docked' }: { 
       </div>
       <nav aria-label="Main" className="flex-1 overflow-y-auto pb-4">
         {mainLinks}
+        {can('task.view') && <SidebarSection title="Engineering">
+          {can('integration.manage') && <SidebarLink to="/w/$workspaceId/pull-requests" params={params} icon={<GitPullRequestIcon/>}>Pull request queue</SidebarLink>}
+          <SidebarLink to="/w/$workspaceId/bug-triage" params={params} icon={<BugIcon/>}>Bug triage</SidebarLink>
+          {can('integration.manage') && <SidebarLink to="/w/$workspaceId/environments" params={params} icon={<LayersIcon/>}>Environment map</SidebarLink>}
+        </SidebarSection>}
         {preset === 'manager' ? peopleSection : null}
         {spaceTree}
         {preset === 'default' ? workspaceSection : null}

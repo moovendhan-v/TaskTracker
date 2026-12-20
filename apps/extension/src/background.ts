@@ -1,3 +1,7 @@
+import { availableDrafts, checkpoint } from './meeting-drafts.js';
+import type { CaptionLine } from './inject/meeting.js';
+import { formatTranscript } from './meeting-sites.js';
+import type { CaptionState } from './inject/meeting.js';
 import { browserName, ext, type Tab } from './browser.js';
 import { clearPending, getConnection, getPending, normalizeServer, PENDING_TTL_MS, saveConnection, savePending } from './config.js';
 import { api, NotConnectedError } from './api.js';
@@ -9,6 +13,8 @@ const FINISH_ALARM = 'finish-connect';
 const ALWAYS_ID = 'taskflow-always-capture';
 
 export type BackgroundMessage =
+  | {type:'recoverMeeting' | 'discardMeeting'; key:string}
+  | {type:'checkpointMeeting'; key:string; lines:CaptionLine[]}
   | { type: 'connect'; server: string }
   | { type: 'finishConnect' }
   | { type: 'startCapture'; tabId: number }
@@ -127,9 +133,38 @@ async function screenshot(tabId: number): Promise<string> {
   }
 }
 
+async function openTranscript(server:string, workspaceId:string, spaceId:string, transcript:string) {
+        const url = server + '/w/' + workspaceId + '/p/' + spaceId + '/meeting-minutes';
+        const tab = await ext.tabs.create({ url });
+        if (!tab.id) throw new Error('Could not open review');
+        for (let attempt = 0; attempt < 30; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+          const [delivery] = await ext.scripting.executeScript({
+            target: { tabId: tab.id }, args: [url, transcript],
+            func: ((expected: string, transcript: string) => {
+              if (location.origin + location.pathname !== expected || !document.querySelector('[data-meeting-review]')) return false;
+              return !window.dispatchEvent(new CustomEvent('taskflow:captions', { detail: transcript, cancelable: true }));
+            }) as (...args: never[]) => boolean,
+          }).catch(() => []);
+          if (delivery?.result) return {ok:true};
+        }
+        throw new Error('Open your TaskFlow workspace and retry');
+}
+
+let pendingCheckpoint = Promise.resolve();
 /** Does what the side panel asks, for the tab it's shown on (see panel-bridge.ts). */
 async function panelCall(tabId: number, call: PanelCall): Promise<unknown> {
   switch (call.name) {
+    case 'reviewMeeting': {
+        const connection = await getConnection();
+        if (!connection) throw new NotConnectedError();
+        const session = await api.session();
+        if (!session.projects.some(space => space.id === call.spaceId)) throw new Error('Choose an accessible space.');
+        const capture = await ext.tabs.sendMessage<CaptionState>(tabId,{type:'panel:captions',command:'read'});
+        if (capture.recording || !capture.lines.length) throw new Error('Stop recording first.');
+        const transcript = formatTranscript(capture.lines);
+        return openTranscript(connection.server,session.workspace.id,call.spaceId,transcript);
+      }
     case 'relay':
       return ext.tabs.sendMessage(tabId, call.request);
     case 'screenshot':
@@ -180,6 +215,26 @@ ext.runtime.onMessage.addListener((message, sender, respond) => {
   }
   const run = async () => {
     switch (typed.type) {
+      case 'checkpointMeeting': {
+        const write = pendingCheckpoint.then(() => checkpoint(typed.key,typed.lines,sender as {url?:string;tab?:Tab}));
+        pendingCheckpoint = write.catch(() => undefined);
+        await write;
+        return {ok:true};
+      }
+      case 'discardMeeting':
+      case 'recoverMeeting': {
+        const url=(sender as {url?:string}).url?.split('?')[0];
+        if (url !== ext.runtime.getURL('panel.html') && url !== ext.runtime.getURL('popup.html')) throw new Error('Not allowed');
+        const draft=(await availableDrafts(await api.session())).find(d=>d.key===typed.key);
+        if (!draft) throw new Error('Draft unavailable in this workspace.');
+        if (typed.type === 'discardMeeting') {
+          const remove=pendingCheckpoint.then(()=>ext.storage.session.remove(draft.key));
+          pendingCheckpoint=remove.catch(()=>undefined);
+          await remove;
+          return {ok:true};
+        }
+        return openTranscript(draft.server,draft.workspaceId,draft.spaceId,formatTranscript(draft.lines));
+      }
       case 'connect':
         await connect(typed.server);
         return { ok: true };

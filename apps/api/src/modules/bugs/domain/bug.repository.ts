@@ -7,6 +7,7 @@ export interface BugRecord {
   kind: BugKind;
   severity: BugSeverity;
   environment: BugEnvironment;
+  release?: string | null;
   module: string | null;
   expected: string;
   actual: string;

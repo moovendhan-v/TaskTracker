@@ -82,7 +82,7 @@ const common = {
   version,
   description,
   // No default popup: once connected, the button opens the reporter's side panel on the page.
-  action: { default_title: 'Report a bug to TaskFlow (Alt+Shift+B)' },
+  action: { default_title: 'Open TaskFlow capture (Alt+Shift+B)' },
   commands: { _execute_action: { suggested_key: { default: 'Alt+Shift+B' }, description: 'Open or close the bug reporter' } },
   // The panel is an extension page shown in a frame on the page being reported.
   web_accessible_resources: [{ resources: ['panel.html', 'panel.js', 'chunks/*', 'assets/*'], matches: ['http://*/*', 'https://*/*'] }],

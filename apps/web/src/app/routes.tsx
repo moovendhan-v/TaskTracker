@@ -1,3 +1,9 @@
+import { BusinessCalendarPage } from '@/modules/business-calendar/business-calendar-page';
+import { ArchitectureAtlasPage } from '@/modules/architecture-atlas/architecture-atlas-page';
+import { CompanyBrainPage } from '@/modules/company-brain/company-brain-page';
+import { PullQueuePage, EnvironmentMapPage } from '@/modules/integrations';
+import { BugTriagePage } from '@/modules/bugs';
+import { MeetingMinutesPage } from '@/modules/ai';
 import type { QueryClient } from '@tanstack/react-query';
 import { createRootRouteWithContext, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router';
 import { PreferencesEffects } from '@/core/preferences/preferences-effects';
@@ -260,6 +266,15 @@ const listRoute = createRoute({
   },
 });
 
+const meetingRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: '/p/$spaceId/meeting-minutes',
+  component: function SpaceMeetingMinutes() {
+    const { workspaceId, spaceId } = meetingRoute.useParams();
+    return <MeetingMinutesPage key={spaceId} workspaceId={workspaceId} spaceId={spaceId} />;
+  },
+});
+
 const projectRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: '/p/$spaceId/$view',
@@ -404,6 +419,23 @@ const approvalsRoute = workspacePage('/people/approvals', ApprovalsPage);
 const leaveTypesRoute = workspacePage('/people/leave-types', LeaveTypesPage);
 const auditLogRoute = workspacePage('/audit-log', WorkspaceAuditLogPage);
 const inboxRoute = workspacePage('/inbox', InboxPage);
+const businessCalendarRoute = workspacePage('/business-calendar', BusinessCalendarPage);
+const atlasRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: '/architecture-atlas',
+  validateSearch: (query: Record<string, unknown>): { system?: string; service?: string } => ({
+    system: typeof query.system === 'string' && UUID.test(query.system) ? query.system : undefined,
+    service: typeof query.service === 'string' && UUID.test(query.service) ? query.service : undefined,
+  }),
+  component: function AtlasRoute() {
+    const { workspaceId } = atlasRoute.useParams();
+    return <ArchitectureAtlasPage workspaceId={workspaceId} />;
+  },
+});
+const companyBrainRoute = workspacePage('/company-brain', CompanyBrainPage);
+const pullQueueRoute = workspacePage('/pull-requests', PullQueuePage);
+const environmentMapRoute = workspacePage('/environments', EnvironmentMapPage);
+const bugTriageRoute = workspacePage('/bug-triage', BugTriagePage);
 const myTasksRoute = workspacePage('/my-tasks', MyTasksPage);
 const dailyLogRoute = workspacePage('/daily-log', DailyLogPage);
 const timesheetsRoute = workspacePage('/timesheets', TimesheetsPage);
@@ -499,11 +531,16 @@ const routeTree = rootRoute.addChildren([
       listRoute,
       projectRoute,
       projectIndexRoute,
+      businessCalendarRoute,
+      atlasRoute,
+      companyBrainRoute,
+      pullQueueRoute, environmentMapRoute, bugTriageRoute,
       myTasksRoute,
       dailyLogRoute,
       timesheetsRoute,
       sprintsRoute,
       sprintBoardRoute,
+      meetingRoute,
       documentsRoute,
       documentRoute,
       chatRoute,

@@ -1,4 +1,5 @@
-import { GitBranchIcon, PlusIcon } from 'lucide-react';
+import { TASK_DRAG_TYPE } from '../board-view/task-card';
+import { GitBranchIcon, GripVerticalIcon, PlusIcon } from 'lucide-react';
 import { isEditable } from '@/lib/keys';
 import { useShareTaskOrder } from '../../store/task-sequence.store';
 import { useEffect, useRef, useState } from 'react';
@@ -212,6 +213,8 @@ function TaskRow({ workspaceId, task, selected, onSelect, onOpen }: TaskRowProps
       role="row"
       aria-selected={selected}
       tabIndex={-1}
+      draggable={canEdit}
+      onDragStart={event=>{event.dataTransfer.setData(TASK_DRAG_TYPE,task.id);event.dataTransfer.effectAllowed='move';}}
       data-task-row={task.id}
       onKeyDown={(event) => {
         if (event.key !== 'Enter' || event.target !== event.currentTarget) return;
@@ -229,8 +232,10 @@ function TaskRow({ workspaceId, task, selected, onSelect, onOpen }: TaskRowProps
       <span role="cell" className={cn('transition-opacity', !selected && 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 focus-within:opacity-100')}>
         <Checkbox aria-label={`Select ${task.title}`} checked={selected} onCheckedChange={(checked) => onSelect(checked === true)} />
       </span>
-      <span role="cell" className="font-mono text-[11.5px] font-medium text-subtle-foreground tabular-nums">
-        #{task.number}
+      <span role="cell" title={canEdit ? 'Drag task to a space, list or sprint' : undefined}
+        className={cn('relative font-mono text-[11.5px] font-medium text-subtle-foreground tabular-nums', canEdit && 'cursor-grab active:cursor-grabbing')}>
+        <span className={canEdit ? 'group-hover:opacity-0' : undefined}>#{task.number}</span>
+        {canEdit && <GripVerticalIcon aria-hidden className="absolute left-0 top-1/2 hidden size-4 -translate-y-1/2 group-hover:block" />}
       </span>
       <span role="cell" className="flex min-w-0 items-center gap-1.5">
         <button type="button" onClick={() => onOpen(task.id)} className={cn('truncate text-left text-[13px] hover:text-primary', closed && 'text-muted-foreground line-through')}>

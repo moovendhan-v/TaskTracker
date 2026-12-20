@@ -11,7 +11,8 @@ import { CommentsService } from '../../comments/application/comments.service.js'
 import { DocumentsService } from '../../documents/application/documents.service.js';
 import { TasksService } from '../../tasks/application/tasks.service.js';
 import { AiRepository } from '../domain/ai.repository.js';
-import { cleanAnswer, summaryPrompt, type SummarySource } from '../domain/ai-prompts.js';
+import { cleanAnswer, meetingMinutes, summaryPrompt, type SummarySource } from '../domain/ai-prompts.js';
+import { parseMeetingResult } from '../domain/meeting-result.js';
 import { AiSettingsService } from './ai-settings.service.js';
 
 /**
@@ -39,6 +40,17 @@ export class AiAssistantService {
     const source = await this.source(actor, access, target, id, threadRootId ?? null);
     if (source.parts.every((part) => !part.text.trim())) throw DomainError.invalid('There is nothing to summarise yet');
 
+    const result = await this.generate(actor, access, summaryPrompt(source));
+    return { ...result, text: cleanAnswer(result.text) };
+  }
+
+  async summarizeMeeting(actor: Actor, access: WorkspaceAccess, transcript: string) {
+    if (!transcript.trim() || transcript.length > AI_LIMITS.sourceChars) throw DomainError.invalid('Meeting transcript is empty or too long');
+    const result = await this.generate(actor, access, meetingMinutes(transcript));
+    return parseMeetingResult(result.text);
+  }
+
+  private async generate(actor: Actor, access: WorkspaceAccess, messages: ReturnType<typeof summaryPrompt>) {
     const settings = await this.settings.effective(access.workspaceId);
     if (!settings.enabled) throw DomainError.forbidden('AI is turned off for this workspace');
     if (!settings.providerId || !settings.model) throw DomainError.invalid('Pick an AI provider and model in workspace settings');
@@ -47,7 +59,6 @@ export class AiAssistantService {
 
     const day = this.settings.today();
     const budget = this.env.AI_DAILY_TOKENS_PER_USER;
-    const messages = summaryPrompt(source);
     // The most this request can use is set aside first, atomically, so parallel requests can't
     // all pass a "still under budget" check; it's corrected to the real use afterwards.
     const reserved = estimateTokens(messages.map((message) => message.content).join('\n')) + AI_LIMITS.outputTokens;
@@ -67,7 +78,7 @@ export class AiAssistantService {
     const tokens = result.inputTokens + result.outputTokens;
     const usedToday = await this.ai.settle(access.workspaceId, actor.userId, day, tokens - reserved);
     const providerLabel = this.registry.list().find((provider) => provider.id === settings.providerId)?.label ?? settings.providerId;
-    return { text: cleanAnswer(result.text), providerLabel, model: settings.model, tokens, usedToday, dailyTokens: budget };
+    return { text: result.text, providerLabel, model: settings.model, tokens, usedToday, dailyTokens: budget };
   }
 
   private async source(actor: Actor, access: WorkspaceAccess, target: AiSummaryTarget, id: string, threadRootId: string | null): Promise<SummarySource> {

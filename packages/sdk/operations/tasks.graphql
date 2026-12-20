@@ -41,3 +41,7 @@ mutation RelateTasks($workspaceId: ID!, $taskId: ID!, $relatedTaskId: ID!, $kind
 }
 
 mutation UnrelateTasks($workspaceId: ID!, $relationId: ID!) { unrelateTasks(workspaceId: $workspaceId, relationId: $relationId) }
+
+mutation RelocateTask($workspaceId:ID!, $taskId:ID!, $sourceListId:ID!, $spaceId:ID!, $listId:ID, $sprintId:ID) {
+  relocateTask(workspaceId:$workspaceId,taskId:$taskId,sourceListId:$sourceListId,spaceId:$spaceId,listId:$listId,sprintId:$sprintId) { ...TaskFields }
+}

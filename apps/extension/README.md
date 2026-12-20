@@ -103,3 +103,8 @@ test `apps/web/e2e/browser-extension.spec.ts` loads the built extension into Chr
 1. connects it;
 2. reports a failing checkout on a test page;
 3. checks the report in TaskFlow, including that secrets were removed.
+
+## Meeting captions
+In a supported browser meeting, the toolbar opens a meeting panel. Select a TaskFlow space, enable live captions in the call and click **Record captions**. The panel shows speaker labels supplied by the call. The panel shows whether captions are arriving and when the last caption changed. Stop to download or review in the space. If the meeting tab closes first, reopen the extension and choose **Resume review**. Drafts stay in this browser session until discarded or the session ends. Use **Report a bug** for the original reporter.
+
+Summaries use the workspace AI provider and its per-user allowance. To use OpenAI, configure an OpenAI-compatible provider on the TaskFlow API server with base URL `https://api.openai.com/v1`, a server-side API key and an allowed model, then select it in workspace AI settings. The extension holds no model credentials.

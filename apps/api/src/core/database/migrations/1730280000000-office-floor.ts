@@ -5,8 +5,8 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * workspace with no row falls back to the built-in default floor. Editing is admin-only in the
  * app (needs workspace.manage); row-level security keeps each workspace to its own floor.
  */
-export class OfficeFloor1730260000000 implements MigrationInterface {
-  name = 'OfficeFloor1730260000000';
+export class OfficeFloor1730280000000 implements MigrationInterface {
+  name = 'OfficeFloor1730280000000';
 
   async up(queryRunner: QueryRunner): Promise<void> {
     const q = (sql: string) => queryRunner.query(sql);

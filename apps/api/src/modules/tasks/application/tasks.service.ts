@@ -265,6 +265,87 @@ export class TasksService {
     return { task: await this.respondOne(workspaceId, saved), moved: true };
   }
 
+  /** A member-initiated move. The request transaction includes the entire subtree and its activity. */
+  async relocate(
+    actor: Actor,
+    access: WorkspaceAccess,
+    taskId: string,
+    sourceListId: string,
+    spaceId: string,
+    listId: string | null,
+    sprintId: string | null,
+  ) {
+    const w = access.workspaceId;
+    const tree = await this.tasks.lockSubtree(w, taskId);
+    const root = found(
+      tree.find((t) => t.id === taskId),
+      'Task',
+    );
+    if (root.listId !== sourceListId) throw DomainError.conflict('This task moved. Reopen it to choose its destination.');
+    const from = await this.listsService.getInWorkspace(w, root.listId);
+    SpaceGuard.assert(from.spaceId, 'task.update');
+    SpaceGuard.assert(spaceId, 'task.update');
+    const cross = from.spaceId !== spaceId;
+    if (cross) {
+      if (!access.permissions.has('task.create'))
+        throw DomainError.missingPermission('task.create', spaceId, 'Cannot add tasks to this space.');
+      SpaceGuard.assert(spaceId, 'task.create');
+      if (tree.some((t) => t.assigneeId || t.assigneeIds?.length)) {
+        TaskAssignmentPolicy.assertCanChangeAssignee(access.permissions);
+        SpaceGuard.assert(spaceId, 'task.assign');
+      }
+    }
+    const to = listId ? await this.listsService.getInWorkspace(w, listId) : await this.listsService.defaultFor(actor, w, spaceId);
+    if (to.spaceId !== spaceId) throw DomainError.invalid('Choose a list in the destination space.');
+    if (root.parentId && root.listId !== to.id) throw DomainError.invalid('Move the parent task to bring its subtasks.');
+    if (root.sprintId !== sprintId || (cross && (sprintId || tree.some((t) => t.sprintId)))) {
+      TaskPlanningPolicy.assertCanPlan(access.permissions);
+      SpaceGuard.assert(from.spaceId, 'sprint.manage');
+      SpaceGuard.assert(spaceId, 'sprint.manage');
+      if (sprintId) TaskPlanningPolicy.assertSameSpace(spaceId, (await this.sprintsService.getPlannable(w, sprintId)).spaceId);
+    }
+    if (!cross) {
+      if (to.id !== root.listId) await this.moveToList(actor, access, taskId, to.id);
+      if (root.sprintId !== sprintId) return this.update(actor, access, taskId, { sprintId });
+      return this.get(w, taskId);
+    }
+    const statuses = await this.statusesService.byId(w);
+    const destination = await this.statusesService.listForSpace(w, spaceId);
+    const position = (await this.tasks.maxPosition(w, to.id)) + TASK_POSITION_STEP;
+    for (const t of tree) {
+      const old = statuses.get(t.statusId);
+      const match =
+        destination.find((s) => s.category === old?.category && s.name === old?.name) ??
+        destination.find((s) => s.category === old?.category);
+      if (!match) throw DomainError.invalid('The destination needs a status in the ' + (old?.category ?? 'original') + ' category.');
+      await this.customFieldsService.normalizePatch(w, 'task', spaceId, t.customFields);
+      const saved = await this.tasks.save({
+        ...t,
+        listId: to.id,
+        statusId: match.id,
+        sprintId: t.id === taskId ? sprintId : null,
+        position: t.id === taskId ? position : t.position,
+      });
+      const changes: TaskChange[] = [
+        { field: 'list', from: from.name, to: to.name },
+        { field: 'space', from: from.spaceId, to: spaceId },
+      ];
+      await this.activity.record(
+        changes.map((c) => ({
+          workspaceId: w,
+          taskId: t.id,
+          actorId: actor.userId,
+          kind: 'changed',
+          field: c.field,
+          fromValue: c.from,
+          toValue: c.to,
+        })),
+      );
+      await this.publish('updated', actor, saved, { changes, spaceId });
+    }
+    return this.get(w, taskId);
+  }
+
   /** Deletes the task and its subtasks. */
   async remove(actor: Actor, workspaceId: string, taskId: string): Promise<TaskResponse> {
     const task = await this.getInWorkspace(workspaceId, taskId);

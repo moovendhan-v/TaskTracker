@@ -14,6 +14,7 @@ export abstract class GithubRepository {
   /** False when this delivery was handled before. */
   abstract claimDelivery(workspaceId: string, connectionId: string, deliveryId: string): Promise<boolean>;
   abstract upsertLink(link: PullRequestLinkInput): Promise<void>;
+  abstract linkedTaskNumbers(workspaceId: string, connectionId: string, prs: number[]): Promise<{ pr: number; id: string; number: number; blockedCount: number }[]>;
   abstract listLinksForTask(workspaceId: string, taskId: string): Promise<PullRequestLink[]>;
 
   // ── Sync log and inbox (E2) ──

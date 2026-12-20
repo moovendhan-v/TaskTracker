@@ -9,6 +9,7 @@ import {
   HomeIcon,
   InboxIcon,
   ListIcon,
+  NetworkIcon,
   MessagesSquareIcon,
   PaletteIcon,
   PalmtreeIcon,
@@ -33,6 +34,8 @@ export interface TabDescription {
 const PAGES: Record<string, Omit<TabDescription, 'entity'>> = {
   '': { label: 'Home', icon: HomeIcon },
   '/inbox': { label: 'Inbox', icon: InboxIcon },
+  '/business-calendar': { label: 'Business calendar', icon: CalendarCheckIcon },
+  '/architecture-atlas': { label: 'Architecture Atlas', icon: NetworkIcon },
   '/docs': { label: 'Docs', icon: FileTextIcon },
   '/chat': { label: 'Chat', icon: MessagesSquareIcon },
   '/office': { label: 'Office', icon: ArmchairIcon },
@@ -56,6 +59,7 @@ const PAGES: Record<string, Omit<TabDescription, 'entity'>> = {
 };
 
 const DYNAMIC: { pattern: RegExp; describe: (match: RegExpExecArray) => TabDescription }[] = [
+  { pattern: /^\/p\/[^/]+\/meeting-minutes$/, describe: () => ({label:'Meeting minutes',icon:FileTextIcon}) },
   { pattern: /^\/l\/([^/]+)$/, describe: (m) => ({ label: 'List', icon: ListIcon, entity: { kind: 'list', id: m[1]! } }) },
   { pattern: /^\/p\/([^/]+)(?:\/([a-z]+))?$/, describe: (m) => ({ label: 'Project', icon: FolderKanbanIcon, entity: { kind: 'space', id: m[1]!, view: m[2] ?? '' } }) },
   { pattern: /^\/chat\/([^/]+)$/, describe: (m) => ({ label: 'Chat', icon: MessagesSquareIcon, entity: { kind: 'channel', id: m[1]! } }) },

@@ -4,7 +4,7 @@ import { TransactionalManager } from '../../../core/database/transactional-manag
 import type { CleanCapture } from '../domain/bug.policy.js';
 import { BugRepository, type BugChanges, type BugRecord, type NewBugRecord } from '../domain/bug.repository.js';
 
-const COLUMNS = `b.task_id, b.workspace_id, b.kind, b.severity, b.environment, b.module, b.expected, b.actual, b.steps, b.qa_state, b.source,
+const COLUMNS = `b.task_id, b.workspace_id, b.kind, b.severity, b.environment, b.release, b.module, b.expected, b.actual, b.steps, b.qa_state, b.source,
   b.page_url, b.browser, b.os, b.viewport, b.user_agent, b.reporter_id, b.reporter_name, b.reporter_email, b.created_at, b.updated_at,
   COALESCE(c.console_errors, 0) AS console_errors, COALESCE(c.failed_requests, 0) AS failed_requests,
   (SELECT r.related_task_id FROM task_relation r WHERE r.workspace_id = b.workspace_id AND r.task_id = b.task_id AND r.kind = 'duplicates' ORDER BY r.created_at DESC LIMIT 1) AS duplicate_of`;
@@ -28,6 +28,7 @@ const toRecord = (row: Record<string, unknown>): BugRecord => ({
   kind: row['kind'] as BugRecord['kind'],
   severity: row['severity'] as BugRecord['severity'],
   environment: row['environment'] as BugRecord['environment'],
+  release: row['release'] as string | null,
   module: (row['module'] as string | null) ?? null,
   expected: row['expected'] as string,
   actual: row['actual'] as string,
@@ -62,8 +63,8 @@ export class TypeOrmBugRepository extends BugRepository {
   async insert(record: NewBugRecord, capture: CleanCapture): Promise<void> {
     await this.query(
       `INSERT INTO bug_report (task_id, workspace_id, kind, severity, environment, module, expected, actual, steps, qa_state, source,
-         page_url, browser, os, viewport, user_agent, reporter_id, reporter_name, reporter_email)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+         page_url, browser, os, viewport, user_agent, reporter_id, reporter_name, reporter_email, release)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
       [
         record.taskId,
         record.workspaceId,
@@ -84,6 +85,7 @@ export class TypeOrmBugRepository extends BugRepository {
         record.reporterId,
         record.reporterName,
         record.reporterEmail,
+        record.release ?? null,
       ],
     );
     await this.query(

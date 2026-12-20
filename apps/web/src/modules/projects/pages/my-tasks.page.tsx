@@ -10,7 +10,7 @@ import { cn } from '@/lib/cn';
 import { dayOf, shiftDay, today } from '@/lib/days';
 import { formatNumericDate } from '@/lib/periods';
 import { useSpaces } from '@/modules/spaces';
-import { NewTaskDialog, PriorityIcon, TypeBadge, useOpenTask, useTaskSearch } from '@/modules/tasks';
+import { ExceptionReviews, NewTaskDialog, PriorityIcon, TypeBadge, useOpenTask, useTaskSearch } from '@/modules/tasks';
 
 const BUCKETS = [
   { key: 'overdue', label: 'Overdue' },
@@ -55,6 +55,7 @@ export function MyTasksPage({ workspaceId }: { workspaceId: string }) {
             <PlusIcon /> Task
           </Button>
         </header>
+        <ExceptionReviews workspaceId={workspaceId} open={openTask} />
         {tasks.isLoading ? <FullPageSpinner /> : null}
         {tasks.isError ? <ErrorState error={tasks.error} onRetry={() => void tasks.refetch()} /> : null}
         {BUCKETS.map((bucket) => {

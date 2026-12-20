@@ -46,10 +46,11 @@ describe('TasksService', () => {
     watchers = new InMemoryTaskWatcherRepository();
     members = new Set(['user-1', 'user-2']);
     const lists = {
-      getInWorkspace: async (_workspaceId: string, listId: string) => ({ id: listId, spaceId: SPACE }),
+      getInWorkspace: async (_workspaceId: string, listId: string) => ({ id: listId, name: listId, spaceId: listId === 'destination-list' ? 'space-b' : SPACE }),
       listForWorkspace: async () => [
         { id: LIST, spaceId: SPACE },
         { id: OTHER_LIST, spaceId: SPACE },
+        { id: 'destination-list', spaceId: 'space-b' },
       ],
     } as unknown as ListsService;
     const membersService = {
@@ -61,6 +62,7 @@ describe('TasksService', () => {
       getPlannable: async (_workspaceId: string, sprintId: string) => ({ id: sprintId, spaceId: sprintId === 'other-space-sprint' ? 'space-b' : SPACE }),
     } as unknown as SprintsService;
     const statuses = {
+      listForSpace: async (_w:string,s:string) => STATUSES.filter(status=>status.spaceId===s),
       byId: async () => new Map(STATUSES.map((item) => [item.id, item])),
       defaultFor: async () => STATUSES[0],
       getInWorkspace: async (_workspaceId: string, id: string) => {
@@ -76,6 +78,19 @@ describe('TasksService', () => {
       events.push(event);
     });
     service = new TasksService(repository, watchers, new InMemoryTaskRelationRepository(), activity, lists, membersService, spaces, sprints, statuses, customFields, eventBus);
+  });
+
+  it('moves the subtree and maps statuses while planning only the parent into the destination sprint', async () => {
+    const access = accessWith('task.create', 'task.update', 'sprint.manage');
+    const parent = await service.create(actor, access, LIST, { title: 'Parent', statusId: 's-doing' });
+    const child = await service.create(actor, access, LIST, { title: 'Child', parentId: parent.id, statusId: 's-doing' });
+    await service.update(actor, access, child.id, { sprintId: 'old-sprint' });
+    await expect(service.relocate(actor, accessWith('task.update'), parent.id, LIST, 'space-b', 'destination-list', null)).rejects.toThrow();
+    await expect(service.relocate(actor, access, parent.id, LIST, 'space-b', 'destination-list', 'wrong-space')).rejects.toThrow();
+    const moved = await service.relocate(actor, access, parent.id, LIST, 'space-b', 'destination-list', 'other-space-sprint');
+    expect(moved).toMatchObject({ id: parent.id, listId: 'destination-list', statusId: 's-other', sprintId: 'other-space-sprint' });
+    expect(await repository.findInWorkspace(WORKSPACE, child.id)).toMatchObject({ parentId: parent.id, listId: 'destination-list', sprintId: null });
+    await expect(service.relocate(actor, access, parent.id, LIST, SPACE, LIST, null)).rejects.toThrow(/moved/);
   });
 
   it('numbers tasks, appends them after the last position and starts them in the first not-started status', async () => {

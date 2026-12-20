@@ -1,3 +1,6 @@
+import { recoveryCard } from './meeting-drafts.js';
+import { showMeetingPanel } from './meeting-panel.js';
+import { captionSelectors } from './meeting-sites.js';
 import {
   ANNOTATION_COLORS,
   canvasToPng,
@@ -132,10 +135,23 @@ async function main(): Promise<void> {
     return fail(error instanceof BridgeNotConnectedError ? 'This connection was disconnected or expired. Click the TaskFlow button in the toolbar to connect again.' : error instanceof Error ? error.message : 'TaskFlow can’t be reached');
   }
   if (!session.projects.length) return fail('There’s no project in this workspace you can file into.');
-  // Capture console, network, clicks and a replay on the page from now on (kept in the page's memory).
-  await ext.runtime.sendMessage({ type: 'startCapture', tabId } satisfies BackgroundMessage).catch(() => undefined);
   const page = await tabRequest<PageInfo>({ type: 'panel:page' });
-  new Reporter(connection, session, page).show();
+  async function reportBug() {
+    await ext.runtime.sendMessage({ type: 'startCapture', tabId } satisfies BackgroundMessage).catch(() => undefined);
+    new Reporter(connection!, session, page).show();
+  }
+  const host = new URL(page.url).hostname;
+  if (captionSelectors(host)) {
+    const platform = host === 'meet.google.com' ? 'Google Meet' : host === 'teams.microsoft.com' ? 'Microsoft Teams' : 'Zoom';
+    return showMeetingPanel(app, tabId, session, platform, reportBug);
+  }
+  const recovery = await recoveryCard(session);
+  if (recovery) {
+    render(app,h('header',{class:'bar'},h('span',{class:'logo'},'T'),h('strong',{},'TaskFlow')),
+      h('div',{class:'body'},recovery,button('Report a bug',{onclick:reportBug})));
+    return;
+  }
+  await reportBug();
 }
 
 class Reporter {

@@ -77,3 +77,17 @@ details.more[open] summary { margin-bottom: 8px; }
 .similar { gap: 6px; }
 .similar-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .similar-row button.primary { padding: 4px 10px; }
+.meeting-body { padding: 20px; gap: 16px; }
+.meeting-title h1 { font-size: 23px; letter-spacing: -.04em; margin-top: 3px; }
+.meeting-controls,.meeting-footer,.caption-meta { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.meeting-status { font-weight:600; }
+.meeting-status.active { color:var(--danger); }
+.meeting-transcript { border-top:1px solid var(--border); padding-top:16px; }
+.meeting-transcript h2 { margin:0; }
+.caption-lines { margin-top:12px; max-height:46vh; overflow:auto; }
+.caption-line { padding:10px 0; border-bottom:1px solid var(--border); }
+.caption-line p { margin-top:4px; }
+.caption-meta time { font-size:11px; color:var(--muted); }
+.meeting-footer { border-top:1px solid var(--border); padding:12px; }
+.meeting-recovery { margin:12px; padding:16px; border:1px solid var(--border); border-radius:10px; }
+.meeting-recovery h2 { margin:0; }

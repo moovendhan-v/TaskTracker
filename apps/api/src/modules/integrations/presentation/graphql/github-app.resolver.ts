@@ -1,3 +1,4 @@
+import { Throttle } from '@nestjs/throttler';
 import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { CurrentAccess } from '../../../../core/access/current-access.decorator.js';
 import { RequirePermissions } from '../../../../core/access/require-permissions.decorator.js';
@@ -5,12 +6,19 @@ import { UuidArg, WorkspaceIdArg } from '../../../../core/graphql/args.js';
 import { CurrentActor } from '../../../../core/http/decorators/current-actor.decorator.js';
 import type { Actor, WorkspaceAccess } from '../../../../core/http/types/authenticated-request.js';
 import { GithubAppService } from '../../application/github-app.service.js';
-import { ConnectGithubRepositoryInput, GithubAppInfoGql, GithubConnectionGql, GithubInstallationGql, GithubIssueLinkGql, GithubIssueRepositoryGql } from './github.types.js';
+import { EngineeringRowGql, ConnectGithubRepositoryInput, GithubAppInfoGql, GithubConnectionGql, GithubInstallationGql, GithubIssueLinkGql, GithubIssueRepositoryGql } from './github.types.js';
 
 /** The TaskFlow GitHub App in a workspace (E2): install, choose repositories, issues for tasks. */
 @Resolver()
 export class GithubAppResolver {
   constructor(private readonly apps: GithubAppService) {}
+
+  @Query(() => [EngineeringRowGql])
+  @Throttle({default:{limit:60,ttl:60000}})
+  @RequirePermissions('integration.manage','task.view')
+  githubEngineeringRows(@WorkspaceIdArg() workspaceId:string,@UuidArg('connectionId') connectionId:string,@Args('deployments',{type:()=>Boolean}) deployments:boolean) {
+    return this.apps.engineering(workspaceId,connectionId,deployments);
+  }
 
   @Query(() => GithubAppInfoGql)
   @RequirePermissions('integration.manage')

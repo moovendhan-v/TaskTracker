@@ -50,3 +50,9 @@ mutation SummarizeChat($workspaceId: ID!, $channelId: ID!, $threadRootId: ID) {
     ...AiSummaryFields
   }
 }
+
+mutation SummarizeMeeting($workspaceId: ID!, $transcript: String!) {
+  summarizeMeeting(workspaceId: $workspaceId, transcript: $transcript) {
+    summary decisions actionItems { text owner priority due }
+  }
+}
