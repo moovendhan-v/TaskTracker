@@ -287,4 +287,46 @@
       radial-gradient(42rem 30rem at 18% 8%, color-mix(in oklab, var(--accent-violet) 30%, transparent), transparent 70%),
       radial-gradient(40rem 28rem at 85% 18%, color-mix(in oklab, var(--accent-cyan) 22%, transparent), transparent 70%);
   }
+
+  /* ── Cinematic hero light (the signature look): a beam of light fanning down from the top centre,
+     a bright horizontal lens flare where it meets the product, and a hot origin point. All sit
+     behind the product preview on a near-black stage, blurred so the edges read as light, not shapes. */
+  .hero-beam {
+    /* A narrow shaft of light fanning down from a source at the top of the stage onto the product:
+       a thin bright core up top that widens and softens as it falls. */
+    background: linear-gradient(
+      to bottom,
+      transparent 0%,
+      color-mix(in oklab, var(--accent-cyan) 50%, transparent) 7%,
+      #e6f0ff 26%,
+      color-mix(in oklab, var(--accent-violet) 55%, transparent) 64%,
+      transparent 100%
+    );
+    clip-path: polygon(47.5% 0%, 52.5% 0%, 66% 100%, 34% 100%);
+    filter: blur(26px);
+  }
+  .hero-flare {
+    /* The soft horizontal bloom where the beam lands on the product's top edge. */
+    background: radial-gradient(
+      closest-side,
+      #eaf3ff 0%,
+      color-mix(in oklab, var(--accent-cyan) 60%, transparent) 24%,
+      color-mix(in oklab, var(--accent-violet) 32%, transparent) 50%,
+      transparent 76%
+    );
+    filter: blur(16px);
+  }
+  .hero-star {
+    /* The small hot source where the beam begins at the top of the stage. */
+    background: radial-gradient(circle at 50% 50%, #ffffff 0%, #d7ecff 24%, color-mix(in oklab, var(--accent-cyan) 70%, transparent) 46%, transparent 70%);
+    filter: blur(4px);
+  }
+
+  /* A directional colour halo behind a framed product screenshot, Huly-style (cyan + violet bloom). */
+  .product-bloom {
+    background:
+      radial-gradient(50% 60% at 50% 0%, color-mix(in oklab, var(--accent-cyan) 45%, transparent), transparent 70%),
+      radial-gradient(70% 80% at 50% 50%, color-mix(in oklab, var(--accent-violet) 35%, transparent), transparent 75%);
+    filter: blur(44px);
+  }
 }
