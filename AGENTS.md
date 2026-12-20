@@ -49,6 +49,14 @@ These cover the OWASP Top 10 (2025), API Security Top 10 (2023) and LLM Top 10 (
 
 GraphQL queries and mutations become AI-agent tools automatically (see `docs/agents/MCP_UTCP.md`), limited by permission and with destructive and security operations excluded. When you add an operation, check that the right one is offered: use `@AgentTool(false)` to hide it, or `@AgentTool(true)` to offer a membership-only mutation. Never offer delete, admin or security operations to agents.
 
+## Shipping a user-facing feature
+
+When you add or meaningfully change a user-facing feature, keep the product's shop window in step with the code in the same change. Do all three:
+
+1. **Agent access** — confirm the feature's operations are exposed to MCP/UTCP as intended (see the section above): a read/create/update that an agent may use should appear as a tool automatically; anything destructive, admin or security-related must stay hidden (`@AgentTool(false)`). This is the default, so usually it is a check, not work.
+2. **Demo scene** — add or update a scene in `apps/web/demo/scenes/` (declarative `steps`, see `demo/lib/steps.mjs`) and register it in `scenes/index.mjs`, so the recorded product video can be regenerated with the new feature in it. Use real selectors and mark feature-specific steps `optional: true`.
+3. **Landing page** — reflect the feature in `apps/landing/src/components/sections/features.tsx` (or the relevant section) so the marketing site matches what the app actually does.
+
 ## Secrets
 
 - Never commit secrets. Use env vars and keep `.env.example` up to date with names only.
