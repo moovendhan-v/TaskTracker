@@ -5,6 +5,8 @@ import { AgentBadge } from '@/components/common/agent-badge';
 import { AiSummaryButton } from '@/modules/ai';
 import {
   BanIcon,
+  ChevronRightIcon,
+  SlidersHorizontalIcon,
   CheckIcon,
   CopyIcon,
   EyeIcon,
@@ -19,7 +21,7 @@ import {
   TrashIcon,
   XIcon,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   isClosedCategory,
   STORY_POINT_SCALE,
@@ -49,6 +51,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useCurrentUser } from '@/core/auth/use-current-user';
+import { useViewport } from '@/core/layout/use-viewport';
 import { usePreferences } from '@/core/preferences/use-preferences';
 import { cn } from '@/lib/cn';
 import { dayOf, dayToIso } from '@/lib/days';
@@ -80,6 +83,7 @@ export function TaskDetail({ workspaceId, taskId, onClose, onOpen }: TaskDetailP
   const { data: task, isLoading } = useTask(workspaceId, taskId);
   const { taskDetailMode } = usePreferences();
   const { data: spaces = [] } = useSpaces(workspaceId);
+  const narrow = useViewport() !== 'desktop';
   const open = Boolean(taskId);
   const space = spaces.find((item) => item.id === task?.spaceId);
   const { data: parent } = useTask(workspaceId, task?.parentId ?? undefined);
@@ -101,6 +105,16 @@ export function TaskDetail({ workspaceId, taskId, onClose, onOpen }: TaskDetailP
     </>
   ) : null;
 
+  const inlineProperties = task ? (
+    <details open={taskDetailMode === 'side' || undefined} className="group rounded-lg border bg-muted/15">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-4 py-3 text-sm font-semibold hover:bg-muted/40">
+        <SlidersHorizontalIcon className="size-4 text-muted-foreground" /> Task properties
+        <ChevronRightIcon className="ml-auto size-4 transition-transform group-open:rotate-90" />
+      </summary>
+      <TaskProperties workspaceId={workspaceId} task={task} />
+    </details>
+  ) : null;
+
   if (taskDetailMode === 'side') {
     return (
       <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
@@ -117,12 +131,7 @@ export function TaskDetail({ workspaceId, taskId, onClose, onOpen }: TaskDetailP
                 task={task}
                 onOpen={onOpen}
                 onDeleted={onClose}
-                // The panel is narrow: properties go right under the title instead of in a side column.
-                properties={
-                  <div className="-mx-8 -mb-7 border-t bg-muted/20 [&>div]:px-8">
-                    <TaskProperties workspaceId={workspaceId} task={task} />
-                  </div>
-                }
+                properties={inlineProperties}
               />
             </div>
           )}
@@ -140,9 +149,13 @@ export function TaskDetail({ workspaceId, taskId, onClose, onOpen }: TaskDetailP
       hideTitle
       title={task?.title ?? 'Task'}
       eyebrow={breadcrumb}
-      aside={task ? <TaskProperties key={task.id} workspaceId={workspaceId} task={task} /> : null}
+      className="max-sm:h-[100dvh] max-sm:w-full max-sm:rounded-none"
+      aside={task && !narrow ? <>
+        <h3 className="flex items-center gap-2 border-b px-5 py-3 text-sm font-semibold"><SlidersHorizontalIcon className="size-4 text-primary" />Task properties</h3>
+        <TaskProperties key={task.id} workspaceId={workspaceId} task={task} />
+      </> : null}
     >
-      {isLoading || !task ? <FullPageSpinner /> : <TaskMain key={task.id} workspaceId={workspaceId} task={task} onOpen={onOpen} onDeleted={onClose} />}
+      {isLoading || !task ? <FullPageSpinner /> : <TaskMain key={task.id} workspaceId={workspaceId} task={task} onOpen={onOpen} onDeleted={onClose} properties={narrow ? inlineProperties : undefined} />}
     </Modal>
   );
 }
@@ -200,6 +213,15 @@ function TaskProperties({ workspaceId, task }: { workspaceId: string; task: Task
         <Property label="Status">
           <StatusPicker variant="pill" workspaceId={workspaceId} value={task.status} disabled={!canEdit} onChange={(status) => update.mutate({ taskId: task.id, body: { statusId: status.id }, status })} />
         </Property>
+          <Property label="Assignees">
+            <AssigneePicker
+              showName
+              workspaceId={workspaceId}
+              values={task.assigneeIds?.length ? task.assigneeIds : (task.assigneeId ? [task.assigneeId] : [])}
+              disabled={!can('task.assign')}
+              onChangeMultiple={(assigneeIds) => save({ assigneeIds })}
+            />
+          </Property>
         <Property label="Priority">
           <PriorityPicker showLabel value={task.priority} disabled={!canEdit} onChange={(priority) => save({ priority })} />
         </Property>
@@ -296,15 +318,6 @@ function TaskProperties({ workspaceId, task }: { workspaceId: string; task: Task
       <div className="grid gap-2 border-t pt-4">
         <Label>People</Label>
         <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3">
-          <Property label="Assignees">
-            <AssigneePicker
-              showName
-              workspaceId={workspaceId}
-              values={task.assigneeIds?.length ? task.assigneeIds : (task.assigneeId ? [task.assigneeId] : [])}
-              disabled={!can('task.assign')}
-              onChangeMultiple={(assigneeIds) => save({ assigneeIds })}
-            />
-          </Property>
           <Property label="Reporter">
             <span className="flex items-center gap-2">
               <UserAvatar name={creator} className="size-5 text-[9px]" />
@@ -332,7 +345,7 @@ function TaskMain({
   task: TaskResponse;
   onOpen: (taskId: string) => void;
   onDeleted: () => void;
-  /** Shown after the description when there's no side column for them. */
+  /** Shown above the description when there's no side column for them. */
   properties?: ReactNode;
 }) {
   const { update, remove } = useTaskMutations(workspaceId);
@@ -341,12 +354,13 @@ function TaskMain({
   const canEdit = can('task.update');
   const [title, setTitle] = useResettableState(task.title);
   const [description, setDescription] = useResettableState(task.description);
+  const activityRef = useRef<HTMLElement>(null);
   const [moving,setMoving]=useState(false);
   const [editingDescription, setEditingDescription] = useState(false);
   const save = (body: UpdateTaskRequest) => update.mutate({ taskId: task.id, body });
 
   return (
-    <div className="grid gap-7 px-8 py-6">
+    <div className="grid min-w-0 gap-5 px-4 py-4 sm:px-7 sm:py-5">
       <div className="grid gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <DropdownMenu>
@@ -362,7 +376,30 @@ function TaskMain({
             </DropdownMenuContent>
           </DropdownMenu>
           <StatusPicker variant="pill" workspaceId={workspaceId} value={task.status} disabled={!canEdit} onChange={(status) => update.mutate({ taskId: task.id, body: { statusId: status.id }, status })} />
-          <div className="flex-1" />
+        </div>
+        <textarea
+          value={title}
+          maxLength={TASK_TITLE_MAX}
+          disabled={!canEdit}
+          rows={1}
+          onChange={(event) => setTitle(event.target.value)}
+          onBlur={() => title.trim() && title.trim() !== task.title && save({ title: title.trim() })}
+          onKeyDown={(event) => event.key === 'Enter' && (event.preventDefault(), event.currentTarget.blur())}
+          aria-label="Task title"
+          className="field-sizing-content min-w-0 resize-none rounded-md bg-transparent px-1 text-2xl sm:text-[30px] leading-tight font-semibold tracking-[-0.025em] outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+        />
+        {task.isBlocked && !isClosedCategory(task.status.category) ? (
+          <div role="status" className="mx-1 flex items-center gap-2 rounded-md border border-critical/30 bg-critical/10 px-3 py-2 text-sm text-critical">
+            <BanIcon className="size-4 shrink-0" aria-hidden />
+            <span>Blocked by an unfinished task — see “Blocked by” below. It can’t be marked done until that’s resolved.</span>
+          </div>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-2 border-y py-2">
+          <Button variant="ghost" size="sm" onClick={() => {
+            activityRef.current?.focus({ preventScroll: true });
+            activityRef.current?.scrollIntoView({ block: 'start' });
+          }}><MessageSquareIcon /> Activity</Button>
+
           {canEdit && <Button variant="outline" size="sm" onClick={()=>setMoving(true)}>Move task</Button>}
           {moving && <TaskMoveDialog workspaceId={workspaceId} taskId={task.id} onClose={()=>setMoving(false)}/>}
           <AiSummaryButton key={task.id} workspaceId={workspaceId} target={{ kind: 'task', taskId: task.id }} what="this task" />
@@ -388,23 +425,8 @@ function TaskMain({
             </DropdownMenu>
           ) : null}
         </div>
-        <textarea
-          value={title}
-          maxLength={TASK_TITLE_MAX}
-          disabled={!canEdit}
-          rows={1}
-          onChange={(event) => setTitle(event.target.value)}
-          onBlur={() => title.trim() && title.trim() !== task.title && save({ title: title.trim() })}
-          onKeyDown={(event) => event.key === 'Enter' && (event.preventDefault(), event.currentTarget.blur())}
-          aria-label="Task title"
-          className="field-sizing-content min-w-0 resize-none rounded-md bg-transparent px-1 text-[30px] leading-tight font-semibold tracking-[-0.025em] outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
-        />
-        {task.isBlocked && !isClosedCategory(task.status.category) ? (
-          <div role="status" className="mx-1 flex items-center gap-2 rounded-md border border-critical/30 bg-critical/10 px-3 py-2 text-sm text-critical">
-            <BanIcon className="size-4 shrink-0" aria-hidden />
-            <span>Blocked by an unfinished task — see “Blocked by” below. It can’t be marked done until that’s resolved.</span>
-          </div>
-        ) : null}
+        {properties}
+        <Label>Description</Label>
         {editingDescription ? (
           <Textarea
             autoFocus
@@ -423,7 +445,7 @@ function TaskMain({
             type="button"
             disabled={!canEdit}
             onClick={() => setEditingDescription(true)}
-            className="rounded-md px-1 py-1 text-left text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground hover:bg-muted/40 disabled:hover:bg-transparent"
+            className="min-h-12 rounded-lg border bg-muted/15 px-3 py-2 text-left text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground hover:bg-muted/40 disabled:hover:bg-transparent"
             aria-label="Description"
           >
             {task.description ? <span className="text-foreground/90">{task.description}</span> : 'Add a description…'}
@@ -431,14 +453,13 @@ function TaskMain({
         )}
       </div>
 
-      {properties}
       <TaskException workspaceId={workspaceId} task={task} />
       <Subtasks workspaceId={workspaceId} task={task} onOpen={onOpen} />
       <Relations workspaceId={workspaceId} task={task} onOpen={onOpen} />
       <TaskChecklist workspaceId={workspaceId} task={task} />
       <TaskAttachments workspaceId={workspaceId} task={task} />
       <PullRequestsSection workspaceId={workspaceId} taskId={task.id} canEdit={canEdit} />
-      <ActivityTabs workspaceId={workspaceId} task={task} />
+      <section aria-label="Activity" tabIndex={-1} ref={activityRef} className="scroll-mt-4 rounded-lg focus-visible:ring-2 focus-visible:ring-ring"><ActivityTabs workspaceId={workspaceId} task={task} /></section>
     </div>
   );
 }
