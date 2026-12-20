@@ -23,8 +23,8 @@ const nav = [
 export function DashboardPreview() {
   return (
     <div className="relative mx-auto mt-14 max-w-5xl" role="img" aria-label="Preview of the TaskFlow Home dashboard: project stats, a sprint board and a burndown chart">
-      <div className="absolute -inset-x-6 -inset-y-4 -z-10 rounded-[2rem] bg-gradient-to-b from-primary-soft to-transparent blur-2xl" aria-hidden />
-      <Card className="overflow-hidden rounded-2xl shadow-2xl shadow-black/10" aria-hidden>
+      <div className="absolute -inset-x-10 -inset-y-6 -z-10 rounded-[2.5rem] bg-gradient-to-br from-accent-violet/30 via-transparent to-accent-cyan/25 blur-3xl" aria-hidden />
+      <Card className="gradient-ring glow-violet overflow-hidden rounded-2xl" aria-hidden>
         <div className="flex h-10 items-center gap-2 border-b bg-muted/60 px-4">
           <span className="size-3 rounded-full bg-border-strong" />
           <span className="size-3 rounded-full bg-border-strong" />

@@ -52,7 +52,7 @@ export function Pricing() {
         <div className="mx-auto mt-14 grid max-w-4xl items-stretch gap-6 md:grid-cols-2">
           {/* Self-host — available now */}
           <Card className="relative flex flex-col overflow-hidden p-8">
-            <div className="absolute inset-x-0 top-0 h-1 bg-primary" aria-hidden />
+            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-accent-violet to-accent-cyan" aria-hidden />
             <div className="flex items-center justify-between gap-4">
               <h3 className="text-lg font-semibold">Self-host</h3>
               <Badge variant="default">Available now</Badge>
@@ -81,7 +81,7 @@ export function Pricing() {
 
           {/* Deploy to AWS — config-driven (site.aws.launchStackUrl, then site.marketplace.enabled, else manual) */}
           <Card className="relative flex flex-col overflow-hidden p-8">
-            <div className="absolute inset-x-0 top-0 h-1 bg-primary" aria-hidden />
+            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-accent-violet to-accent-cyan" aria-hidden />
             <div className="flex items-center justify-between gap-4">
               <h3 className="text-lg font-semibold">Deploy to AWS</h3>
               <Badge variant="default">Available now</Badge>

@@ -21,8 +21,9 @@ export const viewport: Viewport = {
   ],
 };
 
-// Applies the saved theme (or the OS preference) before the first paint, so there is no flash.
-const noFlashTheme = `(function(){try{var t=localStorage.getItem('theme');var d=t?t==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.classList.toggle('dark',d);}catch(e){}})();`;
+// Applies the saved theme before the first paint, so there is no flash. The marketing site is
+// dark-first: with no saved choice it defaults to dark (the toggle still switches to light).
+const noFlashTheme = `(function(){try{var t=localStorage.getItem('theme');var d=t?t!=='light':true;document.documentElement.classList.toggle('dark',d);}catch(e){document.documentElement.classList.add('dark');}})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

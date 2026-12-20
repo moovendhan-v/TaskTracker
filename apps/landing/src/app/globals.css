@@ -4,9 +4,10 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * TaskFlow design tokens, copied from apps/web/src/styles/globals.css so this site builds on its
- * own (Netlify builds only this folder). Keep the two in step when the app's palette changes.
- * The landing page uses the app's defaults: orange accent, medium radius, Geist.
+ * TaskFlow landing tokens. The shared shadcn token names mirror apps/web/src/styles/globals.css so
+ * the components build on their own (this folder is built in isolation), but the landing carries its
+ * OWN marketing palette — a dark-first violet→cyan theme — which is intentionally distinct from the
+ * in-app orange accent. --accent-violet / --accent-cyan and --grad-* below drive the gradient look.
  */
 :root {
   --background: #ffffff;
@@ -15,10 +16,12 @@
   --card-foreground: var(--foreground);
   --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  /* The accent; each data-accent below replaces these three. */
-  --primary: #ea580c;
+  /* Marketing accent: violet, with a cyan partner for gradients. */
+  --primary: #7c3aed;
   --primary-foreground: #ffffff;
-  --ring: #f97316;
+  --ring: #8b5cf6;
+  --accent-violet: #7c3aed;
+  --accent-cyan: #0891b2;
   --secondary: #f4f4f5;
   --secondary-foreground: #18181b;
   --muted: #f4f4f5;
@@ -70,30 +73,32 @@
 }
 
 .dark {
-  --background: #09090b;
-  --foreground: #fafafa;
-  --card: #111113;
-  --popover: #111113;
-  --primary: #f97316;
-  --primary-foreground: #09090b;
-  --ring: #f97316;
-  --secondary: #232327;
-  --secondary-foreground: #fafafa;
-  --muted: #18181b;
-  --muted-foreground: #a1a1aa;
-  --subtle-foreground: #71717a;
-  --accent: #232327;
-  --selected: #232327;
+  --background: #070510;
+  --foreground: #ecebf5;
+  --card: #110c20;
+  --popover: #150f28;
+  --primary: #8b5cf6;
+  --primary-foreground: #0b0713;
+  --ring: #a78bfa;
+  --accent-violet: #8b5cf6;
+  --accent-cyan: #22d3ee;
+  --secondary: #1b1533;
+  --secondary-foreground: #ecebf5;
+  --muted: #16112a;
+  --muted-foreground: #a09bb8;
+  --subtle-foreground: #6f6a85;
+  --accent: #1b1533;
+  --selected: #241d40;
   --destructive: #ef4444;
-  --border: #27272a;
-  --border-strong: #3f3f46;
-  --input: #27272a;
-  --rail: #0c0c0e;
-  --sidebar: #0c0c0e;
-  --sidebar-foreground: #fafafa;
-  --sidebar-muted: #a1a1aa;
-  --sidebar-accent: #232327;
-  --sidebar-border: #27272a;
+  --border: #241d3c;
+  --border-strong: #342a55;
+  --input: #241d3c;
+  --rail: #0a0718;
+  --sidebar: #0a0718;
+  --sidebar-foreground: #ecebf5;
+  --sidebar-muted: #a09bb8;
+  --sidebar-accent: #241d40;
+  --sidebar-border: #241d3c;
 
   --priority-urgent: #ef4444;
   --priority-high: #f97316;
@@ -120,6 +125,9 @@
   /* A soft wash of the accent for selected chips, badges and focus halos. */
   --primary-soft: color-mix(in oklab, var(--ring) 14%, transparent);
   --primary-soft-strong: color-mix(in oklab, var(--ring) 40%, transparent);
+  /* The marketing gradient: violet → cyan. Resolves per-theme from the accent tokens above. */
+  --grad-from: var(--accent-violet);
+  --grad-to: var(--accent-cyan);
 }
 
 @theme inline {
@@ -150,6 +158,8 @@
   --color-rail: var(--rail);
   --color-primary-soft: var(--primary-soft);
   --color-primary-soft-strong: var(--primary-soft-strong);
+  --color-accent-violet: var(--accent-violet);
+  --color-accent-cyan: var(--accent-cyan);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-highlight: var(--highlight);
@@ -218,13 +228,63 @@
   }
 }
 
-/* A faint grid behind the hero, fading out towards the edges. */
 @layer components {
+  /* A faint grid behind the hero, fading out towards the edges. */
   .hero-grid {
     background-image:
       linear-gradient(to right, var(--border) 1px, transparent 1px),
       linear-gradient(to bottom, var(--border) 1px, transparent 1px);
-    background-size: 48px 48px;
-    mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 40%, transparent 100%);
+    background-size: 54px 54px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 20%, #000 35%, transparent 100%);
+  }
+
+  /* Violet → cyan text, for headline words and eyebrows. */
+  .text-gradient {
+    background-image: linear-gradient(100deg, var(--grad-from), var(--grad-to));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* A solid violet → cyan fill, for primary calls to action. Pair with the Button component. */
+  .btn-grad {
+    background-image: linear-gradient(100deg, var(--grad-from), var(--grad-to));
+    color: #0b0713;
+    border: none;
+    box-shadow: 0 8px 30px -10px color-mix(in oklab, var(--accent-violet) 70%, transparent);
+    transition: filter 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+  }
+  .btn-grad:hover {
+    filter: brightness(1.08);
+    box-shadow: 0 10px 34px -8px color-mix(in oklab, var(--accent-violet) 80%, transparent);
+  }
+
+  /* Frosted translucent surface over the aurora, for cards, pills and framed previews. */
+  .glass {
+    background-color: color-mix(in oklab, var(--card) 65%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
+  }
+
+  /* A thin violet→cyan gradient hairline around a surface (rendered as a padded wrapper). */
+  .gradient-ring {
+    position: relative;
+    background:
+      linear-gradient(var(--card), var(--card)) padding-box,
+      linear-gradient(120deg, var(--grad-from), var(--grad-to)) border-box;
+    border: 1px solid transparent;
+  }
+
+  /* Soft violet glow, for the product frame and feature cards on hover. */
+  .glow-violet {
+    box-shadow: 0 30px 120px -40px color-mix(in oklab, var(--accent-violet) 65%, transparent);
+  }
+
+  /* Layered violet + cyan radial washes to sit behind a section (absolute, aria-hidden). */
+  .aurora {
+    background-image:
+      radial-gradient(42rem 30rem at 18% 8%, color-mix(in oklab, var(--accent-violet) 30%, transparent), transparent 70%),
+      radial-gradient(40rem 28rem at 85% 18%, color-mix(in oklab, var(--accent-cyan) 22%, transparent), transparent 70%);
   }
 }
