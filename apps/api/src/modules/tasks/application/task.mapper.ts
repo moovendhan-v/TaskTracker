@@ -1,5 +1,5 @@
 import type { TaskPullRequestSummary, TaskResponse, TaskStatusResponse } from '@taskflow/shared-types';
-import type { Task } from '../domain/task.js';
+import { taskAssignees, type Task } from '../domain/task.js';
 
 /** What a task response needs besides the task itself, loaded once per batch. */
 export interface TaskContext {
@@ -16,6 +16,7 @@ const MISSING_STATUS: Omit<TaskStatusResponse, 'id'> = { spaceId: '', name: 'Unk
 
 export const TaskMapper = {
   toResponse(task: Task, context: TaskContext): TaskResponse {
+    const assigneeIds = taskAssignees(task);
     return {
       id: task.id,
       number: task.number,
@@ -30,8 +31,8 @@ export const TaskMapper = {
       priority: task.priority,
       startDate: task.startDate ? task.startDate.toISOString() : null,
       dueDate: task.dueDate ? task.dueDate.toISOString() : null,
-      assigneeId: (task.assigneeIds && task.assigneeIds.length > 0 && task.assigneeIds[0]) ? task.assigneeIds[0] : (task.assigneeId ?? null),
-      assigneeIds: (task.assigneeIds && task.assigneeIds.length > 0) ? task.assigneeIds : (task.assigneeId ? [task.assigneeId] : []),
+      assigneeId: assigneeIds[0] ?? null,
+      assigneeIds,
       sprintId: task.sprintId,
       position: task.position,
       estimateMinutes: task.estimateMinutes,

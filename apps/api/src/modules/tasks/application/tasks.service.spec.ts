@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Permission, TaskStatusResponse } from '@taskflow/shared-types';
 import { DomainError } from '../../../core/domain/domain-error.js';
 import type { DomainEvent } from '../../../core/events/domain-event.js';
@@ -37,6 +37,9 @@ describe('TasksService', () => {
   let activity: InMemoryTaskActivityRepository;
   let watchers: InMemoryTaskWatcherRepository;
   let members: Set<string>;
+  const namesByUserId = vi.fn(async (_workspaceId: string, ids: readonly string[]) =>
+    new Map(ids.filter((id) => members.has(id)).map((id) => [id, id === 'user-1' ? 'Ada' : 'Grace'])),
+  );
   let service: TasksService;
   let events: DomainEvent[];
 
@@ -53,10 +56,8 @@ describe('TasksService', () => {
         { id: 'destination-list', spaceId: 'space-b' },
       ],
     } as unknown as ListsService;
-    const membersService = {
-      isMember: async (_workspaceId: string, userId: string) => members.has(userId),
-      list: async () => [...members].map((userId) => ({ userId, name: userId === 'user-1' ? 'Ada' : 'Grace' })),
-    } as unknown as MembersService;
+    namesByUserId.mockClear();
+    const membersService = { namesByUserId } as unknown as MembersService;
     const spaces = { getInWorkspace: async () => ({ id: SPACE }) } as unknown as SpacesService;
     const sprints = {
       getPlannable: async (_workspaceId: string, sprintId: string) => ({ id: sprintId, spaceId: sprintId === 'other-space-sprint' ? 'space-b' : SPACE }),
@@ -130,6 +131,40 @@ describe('TasksService', () => {
     );
     expect(events[1]).toMatchObject({ type: 'task.updated', facts: { assigneeId: 'user-2', previousAssigneeId: 'user-1', statusCategory: 'started' } });
     expect(await watchers.list(WORKSPACE, task.id)).toEqual(['user-1', 'user-2']);
+  });
+
+  it('uses one lookup for 100 assignees and none for an unrelated edit', async () => {
+    const ids = Array.from({ length: 100 }, (_, index) => 'person-' + index);
+    members = new Set(ids);
+    const task = await service.create(actor, accessWith('task.create', 'task.assign'), LIST, {
+      title: 'Review', assigneeIds: [...ids, 'person-0'],
+    });
+    expect(task.assigneeIds).toEqual(ids);
+    expect(namesByUserId).toHaveBeenCalledExactlyOnceWith(WORKSPACE, ids);
+    namesByUserId.mockClear();
+    await service.update(actor, accessWith('task.update'), task.id, { title: 'Reviewed' });
+    expect(namesByUserId).not.toHaveBeenCalled();
+    expect(await service.listActivity(WORKSPACE, task.id)).not.toContainEqual(expect.objectContaining({ field: 'assignee' }));
+  });
+
+  it('checks permission before reading members and rejects the whole edit for an unknown assignee', async () => {
+    const task = await service.create(actor, accessWith('task.create'), LIST, { title: 'Review' });
+    const patch = { assigneeIds: ['user-2', 'stranger'] };
+    await expect(service.update(actor, accessWith('task.update'), task.id, patch)).rejects.toThrow(/task.assign/);
+    expect(namesByUserId).not.toHaveBeenCalled();
+    await expect(service.update(actor, accessWith('task.update', 'task.assign'), task.id, patch)).rejects.toThrow(/member/);
+    expect(namesByUserId).toHaveBeenCalledExactlyOnceWith(WORKSPACE, patch.assigneeIds);
+    expect((await service.get(WORKSPACE, task.id)).assigneeIds).toEqual([]);
+    expect(events).toHaveLength(1);
+  });
+
+  it('allows replacing a former member and resolves both history labels in one lookup', async () => {
+    const task = await service.create(actor, accessWith('task.create', 'task.assign'), LIST, { title: 'Review', assigneeId: 'user-1' });
+    members.delete('user-1');
+    namesByUserId.mockClear();
+    await service.update(actor, accessWith('task.update', 'task.assign'), task.id, { assigneeIds: ['user-2'] });
+    expect(namesByUserId).toHaveBeenCalledExactlyOnceWith(WORKSPACE, ['user-1', 'user-2']);
+    expect(await service.listActivity(WORKSPACE, task.id)).toContainEqual(expect.objectContaining({ field: 'assignee', from: 'Someone', to: 'Grace' }));
   });
 
   it('supports assigning multiple members and keeps all as watchers', async () => {

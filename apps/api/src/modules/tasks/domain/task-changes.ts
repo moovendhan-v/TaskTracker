@@ -1,4 +1,4 @@
-import type { Task } from './task.js';
+import { taskAssignees, type Task } from './task.js';
 
 /** One readable change for the activity history: "Status: To do → Done". */
 export interface TaskChange {
@@ -29,9 +29,8 @@ export function describeChanges(before: Task, after: Task, names: Names): TaskCh
   add('status', names.status(before.statusId), names.status(after.statusId));
   add('priority', before.priority, after.priority);
   add('type', before.type, after.type);
-  const beforeAssignees = (before.assigneeIds?.length ? before.assigneeIds : (before.assigneeId ? [before.assigneeId] : [])).map(names.user).filter(Boolean).join(', ') || null;
-  const afterAssignees = (after.assigneeIds?.length ? after.assigneeIds : (after.assigneeId ? [after.assigneeId] : [])).map(names.user).filter(Boolean).join(', ') || null;
-  add('assignee', beforeAssignees, afterAssignees);
+  const assigneeNames = (task: Task) => taskAssignees(task).map(names.user).filter(Boolean).join(', ') || null;
+  add('assignee', assigneeNames(before), assigneeNames(after));
   add('start date', day(before.startDate), day(after.startDate));
   add('due date', day(before.dueDate), day(after.dueDate));
   add('estimate', text(before.estimateMinutes), text(after.estimateMinutes));
