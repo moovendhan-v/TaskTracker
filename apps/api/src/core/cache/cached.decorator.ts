@@ -50,7 +50,7 @@ export function Cached(options: CachedOptions): MethodDecorator {
         const key = cacheKey(`user:${userId}`, name, args);
         const hit = await cache.get<unknown>(key);
         if (hit !== undefined) return hit;
-        return readThrough(cache, key, ttlSeconds, [userTag(userId)], () => original.apply(this, args));
+        return cache.fill(key, { ttlSeconds, tags: [userTag(userId)] }, () => original.apply(this, args));
       }
 
       const workspaceId = pickWorkspace(...args);
@@ -72,20 +72,7 @@ export function Cached(options: CachedOptions): MethodDecorator {
       const hit = await cache.get<unknown>(key);
       if (hit !== undefined) return hit;
       const tags = options.entities.map((entity) => entityTag(workspaceId, entity));
-      return readThrough(cache, key, ttlSeconds, tags, () => original.apply(this, args));
+      return cache.fill(key, { ttlSeconds, tags }, () => original.apply(this, args));
     },
   );
-}
-
-/**
- * Reads from the database and caches the result, unless one of its tags was
- * invalidated while the read ran: a read that overlaps a change may have seen the
- * rows from before it commits, and caching that would serve the old data after
- * the change's own response (the post-commit invalidation having already run).
- */
-async function readThrough(cache: CacheStore, key: string, ttlSeconds: number, tags: readonly string[], read: () => unknown): Promise<unknown> {
-  const before = cache.generation(tags);
-  const value: unknown = await read();
-  if (cache.generation(tags) === before) await cache.set(key, value, { ttlSeconds, tags });
-  return value;
 }

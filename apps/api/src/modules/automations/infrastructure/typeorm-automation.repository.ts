@@ -95,7 +95,7 @@ export class TypeOrmAutomationRepository extends AutomationRepository {
     await this.jobs.delete({ id: jobId, workspaceId });
   }
 
-  async workspacesToSweep(now: Date, scheduledTriggers: readonly string[], limit: number): Promise<string[]> {
+  async workspacesToSweep(now: Date, scheduledTriggers: readonly string[], limit: number, after: string | null): Promise<string[]> {
     const rows: { workspace_id: string }[] = await this.transactional.manager.query(
       `SELECT workspace_id FROM (
          SELECT workspace_id FROM automation_job WHERE run_at <= $1
@@ -103,8 +103,8 @@ export class TypeOrmAutomationRepository extends AutomationRepository {
          SELECT workspace_id FROM automation_rule WHERE enabled AND trigger_type = ANY($2)
          UNION
          SELECT workspace_id FROM automation_webhook_delivery WHERE status = 'pending' AND next_attempt_at <= $1
-       ) due LIMIT $3`,
-      [now, [...scheduledTriggers], limit],
+       ) due ORDER BY (workspace_id <= $4::uuid), workspace_id LIMIT $3`,
+      [now, [...scheduledTriggers], limit, after],
     );
     return rows.map((row) => row.workspace_id);
   }
