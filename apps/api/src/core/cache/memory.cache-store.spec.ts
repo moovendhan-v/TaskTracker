@@ -32,4 +32,36 @@ describe('MemoryCacheStore', () => {
     expect(await store.get('b')).toBeUndefined();
     expect(await store.get('c')).toBe(3);
   });
+
+  it('removes every old tag when a key expires, is replaced or is invalidated', async () => {
+    let now = 0;
+    const store = new MemoryCacheStore(() => now);
+    const old = { ttlSeconds: 1, tags: ['old', 'other'] };
+    for (const key of ['expired', 'replaced', 'invalidated']) await store.set(key, 1, old);
+    await store.set('replaced', 2, { ttlSeconds: 60, tags: ['new'] });
+    now = 1000;
+    expect(await store.get('expired')).toBeUndefined();
+    await store.invalidateTags(['other']);
+    expect(await store.get('replaced')).toBe(2);
+    expect(store['tags'].size).toBe(1);
+  });
+
+  it('bounds the reverse index when distinct keys churn past capacity', async () => {
+    const store = new MemoryCacheStore();
+    for (let i = 0; i < 10_000; i++) await store.set(String(i), i, { ttlSeconds: 60, tags: ['tag-' + i] });
+    expect(store['tags'].size).toBe(5000);
+    expect(await store.get('0')).toBeUndefined();
+    expect(await store.get('9999')).toBe(9999);
+  });
+
+  it('cannot reuse a stale generation after invalidation history rolls over', async () => {
+    const store = new MemoryCacheStore();
+    const tags = ['task', 'status'];
+    await store.invalidateTags(tags);
+    const before = store.generation(tags);
+    await store.invalidateTags(['task']);
+    await store.invalidateTags(Array.from({ length: 20_000 }, (_, i) => 'tag-' + i));
+    expect(store.generation(tags)).toBeGreaterThan(before);
+    expect(store['generations'].size).toBeLessThanOrEqual(10_000);
+  });
 });

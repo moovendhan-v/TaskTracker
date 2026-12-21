@@ -6,6 +6,7 @@ const MAX_ENTRIES = 5_000;
 interface Entry {
   value: string;
   expiresAt: number;
+  tags: readonly string[];
 }
 
 /**
@@ -25,7 +26,7 @@ export class MemoryCacheStore extends CacheStore {
     const entry = this.entries.get(key);
     if (!entry) return Promise.resolve(undefined);
     if (entry.expiresAt <= this.now()) {
-      this.entries.delete(key);
+      this.remove(key);
       return Promise.resolve(undefined);
     }
     return Promise.resolve(JSON.parse(entry.value) as T);
@@ -36,9 +37,11 @@ export class MemoryCacheStore extends CacheStore {
     if (this.entries.size >= MAX_ENTRIES && !this.entries.has(key)) {
       // Maps keep insertion order, so the first key is the oldest.
       const oldest = this.entries.keys().next().value;
-      if (oldest !== undefined) this.entries.delete(oldest);
+      if (oldest !== undefined) this.remove(oldest);
     }
-    this.entries.set(key, { value: JSON.stringify(value), expiresAt: this.now() + ttlSeconds * 1000 });
+    const serialized = JSON.stringify(value);
+    this.remove(key);
+    this.entries.set(key, { value: serialized, expiresAt: this.now() + ttlSeconds * 1000, tags: [...tags] });
     for (const tag of tags) {
       let keys = this.tags.get(tag);
       if (!keys) this.tags.set(tag, (keys = new Set()));
@@ -47,10 +50,21 @@ export class MemoryCacheStore extends CacheStore {
     return Promise.resolve();
   }
 
+  /** Keep both indexes in sync on every exit path, including capacity eviction. */
+  private remove(key: string): void {
+    const entry = this.entries.get(key);
+    if (!entry) return;
+    this.entries.delete(key);
+    for (const tag of entry.tags) {
+      const keys = this.tags.get(tag);
+      keys?.delete(key);
+      if (keys?.size === 0) this.tags.delete(tag);
+    }
+  }
+
   protected dropTags(tags: readonly string[]): Promise<void> {
     for (const tag of tags) {
-      for (const key of this.tags.get(tag) ?? []) this.entries.delete(key);
-      this.tags.delete(tag);
+      for (const key of this.tags.get(tag) ?? []) this.remove(key);
     }
     return Promise.resolve();
   }

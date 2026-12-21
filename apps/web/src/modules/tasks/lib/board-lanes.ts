@@ -1,5 +1,5 @@
 import { TASK_TYPES, type TaskPriority, type TaskResponse, type TaskType } from '@taskflow/shared-types';
-import { groupTasks } from './group-tasks';
+import { groupTasks, partitionTasks, tasksByStatus } from './group-tasks';
 import { TYPE_META } from './task-meta';
 
 export const SWIMLANES = ['none', 'assignee', 'priority', 'type'] as const;
@@ -20,7 +20,8 @@ export interface Lane {
 export function boardLanes(tasks: readonly TaskResponse[], by: Swimlane, memberName: (userId: string | null) => string | null): Lane[] {
   if (by === 'none') return [{ key: 'all', label: 'All', tasks: [...tasks], sets: {} }];
   if (by === 'type') {
-    return TASK_TYPES.map((type) => ({ key: type, label: TYPE_META[type].label, tasks: tasks.filter((task) => task.type === type), sets: { type } })).filter((lane) => lane.tasks.length > 0);
+    const buckets = partitionTasks(tasks, 'type');
+    return TASK_TYPES.map((type) => ({ key: type, label: TYPE_META[type].label, tasks: buckets.get(type) ?? [], sets: { type } })).filter((lane) => lane.tasks.length > 0);
   }
   return groupTasks(tasks, by, [], memberName).map((group) => ({
     key: group.key,
@@ -28,6 +29,21 @@ export function boardLanes(tasks: readonly TaskResponse[], by: Swimlane, memberN
     tasks: group.tasks,
     sets: by === 'priority' ? { priority: group.priority! } : { assigneeId: group.assigneeId ?? null },
   }));
+}
+
+export interface BoardLane extends Lane {
+  columns: ReadonlyMap<string, TaskResponse[]>;
+}
+
+/** Rendering, preview navigation and drop placement use the same ordered cells. */
+export function indexBoard(lanes: readonly Lane[]) {
+  const counts = new Map<string, number>();
+  const indexed: BoardLane[] = lanes.map((lane) => {
+    const columns = tasksByStatus(lane.tasks);
+    for (const [id, items] of columns) counts.set(id, (counts.get(id) ?? 0) + items.length);
+    return { ...lane, columns };
+  });
+  return { lanes: indexed, counts };
 }
 
 /** What a column's work-in-progress limit says: nothing set, room left, at it, or over it. */
