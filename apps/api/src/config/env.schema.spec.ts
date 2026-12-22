@@ -16,6 +16,12 @@ describe('loadEnv', () => {
     expect(env.TURNSTILE_SECRET_KEY).toBeUndefined();
   });
 
+  it('defaults to no metrics listener and only accepts valid ports', () => {
+    expect(loadEnv(base).METRICS_PORT).toBe(0);
+    expect(loadEnv({ ...base, METRICS_PORT: '9464' }).METRICS_PORT).toBe(9464);
+    expect(() => loadEnv({ ...base, METRICS_PORT: '65536' })).toThrow(/METRICS_PORT/);
+  });
+
   const production = { ...base, NODE_ENV: 'production', SMTP_URL: 'smtps://user:pw@smtp.example.com:465', MAIL_FROM: 'TaskFlow <no-reply@example.com>', REDIS_URL: 'redis://:pw@redis:6379/0', STORAGE_DRIVER: 's3', S3_BUCKET: 'taskflow-uploads', FILE_SCANNER: 'none' };
 
   it('requires a CAPTCHA secret in production', () => {
