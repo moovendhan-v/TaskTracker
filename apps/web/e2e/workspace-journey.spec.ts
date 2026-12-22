@@ -282,15 +282,19 @@ test('drags a card to Done on the board, and it stays there after reload', async
   // Five status columns need a wide screen to all be in view; narrower ones scroll sideways.
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.getByRole('navigation', { name: 'Project views' }).getByRole('link', { name: 'Board', exact: true }).click();
+  // Show closed tasks first. Otherwise the refetch after the drop hides the card as soon as it lands in Done,
+  // and the check below races that refetch.
+  const showClosed = page.getByRole('button', { name: 'Show closed' });
+  await showClosed.click();
+  await expect(showClosed).toHaveAttribute('aria-pressed', 'true');
   const done = page.getByRole('region', { name: 'Done' });
   await page.locator('article', { hasText: 'Design onboarding emails' }).dragTo(done);
   await expect(done.locator('article', { hasText: 'Design onboarding emails' })).toBeVisible();
   await page.reload();
-  // Closed tasks are hidden until "Show closed" is on.
-  await expect(page.locator('article', { hasText: 'Design onboarding emails' })).toBeHidden();
-  await page.getByRole('button', { name: 'Show closed' }).click();
   await expect(page.getByRole('region', { name: 'Done' }).locator('article', { hasText: 'Design onboarding emails' })).toBeVisible();
+  // Closed tasks are hidden until "Show closed" is on.
   await page.getByRole('button', { name: 'Show closed' }).click();
+  await expect(page.locator('article', { hasText: 'Design onboarding emails' })).toBeHidden();
 });
 
 test('limits work in progress per column, and splits the board into swimlanes', async () => {
