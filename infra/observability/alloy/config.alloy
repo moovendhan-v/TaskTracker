@@ -1,0 +1,66 @@
+// Ships the stack's container logs to Loki (monitoring-extended profile).
+// Docker writes each container's output to a json file. The stack's services set the log tag to
+// the container name (`logging.options.tag`), which gives the bounded `service` label. Lines from
+// containers without that tag (anything else on the host) are dropped.
+
+local.file_match "containers" {
+  path_targets = [{ "__path__" = "/var/lib/docker/containers/*/*-json.log" }]
+  sync_period  = "15s"
+}
+
+loki.source.file "containers" {
+  targets    = local.file_match.containers.targets
+  forward_to = [loki.process.docker.receiver]
+}
+
+loki.process "docker" {
+  stage.json {
+    expressions = { log = "log", stream = "stream", time = "time", tag = "attrs.tag" }
+  }
+  stage.timestamp {
+    source = "time"
+    format = "RFC3339Nano"
+  }
+  // Compose names containers <project>-<service>-<n>.
+  stage.regex {
+    source     = "tag"
+    expression = "^/?[A-Za-z0-9_.]+?-(?P<service>[A-Za-z0-9_.-]+?)-[0-9]+$"
+  }
+  stage.labels {
+    values = { service = "", stream = "" }
+  }
+  stage.match {
+    selector = "{stream=~\"stdout|stderr\", service=\"\"}"
+    action   = "drop"
+    drop_counter_reason = "not_a_stack_container"
+  }
+  stage.output {
+    source = "log"
+  }
+
+  // Defense in depth: the API already avoids logging secrets and personal data, but anything
+  // that slips through (a library's error message, a proxy log) is masked before it is stored.
+  stage.replace {
+    expression = "(?i)(?:bearer|basic)\\s+([A-Za-z0-9._~+/=-]{8,})"
+    replace    = "[REDACTED]"
+  }
+  stage.replace {
+    expression = "(?i)(?:password|passwd|secret|token|api[_-]?key|authorization)[\"']?\\s*[:=]\\s*[\"']?([^\\s\"',;&]+)"
+    replace    = "[REDACTED]"
+  }
+  stage.replace {
+    expression = "://[^/\\s:@]+:([^@/\\s]+)@"
+    replace    = "[REDACTED]"
+  }
+  stage.replace {
+    expression = "([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})"
+    replace    = "[email]"
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

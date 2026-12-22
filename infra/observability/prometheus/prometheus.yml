@@ -1,0 +1,89 @@
+# Prometheus for the TaskFlow monitoring profiles (docker-compose.monitoring.yml).
+# Core targets use static addresses, so a stopped container shows as down (and alerts).
+# Targets of the optional profiles use DNS discovery, so they only exist while that profile runs.
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  evaluation_interval: 15s
+  external_labels:
+    stack: taskflow
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+  # Alert thresholds, written from the environment when the container starts (see start.sh).
+  - /prometheus/thresholds.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
+
+scrape_configs:
+  - job_name: taskflow-api
+    authorization:
+      type: Bearer
+      credentials_file: /run/prometheus/metrics_token
+    static_configs:
+      - targets: ['api:9464']
+
+  - job_name: postgres
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+
+  - job_name: redis
+    static_configs:
+      - targets: ['redis-exporter:9121']
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ['alertmanager:9093']
+
+  - job_name: grafana
+    static_configs:
+      - targets: ['grafana:3000']
+
+  # ── monitoring-extended ──
+  - job_name: node
+    dns_sd_configs:
+      - { names: [node-exporter], type: A, port: 9100, refresh_interval: 30s }
+
+  - job_name: cadvisor
+    scrape_interval: 30s
+    dns_sd_configs:
+      - { names: [cadvisor], type: A, port: 8080, refresh_interval: 30s }
+    metric_relabel_configs:
+      # Keep containers only (cAdvisor also reports the host's root cgroup, which has no image).
+      - source_labels: [image]
+        regex: '.+'
+        action: keep
+      # `service`: the compose service where Docker reports it (overlay2 storage), else the image
+      # name (the containerd image store has no compose labels), e.g. postgres or taskflow-api.
+      - source_labels: [image]
+        regex: '(?:.*/)?([^/:@]+)(?:[:@].*)?'
+        target_label: service
+      - source_labels: [container_label_com_docker_compose_service]
+        regex: '(.+)'
+        target_label: service
+      - regex: container_label_com_docker_compose_.+
+        action: labeldrop
+
+  - job_name: loki
+    dns_sd_configs:
+      - { names: [loki], type: A, port: 3100, refresh_interval: 30s }
+
+  - job_name: alloy
+    dns_sd_configs:
+      - { names: [alloy], type: A, port: 12345, refresh_interval: 30s }
+
+  # ── tracing ──
+  - job_name: otel-collector
+    dns_sd_configs:
+      - { names: [otel-collector], type: A, port: 8888, refresh_interval: 30s }
+
+  - job_name: tempo
+    dns_sd_configs:
+      - { names: [tempo], type: A, port: 3200, refresh_interval: 30s }

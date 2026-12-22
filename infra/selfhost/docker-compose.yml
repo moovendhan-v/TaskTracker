@@ -11,9 +11,19 @@ name: taskflow
 x-images: &api-image
   image: ${TASKFLOW_IMAGE_REPO:-ghcr.io/moovendhan-v}/taskflow-api:${TASKFLOW_VERSION:-latest}
 
+# Rotated json logs. The tag (container name) lets the monitoring profile label logs by service.
+x-logging: &logging
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5", tag: "{{.Name}}" }
+
 x-api-env: &api-env
   NODE_ENV: production
   PORT: "3000"
+  # Prometheus metrics on the internal monitoring network, on when METRICS_TOKEN is set.
+  METRICS_PORT: ${METRICS_TOKEN:+9464}
+  METRICS_HOST: 0.0.0.0
+  METRICS_TOKEN: ${METRICS_TOKEN:-}
   DATABASE_URL: postgres://${APP_DB_USER:-taskflow_app}:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-taskflow}
   DATABASE_SSL: "false"
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
@@ -39,7 +49,11 @@ x-api-env: &api-env
 services:
   postgres:
     image: postgres:16.6-alpine
+    <<: *logging
     restart: unless-stopped
+    # pg_stat_statements keeps normalized statement statistics (query ids and timings) for
+    # profiling; the monitoring profile reads them. The overhead is small.
+    command: [postgres, -c, shared_preload_libraries=pg_stat_statements, -c, pg_stat_statements.track=top, -c, track_io_timing=on]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -56,17 +70,23 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-    networks: [backend]
+    networks: [backend, monitoring]
 
   redis:
     image: redis:7.4.2-alpine
+    <<: *logging
     restart: unless-stopped
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      REDIS_MONITOR_PASSWORD: ${REDIS_MONITOR_PASSWORD:-}
     command:
       - sh
       - -c
-      - exec redis-server --requirepass "$$REDIS_PASSWORD" --save "" --appendonly no --maxmemory 256mb --maxmemory-policy allkeys-lru
+      # REDIS_MONITOR_PASSWORD (optional) adds the ACL user `monitor` for the monitoring profile,
+      # allowed only server information commands and no keys. Use letters and digits in it.
+      - >-
+        exec redis-server --requirepass "$$REDIS_PASSWORD" --save "" --appendonly no --maxmemory 256mb --maxmemory-policy allkeys-lru
+        $${REDIS_MONITOR_PASSWORD:+--user monitor on >$$REDIS_MONITOR_PASSWORD resetkeys resetchannels -@all +ping +info +config|get +client|list +client|info +client|setname +slowlog|get +slowlog|len +latency|latest +latency|histogram +memory|stats +cluster|info +select +dbsize}
     read_only: true
     tmpfs: [/data]
     security_opt: ["no-new-privileges:true"]
@@ -75,7 +95,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-    networks: [backend]
+    networks: [backend, monitoring]
 
   # Local inbox for password-reset email out of the box. Point SMTP_URL at a real provider for
   # production and you can remove this service.
@@ -165,7 +185,7 @@ services:
     networks: [backend]
 
   api:
-    <<: *api-image
+    <<: [*api-image, *logging]
     restart: unless-stopped
     environment: *api-env
     depends_on:
@@ -178,10 +198,11 @@ services:
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
-    networks: [backend]
+    networks: [backend, monitoring]
 
   web:
     image: ${TASKFLOW_IMAGE_REPO:-ghcr.io/moovendhan-v}/taskflow-web:${TASKFLOW_VERSION:-latest}
+    <<: *logging
     restart: unless-stopped
     environment:
       LIVEKIT_CONNECT_SRC: ${LIVEKIT_URL:-}
@@ -204,3 +225,6 @@ volumes:
 
 networks:
   backend:
+  # Scrape targets and Prometheus only. No gateway, so nothing on it reaches the internet.
+  monitoring:
+    internal: true

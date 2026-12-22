@@ -1,0 +1,11 @@
+# The self-hosted stack plus the optional monitoring services. Use it instead of
+# docker-compose.yml when you want monitoring; it needs the observability folder next to this one
+# (infra/observability from the repository). The base stack works on its own without it.
+#
+#   docker compose -f docker-compose.monitoring.yml --profile monitoring up -d
+#
+# Or set COMPOSE_FILE=docker-compose.monitoring.yml and COMPOSE_PROFILES=monitoring in .env, then
+# use plain `docker compose up -d` / `down`. See ../observability/README.md.
+include:
+  - docker-compose.yml
+  - ../observability/docker-compose.monitoring.yml
