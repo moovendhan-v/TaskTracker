@@ -28,6 +28,10 @@ const envSchema = z.object({
   /** Bearer token Prometheus sends when the listener is reachable from other containers. */
   METRICS_TOKEN: optionalString(z.string().min(32, 'METRICS_TOKEN must be at least 32 characters')),
   PORT: z.coerce.number().int().positive().default(3000),
+  /** GraphQL operations a user (or, signed out, an IP) may send per minute. Raise only for load tests. */
+  /** Connections in the API's database pool. Keep the sum over all API processes below Postgres' max_connections. */
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(200).default(10),
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).max(100_000).default(120),
   /**
    * Where secret values come from (resolved before this schema parses, see secrets/secret-source.ts):
    * `env` (the default; local dev and docker compose) or `file` (each secret `FOO` read from a

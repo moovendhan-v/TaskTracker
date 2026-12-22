@@ -21,6 +21,13 @@ export interface QueryFieldOptions {
   column: string;
   /** SQL to sort by when it differs from `column`, e.g. a rank for priorities. */
   sortColumn?: string;
+  /**
+   * Filter through a small lookup table when `column` is a per-row subquery on it: the condition runs
+   * once on that table and rows match by key (`key IN (SELECT id FROM table WHERE …)`), instead of
+   * the subquery running for every row. Only for a NOT NULL key that always finds its row, so each
+   * operator means the same as it does on `column`.
+   */
+  filterThrough?: FilterThrough;
   label?: string;
   /** Narrower than the type's operators. Defaults to all of them. */
   operators?: readonly FilterOperator[];
@@ -60,10 +67,19 @@ export interface SearchColumn {
   field: string;
 }
 
+/** e.g. `{ key: 'task.status_id', table: 'task_status', id: 'task_status.id', column: 'task_status.category' }` */
+export interface FilterThrough {
+  key: string;
+  table: string;
+  id: string;
+  column: string;
+}
+
 export interface QueryFieldDefinition extends Required<Pick<QueryFieldOptions, 'type' | 'column'>> {
   name: string;
   label: string;
   sortColumn: string;
+  filterThrough: FilterThrough | null;
   operators: readonly FilterOperator[];
   sortable: boolean;
   defaultVisible: boolean;
@@ -112,6 +128,7 @@ export function QueryField(options: QueryFieldOptions): PropertyDecorator {
       type: options.type,
       column: options.column,
       sortColumn: options.sortColumn ?? options.column,
+      filterThrough: options.filterThrough ?? null,
       label: options.label ?? humanize(name),
       operators,
       sortable: options.sortable ?? false,

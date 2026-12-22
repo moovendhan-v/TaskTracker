@@ -46,7 +46,11 @@ export class TaskQueryResource {
   @QueryField({ type: 'uuid', column: 'task.status_id', label: 'Status', display: 'status', width: 140 })
   statusId: string;
 
-  @QueryField({ type: 'enum', column: STATUS_CATEGORY_SQL, label: 'Status group', options: STATUS_CATEGORIES, sortable: true, defaultVisible: false })
+  @QueryField({
+    type: 'enum', column: STATUS_CATEGORY_SQL, label: 'Status group', options: STATUS_CATEGORIES, sortable: true, defaultVisible: false,
+    // Every task has exactly one status (task.status_id is NOT NULL with a foreign key).
+    filterThrough: { key: 'task.status_id', table: 'task_status', id: 'task_status.id', column: 'task_status.category' },
+  })
   statusCategory: string;
 
   @QueryField({ type: 'enum', column: 'task.priority', sortColumn: PRIORITY_RANK_SQL, options: TASK_PRIORITIES, sortable: true, display: 'priority', width: 120 })

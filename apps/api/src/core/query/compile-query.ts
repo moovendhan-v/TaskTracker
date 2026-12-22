@@ -39,6 +39,10 @@ export function compileFilter(node: NormalizedNode, prefix = 'qf'): CompiledSql 
       case 'not':
         return `(NOT COALESCE(${compile(current.child)}, FALSE))`;
       case 'condition': {
+        const through = current.key === null ? current.field.filterThrough : null;
+        if (through) {
+          return `${through.key} IN (SELECT ${through.id} FROM ${through.table} WHERE ${condition(through.column, current.op, current.values, param, '')})`;
+        }
         const column = current.key === null ? current.field.column : `(${current.field.column} ->> :${param(current.key)})`;
         const numericJson = current.field.type === 'json' && typeof current.values[0] === 'number';
         const expression = numericJson ? `(CASE WHEN ${column} ~ ${NUMERIC_TEXT} THEN (${column})::numeric END)` : column;
