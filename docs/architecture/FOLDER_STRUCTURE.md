@@ -35,7 +35,6 @@ TaskTracker/
 │   └── landing/                      ✅ public marketing site: Next.js static export for Netlify (apps/landing/README.md)
 ├── packages/
 │   ├── shared-types/                 ✅ contracts shared by api and web (section 4)
-│   ├── md2slides/                    ✅ md2slides' studio, renderer and engine (WebAssembly) for docs as slides, synced from github.com/moovendhan-v/md2-slides (see its README)
 │   └── sdk/                          ✅ typed GraphQL operations and client generated from the schema (section 5)
 ├── infra/
 │   ├── docker/                       ✅ docker compose for the local stack (section 6)

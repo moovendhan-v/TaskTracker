@@ -27,11 +27,6 @@ export default tseslint.config(
       'apps/landing/.next/**',
       'apps/landing/out/**',
       'apps/landing/next-env.d.ts',
-      // md2slides, synced from its own repository (packages/md2slides/scripts/sync-upstream.mjs) and
-      // typechecked there; its overrides are checked as part of that synced copy.
-      'packages/md2slides/src/upstream/**',
-      'packages/md2slides/overrides/**',
-      'packages/md2slides/.layout-build/**',
     ],
   },
 

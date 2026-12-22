@@ -1,6 +1,0 @@
-[
-  {"label":"Product launch","icon":"ph-rocket-launch","prompt":"A 5-slide launch deck for \"Beacon\", an uptime monitoring tool for small teams. Punchy, dark mesh background."},
-  {"label":"Engineering RFC","icon":"ph-file-code","prompt":"An RFC deck proposing to move our job queue from Redis to Postgres. Include trade-offs table and migration timeline."},
-  {"label":"Quarterly update","icon":"ph-chart-line-up","prompt":"A light, editorial quarterly business update: metrics, wins, risks and next quarter goals."},
-  {"label":"Conference talk","icon":"ph-microphone-stage","prompt":"A technical conference talk about WebAssembly at the edge, with a terminal demo and architecture stack."}
-]

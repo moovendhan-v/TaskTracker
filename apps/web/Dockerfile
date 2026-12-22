@@ -9,15 +9,15 @@ COPY packages/shared-types/package.json packages/shared-types/
 COPY packages/sdk/package.json packages/sdk/
 COPY packages/bug-capture/package.json packages/bug-capture/
 COPY packages/feedback-widget/package.json packages/feedback-widget/
-COPY packages/md2slides/package.json packages/md2slides/
 COPY apps/extension/package.json apps/extension/
 COPY apps/web/package.json apps/web/
+# Until @md2slides/react is on npm: the packed package (apps/web/.m2s).
+COPY apps/web/.m2s apps/web/.m2s
 RUN pnpm install --frozen-lockfile --filter @taskflow/web...
 COPY packages/shared-types packages/shared-types
 COPY packages/sdk packages/sdk
 COPY packages/bug-capture packages/bug-capture
 COPY packages/feedback-widget packages/feedback-widget
-COPY packages/md2slides packages/md2slides
 COPY apps/extension apps/extension
 COPY apps/web apps/web
 ARG VITE_TURNSTILE_SITE_KEY=""
@@ -26,7 +26,6 @@ RUN pnpm --filter @taskflow/shared-types build \
  && pnpm --filter @taskflow/sdk build \
  && pnpm --filter @taskflow/bug-capture build \
  && pnpm --filter @taskflow/feedback-widget build \
- && pnpm --filter @taskflow/md2slides build \
  && pnpm --filter @taskflow/extension build \
  && pnpm --filter @taskflow/web build
 
