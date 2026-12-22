@@ -1,6 +1,12 @@
 import type { AutomationConditions } from '@taskflow/shared-types';
 import type { AutomationJob, AutomationRule, AutomationRun, DueTask, NewAutomationJob, NewAutomationRule, NewAutomationRun, WebhookDeliveryJob } from './automation-rule.js';
 
+export interface DueBacklog {
+  queue: 'wait' | 'webhook';
+  due: number;
+  oldestSeconds: number;
+}
+
 export abstract class AutomationRepository {
   abstract listInSpace(workspaceId: string, spaceId: string): Promise<AutomationRule[]>;
   abstract countInSpace(workspaceId: string, spaceId: string): Promise<number>;
@@ -28,6 +34,8 @@ export abstract class AutomationRepository {
   abstract claimDueJobs(workspaceId: string, now: Date, limit: number): Promise<AutomationJob[]>;
   abstract deleteJob(workspaceId: string, jobId: string): Promise<void>;
   /** Platform scope: workspaces with due jobs or enabled scheduled rules. */
+  /** Due waits and webhook deliveries across all workspaces (platform scope), for monitoring. */
+  abstract backlog(now: Date): Promise<DueBacklog[]>;
   abstract workspacesToSweep(now: Date, scheduledTriggers: readonly string[], limit: number, after: string | null): Promise<string[]>;
   /** Open tasks of the space due from `from` to `to` (YYYY-MM-DD, inclusive), not yet fired for this rule. */
   abstract dueTasks(workspaceId: string, spaceId: string, ruleId: string, keyPrefix: string, from: string | null, to: string, limit: number): Promise<DueTask[]>;

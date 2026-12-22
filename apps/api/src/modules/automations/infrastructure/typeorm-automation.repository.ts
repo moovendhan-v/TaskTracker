@@ -3,7 +3,7 @@ import { In } from 'typeorm';
 import type { AutomationConditions } from '@taskflow/shared-types';
 import { TransactionalManager } from '../../../core/database/transactional-manager.js';
 import type { AutomationJob, AutomationRule, AutomationRun, DueTask, NewAutomationJob, NewAutomationRule, NewAutomationRun, WebhookDeliveryJob } from '../domain/automation-rule.js';
-import { AutomationRepository } from '../domain/automation.repository.js';
+import { AutomationRepository, type DueBacklog } from '../domain/automation.repository.js';
 import { AutomationJobOrmEntity, AutomationRuleOrmEntity, AutomationRunOrmEntity } from './automation.orm-entities.js';
 
 /** Runs kept per rule; older ones are dropped as new ones arrive. */
@@ -93,6 +93,18 @@ export class TypeOrmAutomationRepository extends AutomationRepository {
 
   async deleteJob(workspaceId: string, jobId: string): Promise<void> {
     await this.jobs.delete({ id: jobId, workspaceId });
+  }
+
+  async backlog(now: Date): Promise<DueBacklog[]> {
+    const rows: { queue: DueBacklog['queue']; due: number; oldest: string | null }[] = await this.transactional.manager.query(
+      `SELECT 'wait' AS queue, count(*)::int AS due, EXTRACT(EPOCH FROM ($1 - min(run_at))) AS oldest
+         FROM automation_job WHERE run_at <= $1
+       UNION ALL
+       SELECT 'webhook', count(*)::int, EXTRACT(EPOCH FROM ($1 - min(next_attempt_at)))
+         FROM automation_webhook_delivery WHERE status = 'pending' AND next_attempt_at <= $1`,
+      [now],
+    );
+    return rows.map((row) => ({ queue: row.queue, due: row.due, oldestSeconds: Math.max(0, Number(row.oldest ?? 0)) }));
   }
 
   async workspacesToSweep(now: Date, scheduledTriggers: readonly string[], limit: number, after: string | null): Promise<string[]> {

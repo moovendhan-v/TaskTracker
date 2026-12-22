@@ -1,0 +1,36 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { Registry } from 'prom-client';
+
+/**
+ * The one Prometheus registry. Modules declare their own instruments next to the
+ * code they measure and register them here. Recording is an in-memory update, so
+ * instruments cost almost nothing when METRICS_PORT is off and nothing is scraped.
+ *
+ * Label values must come from small fixed sets (route groups, schema field names,
+ * outcomes). Never ids, emails, titles, SQL, variables or anything a caller types.
+ */
+export const metricsRegistry = new Registry();
+
+/** Seconds, from 1 ms to 10 s. Shared so latency panels can compare histograms. */
+export const LATENCY_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
+
+/** Per-request counters shared by the HTTP middleware, the GraphQL plugin and the TypeORM subscriber. */
+export interface RequestTelemetry {
+  readonly requestId: string;
+  dbQueries: number;
+}
+
+const telemetry = new AsyncLocalStorage<RequestTelemetry>();
+
+export function runWithTelemetry<T>(store: RequestTelemetry, work: () => T): T {
+  return telemetry.run(store, work);
+}
+
+export function currentTelemetry(): RequestTelemetry | undefined {
+  return telemetry.getStore();
+}
+
+/** `value` if it is one of `allowed`, else `fallback`, so a label can never take an unexpected value. */
+export function boundedLabel<T extends string>(value: string | undefined, allowed: ReadonlySet<string>, fallback: T): string {
+  return value !== undefined && allowed.has(value) ? value : fallback;
+}

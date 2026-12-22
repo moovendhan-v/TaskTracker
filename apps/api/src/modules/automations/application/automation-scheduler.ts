@@ -4,6 +4,7 @@ import { ENV } from '../../../config/config.module.js';
 import type { Env } from '../../../config/env.schema.js';
 import { SecretBox } from '../../../core/crypto/secret-box.js';
 import { TransactionalManager } from '../../../core/database/transactional-manager.js';
+import { jobItems, jobOutcome, recordBacklog, recordJobRun } from '../../../core/metrics/job.metrics.js';
 import { deliverWebhook, parseAllowedHosts, type WebhookPolicy } from '../../../core/net/outbound-webhook.js';
 import { Clock } from '../../../core/time/clock.port.js';
 import type { AutomationRule, WebhookDeliveryJob } from '../domain/automation-rule.js';
@@ -77,8 +78,12 @@ export class AutomationScheduler implements OnApplicationBootstrap, OnModuleDest
     const started = performance.now();
     let scanned = 0;
     let failures = 0;
+    let fatal = false;
     try {
       const now = this.clock.now();
+      if (this.env.METRICS_PORT) {
+        recordBacklog('automation', await this.transactional.runInScope({ kind: 'platform' }, () => this.automations.backlog(now)));
+      }
       const workspaces = await this.transactional.runInScope({ kind: 'platform' }, () => this.automations.workspacesToSweep(now, SCHEDULED_TRIGGERS, WORKSPACES_PER_TICK, this.cursor));
       scanned = workspaces.length;
       this.cursor = scanned === WORKSPACES_PER_TICK ? workspaces.at(-1) ?? null : null;
@@ -94,10 +99,12 @@ export class AutomationScheduler implements OnApplicationBootstrap, OnModuleDest
       }
     } catch (error) {
       failures++;
+      fatal = true;
       this.logger.error('Automation scheduler tick failed', error instanceof Error ? error.stack : undefined);
     } finally {
       this.ticking = false;
       const durationMs = Math.round(performance.now() - started);
+      recordJobRun('automation', jobOutcome(failures, fatal), durationMs / 1000);
       if (failures || scanned === WORKSPACES_PER_TICK || durationMs >= this.env.AUTOMATION_TICK_SECONDS * 1000) {
         this.logger.warn({ event: 'automation.sweep', scanned, failures, durationMs });
       }
@@ -109,6 +116,7 @@ export class AutomationScheduler implements OnApplicationBootstrap, OnModuleDest
     for (const job of await this.automations.claimDueJobs(workspaceId, now, JOBS_PER_WORKSPACE)) {
       await this.engine.resume(job);
       await this.automations.deleteJob(workspaceId, job.id);
+      jobItems.inc({ job: 'automation', item: 'wait', outcome: 'ok' });
     }
     const today = now.toISOString().slice(0, 10);
     for (const rule of await this.automations.listEnabledFor(workspaceId, SCHEDULED_TRIGGERS)) {
@@ -131,6 +139,7 @@ export class AutomationScheduler implements OnApplicationBootstrap, OnModuleDest
       : { ok: false, status: null, detail: 'no signing secret: save the automation again' };
     const final = result.ok || webhook.attempts >= WEBHOOK_TRIES || !secret;
     const status = result.ok ? 'sent' : final ? 'failed' : 'pending';
+    jobItems.inc({ job: 'automation', item: 'webhook', outcome: result.ok ? 'ok' : final ? 'failed' : 'retry' });
     const nextAttemptAt = new Date(this.clock.now().getTime() + (final ? 0 : WEBHOOK_RETRY_MS[webhook.attempts - 1]!));
     const detail = result.ok ? `Sent (${result.detail})` : final ? `Failed after ${webhook.attempts} ${webhook.attempts === 1 ? 'try' : 'tries'}: ${result.detail}` : `Try ${webhook.attempts} failed (${result.detail}); trying again`;
     await this.transactional.runInScope({ kind: 'workspace', workspaceId: webhook.workspaceId, userId: null }, async () => {
@@ -153,11 +162,11 @@ export class AutomationScheduler implements OnApplicationBootstrap, OnModuleDest
     if (savedAfterRunTime(rule.updatedAt, date, schedule.time, schedule.timeZone)) return;
     const key = `${KEY_PREFIX.on_schedule}${date}`;
     if (schedule.runFor === 'once') {
-      if (await this.automations.claimOnceFire(rule.workspaceId, rule.id, key)) await this.engine.runOnce(rule, date);
+      if (await this.automations.claimOnceFire(rule.workspaceId, rule.id, key)) await this.fired(this.engine.runOnce(rule, date));
       return;
     }
     for (const taskId of await this.automations.openTasksToFire(rule.workspaceId, rule.spaceId, rule.id, key, rule.conditions, AUTOMATION_LIMITS.tasksPerRun)) {
-      if (await this.automations.claimFire(rule.workspaceId, rule.id, taskId, key)) await this.engine.runScheduled(rule, taskId);
+      if (await this.automations.claimFire(rule.workspaceId, rule.id, taskId, key)) await this.fired(this.engine.runScheduled(rule, taskId));
     }
   }
 
@@ -167,8 +176,13 @@ export class AutomationScheduler implements OnApplicationBootstrap, OnModuleDest
     // Overdue: due before today. Due soon: due today up to N days ahead.
     const [from, to] = type === 'task_overdue' ? [null, addDays(today, -1)] : [today, addDays(today, rule.trigger.days ?? 1)];
     for (const due of await this.automations.dueTasks(rule.workspaceId, rule.spaceId, rule.id, prefix, from, to, TASKS_PER_RULE)) {
-      if (await this.automations.claimFire(rule.workspaceId, rule.id, due.taskId, `${prefix}${due.dueDate}`)) await this.engine.runScheduled(rule, due.taskId);
+      if (await this.automations.claimFire(rule.workspaceId, rule.id, due.taskId, `${prefix}${due.dueDate}`)) await this.fired(this.engine.runScheduled(rule, due.taskId));
     }
+  }
+
+  private async fired(run: Promise<unknown>): Promise<void> {
+    await run;
+    jobItems.inc({ job: 'automation', item: 'rule', outcome: 'ok' });
   }
 }
 

@@ -7,6 +7,7 @@ import type { NormalizedQuery } from '../../../core/query/normalize-query.js';
 import type { NewTask, Task } from '../domain/task.js';
 import { TaskRepository, type TaskPage, type TaskCursor, type TaskSearchScope } from '../domain/task.repository.js';
 import { TaskOrmEntity } from './task.orm-entity.js';
+import { filterKind, timeTaskQuery } from './task.metrics.js';
 import { CLOSED_STATUS_SQL, PRIORITY_RANK_SQL } from './task.query-resource.js';
 
 @Injectable()
@@ -38,7 +39,8 @@ export class TypeOrmTaskRepository extends TaskRepository {
     if (after) {
       builder.andWhere('(task.position, task.id) > (:cursorPosition, :cursorId)', { cursorPosition: after.position, cursorId: after.id });
     }
-    return applyResourceQuery(builder, query).getMany();
+    const labels = { query: 'window', scope: { listId }, page: after ? 'next' : 'first', filter: filterKind(query) } as const;
+    return timeTaskQuery(labels, () => applyResourceQuery(builder, query).getMany());
   }
 
   async search(workspaceId: string, scope: TaskSearchScope, query: NormalizedQuery): Promise<TaskPage> {
@@ -49,12 +51,15 @@ export class TypeOrmTaskRepository extends TaskRepository {
       builder.andWhere('scope_list.space_id = :scopeSpaceId', { scopeSpaceId: scope.spaceId });
     }
     applyResourceQuery(builder, query);
+    const labels = { query: 'search', scope, page: query.page > 1 ? 'deep' : 'first', filter: filterKind(query) } as const;
     const [sort] = query.sort;
     if (scope.listId && !scope.spaceId && query.page > 1 && query.sort.length === 1 && sort?.field.name === 'position' && sort.direction === 'asc') {
-      return this.orderedListPage(workspaceId, builder);
+      return timeTaskQuery(labels, () => this.orderedListPage(workspaceId, builder));
     }
-    const [items, total] = await builder.getManyAndCount();
-    return { items, total };
+    return timeTaskQuery(labels, async () => {
+      const [items, total] = await builder.getManyAndCount();
+      return { items, total };
+    });
   }
 
   /** Count visible rows in the same scan and sort only IDs and positions before loading the page. */

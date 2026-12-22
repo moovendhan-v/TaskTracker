@@ -2,6 +2,7 @@ import { TransactionalManager } from '../database/transactional-manager.js';
 import { lookupProvider } from '../runtime/decorator-runtime.js';
 import { wrapMethod } from '../runtime/method-decorator.js';
 import { cacheKey, entityTag, spaceLimitsKey, userTag, type CacheTopic } from './cache-keys.js';
+import { cacheLookups } from './cache.metrics.js';
 import { CacheStore } from './cache-store.port.js';
 
 const DEFAULT_TTL_SECONDS = 300;
@@ -46,15 +47,20 @@ export function Cached(options: CachedOptions): MethodDecorator {
 
       if (options.user) {
         const userId = (options.user as (...values: unknown[]) => unknown)(...args);
-        if (!cache || !transactional?.cacheable || typeof userId !== 'string' || !userId) return original.apply(this, args);
+        if (!cache || !transactional?.cacheable || typeof userId !== 'string' || !userId) {
+          cacheLookups.inc({ scope: 'user', result: 'bypass' });
+          return original.apply(this, args);
+        }
         const key = cacheKey(`user:${userId}`, name, args);
         const hit = await cache.get<unknown>(key);
+        cacheLookups.inc({ scope: 'user', result: hit === undefined ? 'miss' : 'hit' });
         if (hit !== undefined) return hit;
         return cache.fill(key, { ttlSeconds, tags: [userTag(userId)] }, () => original.apply(this, args));
       }
 
       const workspaceId = pickWorkspace(...args);
       if (!cache || !transactional?.cacheable || typeof workspaceId !== 'string' || !UUID.test(workspaceId)) {
+        cacheLookups.inc({ scope: 'workspace', result: 'bypass' });
         return original.apply(this, args);
       }
 
@@ -64,12 +70,16 @@ export function Cached(options: CachedOptions): MethodDecorator {
       if (limits) scope += `:sl:${limits}`;
       if (!options.shared) {
         const userId = transactional.scope?.kind === 'workspace' ? transactional.scope.userId : null;
-        if (!userId) return original.apply(this, args);
+        if (!userId) {
+          cacheLookups.inc({ scope: 'workspace', result: 'bypass' });
+          return original.apply(this, args);
+        }
         scope += `:u:${userId}`;
       }
 
       const key = cacheKey(scope, name, args);
       const hit = await cache.get<unknown>(key);
+      cacheLookups.inc({ scope: 'workspace', result: hit === undefined ? 'miss' : 'hit' });
       if (hit !== undefined) return hit;
       const tags = options.entities.map((entity) => entityTag(workspaceId, entity));
       return cache.fill(key, { ttlSeconds, tags }, () => original.apply(this, args));
