@@ -63,7 +63,6 @@ function logs(title, expr, { w = 24, h = 10, description } = {}) {
 
 const row = (title) => ({ type: 'row', title, collapsed: false, gridPos: { w: 24, h: 1 }, panels: [] });
 
-const ok = [{ color: 'green', value: null }];
 const traffic = (warn, crit) => [{ color: 'green', value: null }, { color: 'orange', value: warn }, { color: 'red', value: crit }];
 const inverse = (warn, crit) => [{ color: 'red', value: null }, { color: 'orange', value: crit }, { color: 'green', value: warn }];
 
