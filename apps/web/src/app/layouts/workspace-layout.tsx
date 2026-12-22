@@ -59,7 +59,12 @@ export function WorkspaceLayout({ workspaceId, openTaskId }: { workspaceId: stri
       <CallOverlay />
       {!docked ? (
         <Sheet open={drawer.open} onOpenChange={drawer.setOpen}>
-          <SheetContent side="left" className="w-[85vw] max-w-80 p-0" onOpenAutoFocus={(event) => event.preventDefault()} aria-describedby={undefined}>
+          <SheetContent side="left" className="w-[85vw] max-w-80 p-0" onOpenAutoFocus={(event) => event.preventDefault()}
+            onEscapeKeyDown={(event) => {
+              // Let the focused search field clear its query before closing the drawer.
+              if (event.target instanceof HTMLInputElement && event.target.type === 'search' && event.target.value) event.preventDefault();
+            }}
+            aria-describedby={undefined}>
             <SheetTitle className="sr-only">Menu</SheetTitle>
             <WorkspaceSidebar workspaceId={workspaceId} unread={unread} variant="drawer" />
           </SheetContent>

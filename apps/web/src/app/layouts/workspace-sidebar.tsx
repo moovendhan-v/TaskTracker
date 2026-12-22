@@ -15,7 +15,6 @@ import {
   MessagesSquareIcon,
   PalmtreeIcon,
   ScrollTextIcon,
-  SearchIcon,
   SettingsIcon,
   ShieldIcon,
   TagsIcon,
@@ -59,7 +58,6 @@ export function WorkspaceSidebar({ workspaceId, unread, variant = 'docked' }: { 
   const chatUnread = useChatUnread(workspaceId, can('chat.use'));
   const preferences = usePreferences();
   const { update } = usePreferenceMutations();
-  const [filter, setFilter] = useState('');
   const [liveWidth, setLiveWidth] = useState<number | null>(null);
   const startX = useRef(0);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -102,12 +100,6 @@ export function WorkspaceSidebar({ workspaceId, unread, variant = 'docked' }: { 
           Office
         </SidebarLink>
       ) : null}
-      {can('doc.view') && <SidebarLink to="/w/$workspaceId/business-calendar" params={params} icon={<CalendarCheckIcon />}>Business calendar</SidebarLink>}
-      {can('doc.view') && <SidebarLink to="/w/$workspaceId/architecture-atlas" params={params} icon={<NetworkIcon />}>Architecture Atlas</SidebarLink>}
-      <SidebarLink to="/w/$workspaceId/company-brain" params={params} icon={<BrainCircuitIcon />}>Company brain</SidebarLink>
-      <SidebarLink to="/w/$workspaceId/docs" params={params} icon={<FileTextIcon />}>
-        Docs
-      </SidebarLink>
       <SidebarLink to="/w/$workspaceId/my-tasks" params={params} icon={<CheckSquareIcon />}>
         My tasks
       </SidebarLink>
@@ -123,9 +115,19 @@ export function WorkspaceSidebar({ workspaceId, unread, variant = 'docked' }: { 
       ) : null}
     </div>
   );
-  const spaceTree = <SpaceTree workspaceId={workspaceId} filter={filter} defaultView={defaultTaskView} />;
+  const spaceTree = <SpaceTree key={workspaceId} workspaceId={workspaceId} defaultView={defaultTaskView} />;
+  const knowledgeSection = (
+    <SidebarSection title="Knowledge & planning" collapsible>
+      {can('doc.view') && <SidebarLink to="/w/$workspaceId/business-calendar" params={params} icon={<CalendarCheckIcon />}>Business calendar</SidebarLink>}
+      {can('doc.view') && <SidebarLink to="/w/$workspaceId/architecture-atlas" params={params} icon={<NetworkIcon />}>Architecture Atlas</SidebarLink>}
+      <SidebarLink to="/w/$workspaceId/company-brain" params={params} icon={<BrainCircuitIcon />}>Company brain</SidebarLink>
+      <SidebarLink to="/w/$workspaceId/docs" params={params} icon={<FileTextIcon />}>
+        Docs
+      </SidebarLink>
+    </SidebarSection>
+  );
   const workspaceSection = (
-    <SidebarSection title="Workspace">
+    <SidebarSection title="Workspace" collapsible>
       <SidebarLink to="/w/$workspaceId/members" params={params} icon={<UsersIcon />}>
         Members
       </SidebarLink>
@@ -146,7 +148,7 @@ export function WorkspaceSidebar({ workspaceId, unread, variant = 'docked' }: { 
     </SidebarSection>
   );
   const peopleSection = (
-    <SidebarSection title="People">
+    <SidebarSection title="People" collapsible>
       {can('hr.view') ? (
         <SidebarLink to="/w/$workspaceId/people" params={params} activeOptions={{ exact: true }} icon={<UsersRoundIcon />}>
           Directory
@@ -188,30 +190,19 @@ export function WorkspaceSidebar({ workspaceId, unread, variant = 'docked' }: { 
       className={cn('relative flex h-full shrink-0 flex-col bg-sidebar text-sidebar-foreground', !drawer && 'border-r border-sidebar-border')}
       style={{ width: drawer ? '100%' : width }}
     >
-      <div className="flex h-12 items-center gap-2.5 px-4">
+      <div className="mb-2 flex h-12 shrink-0 items-center gap-2.5 border-b border-sidebar-border px-4">
         <h2 className="truncate text-base font-semibold">{title}</h2>
-      </div>
-      <div className="px-3 pb-2">
-        <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-sidebar-muted" />
-          <input
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-            placeholder="Search spaces"
-            aria-label="Search spaces"
-            className="h-8 w-full rounded-md bg-sidebar-accent pr-2 pl-8 text-sm text-sidebar-foreground outline-none placeholder:text-sidebar-muted focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        </div>
       </div>
       <nav aria-label="Main" className="flex-1 overflow-y-auto pb-4">
         {mainLinks}
-        {can('task.view') && <SidebarSection title="Engineering">
+        {preset === 'manager' ? peopleSection : null}
+        {spaceTree}
+        {knowledgeSection}
+        {can('task.view') && <SidebarSection title="Engineering" collapsible>
           {can('integration.manage') && <SidebarLink to="/w/$workspaceId/pull-requests" params={params} icon={<GitPullRequestIcon/>}>Pull request queue</SidebarLink>}
           <SidebarLink to="/w/$workspaceId/bug-triage" params={params} icon={<BugIcon/>}>Bug triage</SidebarLink>
           {can('integration.manage') && <SidebarLink to="/w/$workspaceId/environments" params={params} icon={<LayersIcon/>}>Environment map</SidebarLink>}
         </SidebarSection>}
-        {preset === 'manager' ? peopleSection : null}
-        {spaceTree}
         {preset === 'default' ? workspaceSection : null}
         {preset === 'default' ? peopleSection : null}
         {preset === 'manager' ? workspaceSection : null}
