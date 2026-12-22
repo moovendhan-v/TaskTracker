@@ -1,0 +1,27 @@
+/*
+ * Styles the md2slides studio needs beyond Tailwind utilities (the app's Tailwind build scans
+ * this package for those). Icons and KaTeX are bundled: TaskFlow loads nothing from CDNs.
+ */
+@import "@phosphor-icons/web/regular/style.css";
+@import "katex/dist/katex.min.css";
+@import "./upstream/styles/motion.css";
+
+/* Mermaid diagrams scale with the slide (Mermaid sizes them in px). */
+.m2s-mermaid svg {
+  width: 100%;
+  max-width: 100% !important;
+  height: auto;
+  max-height: 30cqw;
+}
+
+/*
+ * The studio is dark inside a TaskFlow page that may be light. Tokens TaskFlow derives from
+ * --foreground on :root are resolved there, so they are derived again inside the studio's scopes.
+ */
+.m2s-studio,
+.m2s-portal {
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  color: var(--foreground);
+}

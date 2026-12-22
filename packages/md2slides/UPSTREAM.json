@@ -1,0 +1,18 @@
+{
+  "repository": "https://github.com/moovendhan-v/md2-slides",
+  "commit": "216d91ffbf7e1528ccb85f2ad6115ab0eb5fac27",
+  "files": 131,
+  "overridden": [
+    "app-shell/host.tsx",
+    "app-shell/portal.ts",
+    "app-shell/services.tsx",
+    "domain/deck/layout-styles.ts",
+    "engine/client.ts",
+    "features/editor/repo-image-picker.tsx",
+    "hooks/use-file-actions.ts",
+    "hooks/use-queries.ts",
+    "lib/sanitize.ts",
+    "lib/utils.ts",
+    "services/templates/index.ts"
+  ]
+}

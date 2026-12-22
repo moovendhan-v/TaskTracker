@@ -108,6 +108,8 @@ export default defineConfig({
   build: {
     sourcemap: false,
     target: 'es2022',
+    // Fonts stay files: the CSP's font-src allows this origin only, not data: URLs.
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf|eot)$/i.test(file) ? false : undefined),
   },
   test: {
     environment: 'jsdom',
