@@ -1,3 +1,5 @@
+import { cacheFills, cacheInvalidatedTags } from './cache.metrics.js';
+
 export interface CacheWriteOptions {
   ttlSeconds: number;
   /** Tags the entry is filed under; invalidating any of them drops it. */
@@ -20,7 +22,9 @@ export abstract class CacheStore {
   async fill(key: string, options: CacheWriteOptions, read: () => unknown): Promise<unknown> {
     const before = this.generation(options.tags);
     const value: unknown = await read();
-    if (this.generation(options.tags) === before) await this.set(key, value, options);
+    const fresh = this.generation(options.tags) === before;
+    cacheFills.inc({ result: fresh ? 'stored' : 'skipped' });
+    if (fresh) await this.set(key, value, options);
     return value;
   }
 
@@ -37,6 +41,7 @@ export abstract class CacheStore {
       }
       this.generations.set(tag, ++this.sequence);
     }
+    cacheInvalidatedTags.inc(tags.length);
     await this.dropTags(tags);
   }
 

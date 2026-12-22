@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { Redis } from 'ioredis';
+import { cacheErrors, cacheFills } from './cache.metrics.js';
 import { CacheStore, type CacheWriteOptions } from './cache-store.port.js';
 
 /** Cache calls give up quickly: a slow cache is worse than no cache. */
@@ -81,18 +82,24 @@ export class RedisCacheStore extends CacheStore {
       return read();
     }
     const value: unknown = await read();
-    if (Array.isArray(versions) && versions.length === tags.length && versions.every((v) => typeof v === 'string')) {
-      await this.set(key, value, options, versions);
-    }
+    const snapshot = Array.isArray(versions) && versions.length === tags.length && versions.every((v) => typeof v === 'string');
+    // The write script refuses when a tag's version moved during the read.
+    const stored = snapshot && (await this.write(key, value, options, versions as string[]));
+    cacheFills.inc({ result: stored ? 'stored' : 'skipped' });
     return value;
   }
 
-  async set(key: string, value: unknown, { ttlSeconds, tags }: CacheWriteOptions, versions: string[] = []): Promise<void> {
-    if (value === undefined) return;
+  async set(key: string, value: unknown, options: CacheWriteOptions): Promise<void> {
+    await this.write(key, value, options, []);
+  }
+
+  private async write(key: string, value: unknown, { ttlSeconds, tags }: CacheWriteOptions, versions: string[]): Promise<boolean> {
+    if (value === undefined) return false;
     try {
-      await this.redis.eval(WRITE_SCRIPT, tags.length + 1, key, ...tags, JSON.stringify(value), ttlSeconds, ...versions);
+      return (await this.redis.eval(WRITE_SCRIPT, tags.length + 1, key, ...tags, JSON.stringify(value), ttlSeconds, ...versions)) === 1;
     } catch (error) {
       this.warn('write', error);
+      return false;
     }
   }
 
@@ -102,6 +109,7 @@ export class RedisCacheStore extends CacheStore {
       await this.redis.eval(INVALIDATE_SCRIPT, tags.length, ...tags);
     } catch (error) {
       // Entries expire on their own; log loudly because readers may see stale data until then.
+      cacheErrors.inc({ operation: 'invalidate' });
       this.logger.error(`Cache invalidation failed for ${tags.length} tag(s): ${error instanceof Error ? error.message : 'unknown error'}`);
     }
   }
@@ -118,7 +126,8 @@ export class RedisCacheStore extends CacheStore {
     await this.redis.quit().catch(() => undefined);
   }
 
-  private warn(operation: string, error: unknown): void {
+  private warn(operation: 'read' | 'snapshot' | 'write', error: unknown): void {
+    cacheErrors.inc({ operation });
     this.logger.warn(`Cache ${operation} skipped: ${error instanceof Error ? error.message : 'unknown error'}`);
   }
 }

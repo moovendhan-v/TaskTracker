@@ -9,6 +9,7 @@ import type { Actor } from '../../../core/http/types/authenticated-request.js';
 import { FileStorage } from '../../../core/storage/file-storage.port.js';
 import { Clock } from '../../../core/time/clock.port.js';
 import { ChatRetentionRepository } from '../domain/chat-retention.repository.js';
+import { jobItems, jobOutcome, recordJobRun } from '../../../core/metrics/job.metrics.js';
 
 /** Bounds on one sweep, so a big backlog drains over several ticks instead of one long transaction. */
 const WORKSPACES_PER_TICK = 200;
@@ -60,7 +61,10 @@ export class ChatRetentionService implements OnApplicationBootstrap, OnModuleDes
   async sweep(): Promise<number> {
     if (this.sweeping) return 0;
     this.sweeping = true;
+    const started = performance.now();
     let removed = 0;
+    let failures = 0;
+    let fatal = false;
     try {
       const now = this.clock.now().getTime();
       const workspaces = await this.transactional.runInScope({ kind: 'platform' }, () => this.retention.workspacesWithRetention(WORKSPACES_PER_TICK));
@@ -75,14 +79,18 @@ export class ChatRetentionService implements OnApplicationBootstrap, OnModuleDes
           // The files go after the rows have committed; a file left behind has no row and no link.
           for (const key of keys) await deleteUpload(this.storage, key);
         } catch (error) {
+          failures++;
           this.logger.error('Chat retention sweep failed for a workspace', error instanceof Error ? error.stack : undefined);
         }
       }
     } catch (error) {
+      fatal = true;
       this.logger.error('Chat retention sweep failed', error instanceof Error ? error.stack : undefined);
     } finally {
       this.sweeping = false;
+      recordJobRun('chat_retention', jobOutcome(failures, fatal), (performance.now() - started) / 1000);
     }
+    if (removed) jobItems.inc({ job: 'chat_retention', item: 'thread', outcome: 'ok' }, removed);
     if (removed) this.logger.log(`Chat retention removed ${removed} thread(s)`);
     return removed;
   }

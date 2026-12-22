@@ -11,6 +11,10 @@ const csv = z
       .filter(Boolean),
   );
 
+export function isLoopback(host: string): boolean {
+  return host === 'localhost' || host === '::1' || /^127\.\d+\.\d+\.\d+$/.test(host);
+}
+
 /** An optional setting where an empty value (as in .env.example) means unset. */
 function optionalString<T extends z.ZodType<string>>(schema: T) {
   return z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
@@ -19,6 +23,10 @@ function optionalString<T extends z.ZodType<string>>(schema: T) {
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   METRICS_PORT: z.coerce.number().int().min(0).max(65535).default(0),
+  /** Interface the metrics listener binds to. Anything but loopback needs METRICS_TOKEN. */
+  METRICS_HOST: z.string().min(1).default('127.0.0.1'),
+  /** Bearer token Prometheus sends when the listener is reachable from other containers. */
+  METRICS_TOKEN: optionalString(z.string().min(32, 'METRICS_TOKEN must be at least 32 characters')),
   PORT: z.coerce.number().int().positive().default(3000),
   /**
    * Where secret values come from (resolved before this schema parses, see secrets/secret-source.ts):
@@ -236,6 +244,11 @@ const envSchema = z.object({
   .refine((env) => env.NODE_ENV !== 'production' || env.FILE_SCANNER !== 'mock', {
     path: ['FILE_SCANNER'],
     message: 'FILE_SCANNER must be clamav (recommended) or none in production; the mock only flags a test file',
+  })
+  // A listener other containers can reach must not serve metrics to anyone on that network.
+  .refine((env) => !env.METRICS_PORT || isLoopback(env.METRICS_HOST) || env.METRICS_TOKEN !== undefined, {
+    path: ['METRICS_TOKEN'],
+    message: 'METRICS_TOKEN is required when METRICS_HOST is not a loopback address',
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.REDIS_URL !== undefined, {
     path: ['REDIS_URL'],

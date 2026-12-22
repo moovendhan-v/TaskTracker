@@ -1,31 +1,111 @@
-import { createServer, type Server } from 'node:http';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { once } from 'node:events';
 import type { ApolloServerPlugin } from '@apollo/server';
-import { Inject, Injectable, Module, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger, Module, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { collectDefaultMetrics, Gauge, Histogram, Registry } from 'prom-client';
+import { Kind, type OperationDefinitionNode } from 'graphql';
+import { collectDefaultMetrics, Counter, Gauge, Histogram } from 'prom-client';
 import type { Pool } from 'pg';
-import { PG_POOL } from '../database/pg-pool.provider.js';
 import type { DataSource, EntitySubscriberInterface } from 'typeorm';
+import { PG_POOL } from '../database/pg-pool.provider.js';
 import { ENV } from '../../config/config.module.js';
 import type { Env } from '../../config/env.schema.js';
+import { boundedLabel, currentTelemetry, LATENCY_BUCKETS, metricsRegistry } from './registry.js';
 
-const buckets = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
+const ERROR_CODES = new Set([
+  'BAD_USER_INPUT', 'UNAUTHENTICATED', 'FORBIDDEN', 'NOT_FOUND', 'CONFLICT', 'TOO_MANY_REQUESTS',
+  'INTERNAL_SERVER_ERROR', 'GRAPHQL_PARSE_FAILED', 'GRAPHQL_VALIDATION_FAILED', 'PERSISTED_QUERY_NOT_FOUND',
+]);
+
+const operations = new Histogram({
+  name: 'taskflow_graphql_duration_seconds',
+  help: 'Apollo request duration including GraphQL errors returned with HTTP 200.',
+  labelNames: ['operation', 'field', 'outcome'] as const,
+  buckets: LATENCY_BUCKETS,
+  registers: [metricsRegistry],
+});
+const graphqlErrors = new Counter({
+  name: 'taskflow_graphql_errors_total',
+  help: 'GraphQL errors by root field and error code, whatever the HTTP status.',
+  labelNames: ['operation', 'field', 'code'] as const,
+  registers: [metricsRegistry],
+});
+const queriesPerOperation = new Histogram({
+  name: 'taskflow_graphql_db_queries',
+  help: 'TypeORM queries run while answering one GraphQL request.',
+  labelNames: ['operation', 'field'] as const,
+  buckets: [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89],
+  registers: [metricsRegistry],
+});
+const queries = new Histogram({
+  name: 'taskflow_db_query_duration_seconds',
+  help: 'TypeORM query execution time excluding connection acquisition.',
+  labelNames: ['outcome'] as const,
+  buckets: LATENCY_BUCKETS,
+  registers: [metricsRegistry],
+});
+
+/** Pools sampled at scrape time. Filled at bootstrap, so the gauges exist once per process. */
+const pools = new Map<string, Pool>();
+new Gauge({
+  name: 'taskflow_db_pool_connections',
+  help: 'PostgreSQL connections currently checked out or idle.',
+  labelNames: ['pool', 'state'] as const,
+  registers: [metricsRegistry],
+  collect() {
+    for (const [pool, client] of pools) {
+      this.set({ pool, state: 'idle' }, client.idleCount);
+      this.set({ pool, state: 'busy' }, client.totalCount - client.idleCount);
+    }
+  },
+});
+new Gauge({
+  name: 'taskflow_db_pool_waiting',
+  help: 'Requests waiting for a PostgreSQL connection at scrape time.',
+  labelNames: ['pool'] as const,
+  registers: [metricsRegistry],
+  collect() {
+    for (const [pool, client] of pools) this.set({ pool }, client.waitingCount);
+  },
+});
+new Gauge({
+  name: 'taskflow_db_pool_max',
+  help: 'Configured maximum connections per pool.',
+  labelNames: ['pool'] as const,
+  registers: [metricsRegistry],
+  collect() {
+    for (const [pool, client] of pools) this.set({ pool }, client.options.max ?? 10);
+  },
+});
+
+let defaultMetrics = false;
+
+/**
+ * The root field an operation asks for. Validation has already checked it against
+ * the schema, so the value is one of a fixed set of names.
+ */
+export function rootField(operation: OperationDefinitionNode | null | undefined): string {
+  const fields = operation?.selectionSet.selections ?? [];
+  if (fields.length !== 1) return fields.length ? 'multiple' : 'unknown';
+  return fields[0]!.kind === Kind.FIELD ? fields[0]!.name.value : 'other';
+}
+
+function digest(value: string): Buffer {
+  return createHash('sha256').update(value).digest();
+}
+
+/** Constant time, and hashed first so the token's length isn't observable either. */
+export function authorized(request: Pick<IncomingMessage, 'headers'>, token: string | undefined): boolean {
+  if (token === undefined) return true;
+  const header = request.headers.authorization ?? '';
+  return header.startsWith('Bearer ') && timingSafeEqual(digest(header.slice(7)), digest(token));
+}
 
 @Injectable()
 export class RuntimeMetrics implements OnApplicationBootstrap, OnModuleDestroy {
-  private readonly registry = new Registry();
+  private readonly logger = new Logger(RuntimeMetrics.name);
   private server?: Server;
-  private readonly operations = new Histogram({
-    name: 'taskflow_graphql_duration_seconds',
-    help: 'Apollo request duration including GraphQL errors returned with HTTP 200.',
-    labelNames: ['operation', 'outcome'] as const, buckets, registers: [this.registry],
-  });
-  private readonly queries = new Histogram({
-    name: 'taskflow_db_query_duration_seconds',
-    help: 'TypeORM query execution time excluding connection acquisition.',
-    labelNames: ['outcome'] as const, buckets, registers: [this.registry],
-  });
 
   constructor(
     @Inject(ENV) private readonly env: Env,
@@ -33,48 +113,29 @@ export class RuntimeMetrics implements OnApplicationBootstrap, OnModuleDestroy {
     @Inject(PG_POOL) private readonly authPool: Pool,
   ) {}
 
-  private monitorPools(): void {
-    // TypeORM's Postgres driver exposes its primary pg.Pool as master.
-    const primary = (this.database.driver as unknown as { master: Pool }).master;
-    const pools = { orm: primary, auth: this.authPool };
-    new Gauge({
-      name: 'taskflow_db_pool_connections',
-      help: 'PostgreSQL connections currently checked out or idle.',
-      labelNames: ['pool', 'state'] as const,
-      registers: [this.registry],
-      collect() {
-        for (const [pool, client] of Object.entries(pools)) {
-          this.set({ pool, state: 'idle' }, client.idleCount);
-          this.set({ pool, state: 'busy' }, client.totalCount - client.idleCount);
-        }
-      },
-    });
-    new Gauge({
-      name: 'taskflow_db_pool_waiting',
-      help: 'Requests waiting for a PostgreSQL connection at scrape time.',
-      labelNames: ['pool'] as const,
-      registers: [this.registry],
-      collect() {
-        for (const [pool, client] of Object.entries(pools)) this.set({ pool }, client.waitingCount);
-      },
-    });
-  }
-
   private readonly subscriber: EntitySubscriberInterface = {
     afterQuery: ({ executionTime, success }) => {
-      if (executionTime !== undefined) this.queries.observe({ outcome: success ? 'ok' : 'error' }, executionTime / 1000);
+      const request = currentTelemetry();
+      if (request) request.dbQueries++;
+      if (executionTime !== undefined) queries.observe({ outcome: success ? 'ok' : 'error' }, executionTime / 1000);
     },
   };
 
   plugins(): ApolloServerPlugin[] {
     if (!this.env.METRICS_PORT) return [];
-    const operations = this.operations;
     return [{
       async requestDidStart() {
         const stop = operations.startTimer();
+        const before = currentTelemetry()?.dbQueries ?? 0;
         return {
           async willSendResponse({ operation, errors }) {
-            stop({ operation: operation?.operation ?? 'unknown', outcome: errors?.length ? 'error' : 'ok' });
+            const labels = { operation: operation?.operation ?? 'unknown', field: rootField(operation) };
+            stop({ ...labels, outcome: errors?.length ? 'error' : 'ok' });
+            for (const error of errors ?? []) {
+              graphqlErrors.inc({ ...labels, code: boundedLabel(error.extensions?.['code'] as string | undefined, ERROR_CODES, 'other') });
+            }
+            const request = currentTelemetry();
+            if (request) queriesPerOperation.observe(labels, request.dbQueries - before);
           },
         };
       },
@@ -83,20 +144,30 @@ export class RuntimeMetrics implements OnApplicationBootstrap, OnModuleDestroy {
 
   async onApplicationBootstrap(): Promise<void> {
     if (!this.env.METRICS_PORT) return;
-    this.monitorPools();
-    collectDefaultMetrics({ register: this.registry });
+    // TypeORM's Postgres driver exposes its primary pg.Pool as master.
+    pools.set('orm', (this.database.driver as unknown as { master: Pool }).master);
+    pools.set('auth', this.authPool);
+    if (!defaultMetrics) collectDefaultMetrics({ register: metricsRegistry });
+    defaultMetrics = true;
+    const token = this.env.METRICS_TOKEN;
     this.server = createServer((req, res) => {
       if (req.method !== 'GET' || req.url !== '/metrics') {
         res.writeHead(404).end();
         return;
       }
-      void this.registry.metrics().then(
-        (body) => res.writeHead(200, { 'Content-Type': this.registry.contentType }).end(body),
+      if (!authorized(req, token)) {
+        res.writeHead(401, { 'WWW-Authenticate': 'Bearer' }).end();
+        return;
+      }
+      void metricsRegistry.metrics().then(
+        (body) => res.writeHead(200, { 'Content-Type': metricsRegistry.contentType }).end(body),
         () => res.writeHead(503).end(),
       );
     });
-    this.server.listen(this.env.METRICS_PORT, '127.0.0.1');
-    await once(this.server, 'listening');
+    // A failing listener must not stop the API from serving: log it and carry on unmonitored.
+    this.server.on('error', (error) => this.logger.error(`Metrics listener failed: ${error.message}`));
+    this.server.listen(this.env.METRICS_PORT, this.env.METRICS_HOST);
+    await Promise.race([once(this.server, 'listening'), once(this.server, 'error')]);
     this.database.subscribers.push(this.subscriber);
   }
 
@@ -104,7 +175,8 @@ export class RuntimeMetrics implements OnApplicationBootstrap, OnModuleDestroy {
     if (!this.server) return;
     const index = this.database.subscribers.indexOf(this.subscriber);
     if (index !== -1) this.database.subscribers.splice(index, 1);
-    await new Promise<void>((resolve) => this.server!.close(() => resolve()));
+    pools.clear();
+    if (this.server.listening) await new Promise<void>((resolve) => this.server!.close(() => resolve()));
   }
 }
 
