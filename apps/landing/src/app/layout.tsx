@@ -9,8 +9,24 @@ export const metadata: Metadata = {
   metadataBase: new URL(site.url),
   title: `${site.name}: projects, sprints, chat and docs in one workspace`,
   description: site.description,
-  icons: { icon: '/favicon.svg' },
-  openGraph: { title: `${site.name}: ${site.tagline}`, description: site.description, url: site.url, siteName: site.name, type: 'website', images: ['/shots/bug.webp'] },
+  alternates: { canonical: '/' },
+  icons: {
+    icon: [
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+      { url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: { url: '/icons/apple-touch-icon.png', sizes: '180x180' },
+  },
+  manifest: '/manifest.webmanifest',
+  openGraph: {
+    title: `${site.name}: ${site.tagline}`,
+    description: site.description,
+    url: site.url,
+    siteName: site.name,
+    type: 'website',
+    images: [{ url: '/shots/bug.webp', width: 1280, height: 720, alt: 'A filed bug in TaskFlow with its session replay' }],
+  },
   twitter: { card: 'summary_large_image', title: `${site.name}: ${site.tagline}`, description: site.description },
 };
 

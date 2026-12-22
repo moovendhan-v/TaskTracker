@@ -59,7 +59,7 @@ export function Spotlights() {
                 </ul>
               </div>
               <figure className="overflow-hidden rounded-xl border bg-card shadow-xl shadow-black/5">
-                <img src={spot.image} alt={spot.alt} width={1920} height={1080} loading="lazy" className="h-auto w-full" />
+                <img src={spot.image} alt={spot.alt} width={1280} height={720} loading="lazy" decoding="async" className="h-auto w-full" />
               </figure>
             </article>
           ))}
