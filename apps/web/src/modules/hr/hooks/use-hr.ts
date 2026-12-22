@@ -104,13 +104,30 @@ export function useLeaveTypeMutations(workspaceId: string) {
 export function useLeaveMutations(workspaceId: string) {
   const onSuccess = useInvalidateHr(workspaceId);
   return {
-    request: useMutation({ mutationFn: (body: CreateLeaveRequestRequest) => leaveRequestsApi.create(workspaceId, body), onSuccess, onError }),
+    request: useMutation({
+      mutationFn: (body: CreateLeaveRequestRequest) => leaveRequestsApi.create(workspaceId, body),
+      onSuccess: async () => {
+        toast.success('Time off requested');
+        await onSuccess();
+      },
+      onError,
+    }),
     decide: useMutation({
       mutationFn: ({ requestId, body }: { requestId: string; body: DecideLeaveRequestRequest }) =>
         leaveRequestsApi.decide(workspaceId, requestId, body),
-      onSuccess,
+      onSuccess: async (_request, { body }) => {
+        toast.success(body.decision === 'approved' ? 'Time off approved' : 'Time off declined');
+        await onSuccess();
+      },
       onError,
     }),
-    cancel: useMutation({ mutationFn: (requestId: string) => leaveRequestsApi.cancel(workspaceId, requestId), onSuccess, onError }),
+    cancel: useMutation({
+      mutationFn: (requestId: string) => leaveRequestsApi.cancel(workspaceId, requestId),
+      onSuccess: async () => {
+        toast.success('Request cancelled');
+        await onSuccess();
+      },
+      onError,
+    }),
   };
 }

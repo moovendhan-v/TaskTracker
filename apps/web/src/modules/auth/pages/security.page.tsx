@@ -79,7 +79,8 @@ function PasskeysCard() {
   };
   const add = useMutation({
     mutationFn: () => authApi.addPasskey(name.trim() || 'Passkey'),
-    onSuccess: () => {
+    onSuccess: (added) => {
+      if (!added) return;
       notify.success('Passkey added');
       setName('');
       refresh();

@@ -36,8 +36,24 @@ export function isUnauthenticated(error: unknown): boolean {
   return error instanceof GraphQLRequestError && error.code === 'UNAUTHENTICATED';
 }
 
-/** A message that's safe and useful to show the user. */
+/**
+ * Errors already put in front of the user, as a toast or an inline message. The fallback in
+ * query-client.ts toasts a failed change only if nothing else did, so no failure goes unseen
+ * and none is shown twice.
+ */
+const presented = new WeakSet<object>();
+
+export function markPresented(error: unknown): void {
+  if (error !== null && typeof error === 'object') presented.add(error);
+}
+
+export function wasPresented(error: unknown): boolean {
+  return error !== null && typeof error === 'object' && presented.has(error);
+}
+
+/** A message that's safe and useful to show the user (which counts as showing the error). */
 export function getErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
+  markPresented(error);
   if (error instanceof GraphQLRequestError) return isClientError(error) ? error.message : fallback;
   if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' && error.message) {
     return error.message;
