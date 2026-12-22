@@ -1,15 +1,30 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { PERMISSIONS, permissionsWithoutTwoStep, PROTECTED_FIELDS, type Permission } from '@taskflow/shared-types';
 import type { SessionUser, WorkspaceAccess } from '../http/types/authenticated-request.js';
+import { ENV } from '../../config/config.module.js';
+import type { Env } from '../../config/env.schema.js';
 import { MembershipReader, type OrganizationGrant } from './membership-reader.port.js';
 
 /** Single place that decides what a user may do inside a workspace. */
 @Injectable()
 export class AccessService {
-  constructor(private readonly memberships: MembershipReader) {}
+  constructor(private readonly memberships: MembershipReader, @Inject(ENV) private readonly env: Env) {}
 
   /** Returns null when the user has no access, so callers answer 404 and don't reveal the workspace exists. */
   async resolve(user: SessionUser, workspaceId: string): Promise<WorkspaceAccess | null> {
+    // Platform authority is independent of local membership. Without the required
+    // second factor, only independently held workspace/organization grants can apply.
+    if (user.platformRole === 'SUPER_ADMIN') {
+      const requirement = await this.memberships.platformWorkspaceTwoStep(workspaceId);
+      if (requirement === null) return null;
+      if ((!this.env.PLATFORM_ADMIN_REQUIRE_TWO_STEP && requirement === 'off') || await this.memberships.hasTwoStep(user.id)) {
+        return {
+          workspaceId, roleId: null, permissions: new Set(PERMISSIONS),
+          readableFields: new Set(PROTECTED_FIELDS.map((field) => field.key)),
+          spaceRules: [], viaPlatformRole: true,
+        };
+      }
+    }
     const grant = await this.memberships.findGrant(workspaceId, user.id);
     // A5: an organization's owners and admins run every workspace in it, member or not.
     const organization = await this.memberships.findOrganizationGrant(workspaceId, user.id);
@@ -28,16 +43,6 @@ export class AccessService {
         spaceRules: grant.spaceRules,
         viaPlatformRole: false,
         twoStepMissing,
-      };
-    }
-    if (user.platformRole === 'SUPER_ADMIN' && (await this.memberships.workspaceExists(workspaceId))) {
-      return {
-        workspaceId,
-        roleId: null,
-        permissions: new Set(PERMISSIONS),
-        readableFields: new Set(PROTECTED_FIELDS.map((field) => field.key)),
-        spaceRules: [],
-        viaPlatformRole: true,
       };
     }
     return null;

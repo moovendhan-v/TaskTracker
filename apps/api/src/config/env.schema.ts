@@ -18,6 +18,7 @@ function optionalString<T extends z.ZodType<string>>(schema: T) {
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  METRICS_PORT: z.coerce.number().int().min(0).max(65535).default(0),
   PORT: z.coerce.number().int().positive().default(3000),
   /**
    * Where secret values come from (resolved before this schema parses, see secrets/secret-source.ts):

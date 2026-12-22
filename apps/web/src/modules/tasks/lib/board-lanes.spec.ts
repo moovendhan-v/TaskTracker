@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TaskResponse } from '@taskflow/shared-types';
-import { boardLanes, wipState } from './board-lanes';
+import { boardLanes, indexBoard, wipState } from './board-lanes';
 
 const task = (id: string, extra: Partial<TaskResponse>): TaskResponse => ({ id, position: Number(id.replace(/\D/g, '')) || 0, type: 'task', priority: 'none', assigneeId: null, ...extra }) as TaskResponse;
 const names = (id: string | null) => ({ u1: 'Avery', u2: 'Blake' })[id ?? ''] ?? null;
@@ -23,6 +23,22 @@ describe('board swimlanes', () => {
     expect(boardLanes(tasks, 'priority', names)[0]!.sets).toEqual({ priority: 'urgent' });
     expect(boardLanes(tasks, 'type', names).map((lane) => lane.key)).toEqual(['task', 'bug', 'feature']);
     expect(boardLanes(tasks, 'none', names)).toHaveLength(1);
+  });
+
+  it('shares ordered cells across consumers and counts the entire column across lanes', () => {
+    const input = [
+      task('t3', { statusId: 'todo', type: 'bug' }),
+      task('t1', { statusId: 'todo', type: 'bug' }),
+      task('t2', { statusId: 'todo' }),
+      task('t4', { statusId: 'done' }),
+    ];
+    const { lanes, counts } = indexBoard(boardLanes(input, 'type', names));
+    expect(counts.get('todo')).toBe(3);
+    expect(counts.get('done')).toBe(1);
+    const bugs = lanes.find((lane) => lane.key === 'bug')!;
+    expect(bugs.columns.get('todo')?.map((task) => task.id)).toEqual(['t1', 't3']);
+    expect(bugs.columns.has('done')).toBe(false);
+    expect(input.map((task) => task.id)).toEqual(['t3', 't1', 't2', 't4']);
   });
 
   it('says where a column stands against its limit', () => {

@@ -153,9 +153,9 @@ const indexRoute = createRoute({
     const last = useWorkspaceUiStore.getState().lastWorkspaceId;
     const target = workspaces.find((workspace) => workspace.id === last) ?? workspaces[0];
     if (!target) {
-      // A5: the platform admin starts with organizations, not a workspace.
+      // An admin without personal memberships can choose from the platform directory.
       const me = await context.queryClient.ensureQueryData({ queryKey: queryKeys.me, queryFn: fetchCurrentUser });
-      if (me.platformRole === 'SUPER_ADMIN') throw redirect({ to: '/admin/organizations' });
+      if (me.platformRole === 'SUPER_ADMIN') throw redirect({ to: '/admin/workspaces' });
       throw redirect({ to: '/onboarding' });
     }
     throw redirect({ to: '/w/$workspaceId', params: { workspaceId: target.id } });

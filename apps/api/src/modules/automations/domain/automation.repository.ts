@@ -28,7 +28,7 @@ export abstract class AutomationRepository {
   abstract claimDueJobs(workspaceId: string, now: Date, limit: number): Promise<AutomationJob[]>;
   abstract deleteJob(workspaceId: string, jobId: string): Promise<void>;
   /** Platform scope: workspaces with due jobs or enabled scheduled rules. */
-  abstract workspacesToSweep(now: Date, scheduledTriggers: readonly string[], limit: number): Promise<string[]>;
+  abstract workspacesToSweep(now: Date, scheduledTriggers: readonly string[], limit: number, after: string | null): Promise<string[]>;
   /** Open tasks of the space due from `from` to `to` (YYYY-MM-DD, inclusive), not yet fired for this rule. */
   abstract dueTasks(workspaceId: string, spaceId: string, ruleId: string, keyPrefix: string, from: string | null, to: string, limit: number): Promise<DueTask[]>;
   /** True when this is the first fire of the rule for this task and key. */

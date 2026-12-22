@@ -30,7 +30,7 @@ import { StatusesService } from '../../statuses/application/statuses.service.js'
 import { describeChanges, type TaskChange } from '../domain/task-changes.js';
 import { TaskActivityRepository, TaskRelationRepository, TaskWatcherRepository } from '../domain/task-extras.repository.js';
 import { TaskStructurePolicy } from '../domain/task-structure.policy.js';
-import { mergeMetadata, mergeValues, TASK_POSITION_STEP, type Task } from '../domain/task.js';
+import { mergeMetadata, mergeValues, taskAssignees, TASK_POSITION_STEP, type Task } from '../domain/task.js';
 import { TaskAssignmentPolicy } from '../domain/task-assignment.policy.js';
 import { TaskPlanningPolicy } from '../domain/task-planning.policy.js';
 import { TaskRepository, type TaskSearchScope } from '../domain/task.repository.js';
@@ -106,18 +106,9 @@ export class TasksService {
     const { workspaceId } = access;
     const list = await this.listsService.getInWorkspace(workspaceId, listId);
     SpaceGuard.assert(list.spaceId, 'task.create');
-    let assigneeIds: string[] = [];
-    if (request.assigneeIds !== undefined) {
-      assigneeIds = Array.from(new Set(request.assigneeIds.filter((id): id is string => Boolean(id))));
-    } else if (request.assigneeId) {
-      assigneeIds = [request.assigneeId];
-    }
-
-    if (assigneeIds.length > 0) {
-      SpaceGuard.assert(list.spaceId, 'task.assign');
-      for (const uid of assigneeIds) {
-        await this.assertAssignable(access, uid);
-      }
+    const assigneeIds = requestedAssignees(request);
+    if (assigneeIds.length) {
+      await this.validateAssignment(access, list.spaceId, assigneeIds);
     }
     if (request.parentId) {
       const parent = await this.getInWorkspace(workspaceId, request.parentId);
@@ -168,29 +159,12 @@ export class TasksService {
     const list = await this.listsService.getInWorkspace(workspaceId, task.listId);
     SpaceGuard.assert(list.spaceId, 'task.update');
 
-    if (request.assigneeIds !== undefined) {
-      SpaceGuard.assert(list.spaceId, 'task.assign');
-      const uniqueAssigneeIds: string[] = Array.from(new Set(request.assigneeIds.filter((id): id is string => Boolean(id))));
-      if (uniqueAssigneeIds.length === 0) {
-        TaskAssignmentPolicy.assertCanChangeAssignee(access.permissions);
-      } else {
-        for (const uid of uniqueAssigneeIds) {
-          await this.assertAssignable(access, uid);
-        }
-      }
-      task.assigneeIds = uniqueAssigneeIds;
-      task.assigneeId = uniqueAssigneeIds[0] ?? null;
-    } else if (request.assigneeId !== undefined && request.assigneeId !== task.assigneeId) {
-      SpaceGuard.assert(list.spaceId, 'task.assign');
-      if (request.assigneeId === null) {
-        TaskAssignmentPolicy.assertCanChangeAssignee(access.permissions);
-        task.assigneeId = null;
-        task.assigneeIds = [];
-      } else {
-        await this.assertAssignable(access, request.assigneeId);
-        task.assigneeId = request.assigneeId;
-        task.assigneeIds = [request.assigneeId];
-      }
+    const previousIds = taskAssignees(before);
+    let memberNames: ReadonlyMap<string, string> = new Map();
+    if (request.assigneeIds !== undefined || (request.assigneeId !== undefined && request.assigneeId !== task.assigneeId)) {
+      task.assigneeIds = requestedAssignees(request);
+      task.assigneeId = task.assigneeIds[0] ?? null;
+      memberNames = await this.validateAssignment(access, list.spaceId, task.assigneeIds, previousIds);
     }
     if (request.sprintId !== undefined && request.sprintId !== task.sprintId) {
       SpaceGuard.assert(list.spaceId, 'sprint.manage');
@@ -231,14 +205,17 @@ export class TasksService {
     }
 
     const saved = await this.tasks.save(task);
-    const changes = describeChanges(before, saved, await this.names(workspaceId));
+    const statuses = await this.statusesService.byId(workspaceId);
+    const changes = describeChanges(before, saved, {
+      status: (id) => statuses.get(id)?.name ?? 'Unknown',
+      user: (id) => (id ? (memberNames.get(id) ?? 'Someone') : null),
+    });
     await this.activity.record(changes.map((change) => ({ workspaceId, taskId, actorId: actor.userId, kind: 'changed', field: change.field, fromValue: change.from, toValue: change.to })));
-    const beforeList = before.assigneeIds?.length ? before.assigneeIds : (before.assigneeId ? [before.assigneeId] : []);
-    const savedList = saved.assigneeIds?.length ? saved.assigneeIds : (saved.assigneeId ? [saved.assigneeId] : []);
-    const newAssignees = savedList.filter((id) => !beforeList.includes(id));
+    const previous = new Set(previousIds);
+    const newAssignees = taskAssignees(saved).filter((id) => !previous.has(id));
     if (newAssignees.length > 0) await this.watchers.add(workspaceId, taskId, newAssignees);
     await this.publish('updated', actor, saved, { previousAssigneeId: before.assigneeId, changes, spaceId: list.spaceId, statusCategory });
-    return this.respondOne(workspaceId, saved);
+    return this.respondOne(workspaceId, saved, statuses);
   }
 
   /**
@@ -444,15 +421,17 @@ export class TasksService {
     }));
   }
 
-  /** Builds responses for a batch of tasks with three lookups, whatever the batch size. */
-  private async respond(workspaceId: string, tasks: readonly Task[]): Promise<TaskResponse[]> {
-    const statuses = await this.statusesService.byId(workspaceId);
+  /** Load response context once per batch, reusing the activity lookup on updates. */
+  private async respond(workspaceId: string, tasks: readonly Task[], knownStatuses?: TaskContext['statuses']): Promise<TaskResponse[]> {
+    if (!tasks.length) return [];
+    const statuses = knownStatuses ?? await this.statusesService.byId(workspaceId);
+    const ids = tasks.map((task) => task.id);
     const context: TaskContext = {
       statuses,
       spaceOfList: new Map((await this.listsService.listForWorkspace(workspaceId)).map((list) => [list.id, list.spaceId])),
-      subtaskCounts: await this.tasks.countSubtasks(workspaceId, tasks.map((task) => task.id)),
-      pullRequests: await this.tasks.pullRequestSummaries(workspaceId, tasks.map((task) => task.id)),
-      blocked: await this.blockedTaskIds(workspaceId, tasks.map((task) => task.id), statuses),
+      subtaskCounts: await this.tasks.countSubtasks(workspaceId, ids),
+      pullRequests: await this.tasks.pullRequestSummaries(workspaceId, ids),
+      blocked: await this.blockedTaskIds(workspaceId, ids, statuses),
     };
     return tasks.map((task) => TaskMapper.toResponse(task, context));
   }
@@ -475,8 +454,8 @@ export class TasksService {
     return blockers.filter((task) => !isClosedCategory(statuses.get(task.statusId)?.category ?? 'unstarted'));
   }
 
-  private async respondOne(workspaceId: string, task: Task): Promise<TaskResponse> {
-    return found((await this.respond(workspaceId, [task]))[0], 'Task');
+  private async respondOne(workspaceId: string, task: Task, statuses?: TaskContext['statuses']): Promise<TaskResponse> {
+    return found((await this.respond(workspaceId, [task], statuses))[0], 'Task');
   }
 
   private publish(change: ChangeKind, actor: Actor, task: Task, extra: { previousAssigneeId?: string | null; changes?: TaskChange[]; spaceId?: string; statusCategory?: string }): Promise<void> {
@@ -505,12 +484,6 @@ export class TasksService {
     return status;
   }
 
-  private async names(workspaceId: string): Promise<Parameters<typeof describeChanges>[2]> {
-    const statuses = await this.statusesService.byId(workspaceId);
-    const members = new Map((await this.membersService.list(workspaceId)).map((member) => [member.userId, member.name]));
-    return { status: (id) => statuses.get(id)?.name ?? 'Unknown', user: (id) => (id ? (members.get(id) ?? 'Someone') : null) };
-  }
-
   private async assertPlannable(access: WorkspaceAccess, task: Task, sprintId: string | null): Promise<void> {
     TaskPlanningPolicy.assertCanPlan(access.permissions);
     if (sprintId === null) return;
@@ -520,10 +493,26 @@ export class TasksService {
     TaskPlanningPolicy.assertSameSpace(list.spaceId, sprint.spaceId);
   }
 
-  private async assertAssignable(access: WorkspaceAccess, userId: string): Promise<void> {
+  /** Fetch old and new labels together for history. Only incoming assignees must still be members. */
+  private async validateAssignment(
+    access: WorkspaceAccess,
+    spaceId: string,
+    incoming: readonly string[],
+    previous: readonly string[] = [],
+  ): Promise<ReadonlyMap<string, string>> {
+    SpaceGuard.assert(spaceId, 'task.assign');
     TaskAssignmentPolicy.assertCanChangeAssignee(access.permissions);
-    TaskAssignmentPolicy.assertAssigneeIsMember(await this.membersService.isMember(access.workspaceId, userId));
+    const ids = [...new Set([...previous, ...incoming])];
+    if (!ids.length) return new Map();
+    const names = await this.membersService.namesByUserId(access.workspaceId, ids);
+    TaskAssignmentPolicy.assertAssigneeIsMember(incoming.every((id) => names.has(id)));
+    return names;
   }
+}
+
+function requestedAssignees(request: CreateTaskRequest | UpdateTaskRequest): string[] {
+  if (request.assigneeIds !== undefined) return [...new Set(request.assigneeIds.filter(Boolean))];
+  return request.assigneeId ? [request.assigneeId] : [];
 }
 
 function toDate(value: string | null | undefined): Date | null {

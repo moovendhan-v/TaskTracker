@@ -7,6 +7,7 @@ export abstract class WorkspaceMemberRepository {
   abstract listDetails(workspaceId: string): Promise<MemberDetails[]>;
   abstract searchDetails(workspaceId: string, query: NormalizedQuery): Promise<{ items: MemberDetails[]; total: number }>;
   abstract findDetails(workspaceId: string, userId: string): Promise<MemberDetails | null>;
+  abstract namesByUserId(workspaceId: string, userIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
   abstract isMember(workspaceId: string, userId: string): Promise<boolean>;
   /** Every member's user id and role id, e.g. for finding who holds a permission. */
   abstract listMembersWithRoles(workspaceId: string): Promise<{ userId: string; roleId: string }[]>;

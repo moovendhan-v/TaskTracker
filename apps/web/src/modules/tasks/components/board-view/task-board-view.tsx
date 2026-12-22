@@ -8,7 +8,7 @@ import { useMemberName } from '@/modules/members';
 import { usePermissions } from '@/modules/workspaces';
 import { useStatuses } from '../../hooks/use-tasks';
 import { useTaskMutations } from '../../hooks/use-task-mutations';
-import { boardLanes, SWIMLANE_LABELS, SWIMLANES, type Lane, type Swimlane } from '../../lib/board-lanes';
+import { boardLanes, indexBoard, SWIMLANE_LABELS, SWIMLANES, type BoardLane, type Swimlane } from '../../lib/board-lanes';
 import { positionBetween } from '../../lib/task-meta';
 import { useShareTaskOrder } from '../../store/task-sequence.store';
 import { BoardColumn, ColumnHeader } from './board-column';
@@ -39,20 +39,19 @@ export function TaskBoardView({ workspaceId, spaceId, statuses: given, listId, t
   const statuses = given ?? fetched;
   const [laneBy, setLaneBy] = useStoredChoice<Swimlane>(`board-lanes:${spaceId}`, SWIMLANES, 'none');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const lanes = boardLanes(tasks, laneBy, memberName);
-  const inStatus = (laneTasks: readonly TaskResponse[], statusId: string) => laneTasks.filter((task) => task.statusId === statusId).sort((a, b) => a.position - b.position);
-  const columnCount = (statusId: string) => tasks.filter((task) => task.statusId === statusId).length;
+  const { lanes, counts } = indexBoard(boardLanes(tasks, laneBy, memberName));
+  const inStatus = (lane: BoardLane, statusId: string) => lane.columns.get(statusId) ?? [];
   const canEdit = spaceId ? canIn(spaceId, 'task.update') : can('task.update');
   const canCreate = Boolean(listId) && (spaceId ? canIn(spaceId, 'task.create') : can('task.create'));
   // The preview steps lane by lane, column by column, top to bottom, as the board reads.
-  useShareTaskOrder(lanes.flatMap((lane) => (collapsed.has(lane.key) ? [] : statuses.flatMap((status) => inStatus(lane.tasks, status.id).map((task) => task.id)))));
+  useShareTaskOrder(lanes.flatMap((lane) => (collapsed.has(lane.key) ? [] : statuses.flatMap((status) => inStatus(lane, status.id).map((task) => task.id)))));
 
-  function handleDrop(event: DragEvent, lane: Lane, status: TaskStatusResponse, beforeTaskId: string | null) {
+  function handleDrop(event: DragEvent, lane: BoardLane, status: TaskStatusResponse, beforeTaskId: string | null) {
     event.preventDefault();
     const taskId = event.dataTransfer.getData(TASK_DRAG_TYPE);
     if (!taskId || taskId === beforeTaskId) return;
     const task = tasks.find((item) => item.id === taskId);
-    const cell = inStatus(lane.tasks, status.id).filter((item) => item.id !== taskId);
+    const cell = inStatus(lane, status.id).filter((item) => item.id !== taskId);
     const index = beforeTaskId ? cell.findIndex((item) => item.id === beforeTaskId) : cell.length;
     const body: UpdateTaskRequest = { statusId: status.id, position: positionBetween(cell[index - 1]?.position, cell[index]?.position) };
     // Into another lane: take on that lane's value too (only what differs).
@@ -93,8 +92,8 @@ export function TaskBoardView({ workspaceId, spaceId, statuses: given, listId, t
               listId={listId}
               spaceId={spaceId}
               status={status}
-              tasks={inStatus(lane.tasks, status.id)}
-              columnCount={columnCount(status.id)}
+              tasks={inStatus(lane, status.id)}
+              columnCount={counts.get(status.id) ?? 0}
               canEdit={canEdit}
               canCreate={canCreate}
               onOpen={onOpen}
@@ -115,7 +114,7 @@ export function TaskBoardView({ workspaceId, spaceId, statuses: given, listId, t
           <div className="sticky top-0 z-10 flex gap-3 bg-background">
             {statuses.map((status) => (
               <div key={status.id} className="w-72 shrink-0 rounded-xl border bg-muted/40">
-                <ColumnHeader status={status} count={columnCount(status.id)} />
+                <ColumnHeader status={status} count={counts.get(status.id) ?? 0} />
               </div>
             ))}
           </div>
@@ -150,7 +149,7 @@ export function TaskBoardView({ workspaceId, spaceId, statuses: given, listId, t
                         listId={listId}
                         spaceId={spaceId}
                         status={status}
-                        tasks={inStatus(lane.tasks, status.id)}
+                        tasks={inStatus(lane, status.id)}
                         laneLabel={lane.label}
                         canEdit={canEdit}
                         canCreate={false}

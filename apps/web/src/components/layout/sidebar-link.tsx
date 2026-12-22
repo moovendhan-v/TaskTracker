@@ -16,10 +16,10 @@ export function SidebarLink({ icon, badge, children, className, activeOptions, .
     <Link
       {...linkProps}
       className={cn(
-        'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-sidebar-muted',
+        'relative flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-sidebar-muted',
         className,
       )}
-      activeProps={{ className: 'bg-sidebar-accent text-sidebar-foreground font-medium [&_svg]:text-primary' }}
+      activeProps={{ className: 'bg-primary/10 text-sidebar-foreground font-semibold before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary [&_svg]:text-primary' }}
       activeOptions={{ exact: false, includeSearch: false, ...activeOptions }}
     >
       {icon}

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { TestUser } from './support/api-client.js';
 import { addMember, createWorkspace, type WorkspaceFixture } from './support/fixtures.js';
 
-const TASK_FIELDS = 'id number title statusId status { name category } priority assigneeId sprintId position';
+const TASK_FIELDS = 'id number title statusId status { name category } priority assigneeId assigneeIds sprintId position';
 
 interface Task {
   id: string;
@@ -72,7 +72,12 @@ describe('tasks, comments and sprints', () => {
       const update = `mutation($w: ID!, $t: ID!, $input: UpdateTaskInput!) { updateTask(workspaceId: $w, taskId: $t, input: $input) { ${TASK_FIELDS} } }`;
       const { updateTask } = await ws.owner.data<{ updateTask: Task }>(update, vars({ t: taskId, input: { assigneeId: member.id, statusId: ws.statuses['In progress'] } }));
       expect(updateTask).toMatchObject({ assigneeId: member.id, status: { name: 'In progress' } });
+      const pair = [member.id, ws.owner.id];
+      const assign = (assigneeIds: string[]) => vars({ t: taskId, input: { assigneeIds } });
+      const result = await ws.owner.data<{ updateTask: Task }>(update, assign([...pair, member.id]));
+      expect(result.updateTask).toMatchObject({ assigneeId: member.id, assigneeIds: pair });
       const stranger = await TestUser.signUp('Stranger');
+      expect((await ws.owner.error(update, assign([member.id, stranger.id]))).message).toMatch(/must be a member/);
       expect((await ws.owner.error(update, vars({ t: taskId, input: { assigneeId: stranger.id } }))).message).toMatch(/must be a member/);
     });
   });

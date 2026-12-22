@@ -1,7 +1,12 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { type InfiniteData, keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { PAGE_SIZE_MAX, type ResourceQuery } from '@taskflow/shared-types';
 import { queryKeys } from '@/lib/query-keys';
 import { tasksApi, type TaskScope } from '../api/tasks.api';
+
+// A stable selector lets React Query reuse the flattened list on unrelated renders.
+function selectTasks(data: InfiniteData<Awaited<ReturnType<typeof tasksApi.search>>>) {
+  return { items: data.pages.flatMap((page) => page.items), total: data.pages[0]?.total ?? 0 };
+}
 
 /**
  * Tasks matching a query, a page (the API's max size) at a time. Views show
@@ -13,7 +18,7 @@ export function useTaskSearch(workspaceId: string, scope: TaskScope, query: Omit
     queryFn: ({ pageParam }) => tasksApi.search(workspaceId, scope, { ...query, page: pageParam, pageSize: PAGE_SIZE_MAX }),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
-    select: (data) => ({ items: data.pages.flatMap((page) => page.items), total: data.pages[0]?.total ?? 0 }),
+    select: selectTasks,
     placeholderData: keepPreviousData,
     enabled,
   });

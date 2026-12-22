@@ -46,3 +46,8 @@ export function mergeValues<T extends Record<string, unknown>>(current: T, patch
 }
 
 export const mergeMetadata = (current: TaskMetadata, patch: TaskMetadata): TaskMetadata => mergeValues(current, patch);
+
+/** Older tasks may only have the primary assignee column populated. */
+export function taskAssignees(task: Pick<Task, 'assigneeId' | 'assigneeIds'>): string[] {
+  return task.assigneeIds?.length ? task.assigneeIds : task.assigneeId ? [task.assigneeId] : [];
+}

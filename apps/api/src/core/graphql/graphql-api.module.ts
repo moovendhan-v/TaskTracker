@@ -5,6 +5,7 @@ import { GraphQLModule } from '@nestjs/graphql';
 import type { GraphQLFormattedError } from 'graphql';
 import { ENV } from '../../config/config.module.js';
 import type { Env } from '../../config/env.schema.js';
+import { MetricsModule, RuntimeMetrics } from '../metrics/runtime-metrics.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { AuthService } from '../auth/auth.service.js';
 import { isAllowedOrigin, type SocketExtra } from '../realtime/websocket-auth.js';
@@ -32,9 +33,9 @@ function withoutSchemaHints(error: GraphQLFormattedError): GraphQLFormattedError
   imports: [
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
-      imports: [AuthModule],
-      inject: [ENV, AuthService],
-      useFactory: (env: Env, authService: AuthService): ApolloDriverConfig => {
+      imports: [AuthModule, MetricsModule],
+      inject: [ENV, AuthService, RuntimeMetrics],
+      useFactory: (env: Env, authService: AuthService, metrics: RuntimeMetrics): ApolloDriverConfig => {
         const production = env.NODE_ENV === 'production';
         return {
           path: GRAPHQL_PATH,
@@ -72,7 +73,7 @@ function withoutSchemaHints(error: GraphQLFormattedError): GraphQLFormattedError
           },
           parseOptions: { maxTokens: MAX_QUERY_TOKENS },
           validationRules: [depthLimitRule(MAX_QUERY_DEPTH)],
-          plugins: [ApolloServerPluginLandingPageDisabled(), complexityPlugin(MAX_QUERY_COMPLEXITY)],
+          plugins: [ApolloServerPluginLandingPageDisabled(), complexityPlugin(MAX_QUERY_COMPLEXITY), ...metrics.plugins()],
           formatError: (error) => (production ? withoutSchemaHints(error) : error),
         };
       },
