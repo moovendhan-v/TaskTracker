@@ -3,7 +3,9 @@ import { once } from 'node:events';
 import type { ApolloServerPlugin } from '@apollo/server';
 import { Inject, Injectable, Module, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { collectDefaultMetrics, Histogram, Registry } from 'prom-client';
+import { collectDefaultMetrics, Gauge, Histogram, Registry } from 'prom-client';
+import type { Pool } from 'pg';
+import { PG_POOL } from '../database/pg-pool.provider.js';
 import type { DataSource, EntitySubscriberInterface } from 'typeorm';
 import { ENV } from '../../config/config.module.js';
 import type { Env } from '../../config/env.schema.js';
@@ -25,7 +27,38 @@ export class RuntimeMetrics implements OnApplicationBootstrap, OnModuleDestroy {
     labelNames: ['outcome'] as const, buckets, registers: [this.registry],
   });
 
-  constructor(@Inject(ENV) private readonly env: Env, @InjectDataSource() private readonly database: DataSource) {}
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    @InjectDataSource() private readonly database: DataSource,
+    @Inject(PG_POOL) private readonly authPool: Pool,
+  ) {}
+
+  private monitorPools(): void {
+    // TypeORM's Postgres driver exposes its primary pg.Pool as master.
+    const primary = (this.database.driver as unknown as { master: Pool }).master;
+    const pools = { orm: primary, auth: this.authPool };
+    new Gauge({
+      name: 'taskflow_db_pool_connections',
+      help: 'PostgreSQL connections currently checked out or idle.',
+      labelNames: ['pool', 'state'] as const,
+      registers: [this.registry],
+      collect() {
+        for (const [pool, client] of Object.entries(pools)) {
+          this.set({ pool, state: 'idle' }, client.idleCount);
+          this.set({ pool, state: 'busy' }, client.totalCount - client.idleCount);
+        }
+      },
+    });
+    new Gauge({
+      name: 'taskflow_db_pool_waiting',
+      help: 'Requests waiting for a PostgreSQL connection at scrape time.',
+      labelNames: ['pool'] as const,
+      registers: [this.registry],
+      collect() {
+        for (const [pool, client] of Object.entries(pools)) this.set({ pool }, client.waitingCount);
+      },
+    });
+  }
 
   private readonly subscriber: EntitySubscriberInterface = {
     afterQuery: ({ executionTime, success }) => {
@@ -50,6 +83,7 @@ export class RuntimeMetrics implements OnApplicationBootstrap, OnModuleDestroy {
 
   async onApplicationBootstrap(): Promise<void> {
     if (!this.env.METRICS_PORT) return;
+    this.monitorPools();
     collectDefaultMetrics({ register: this.registry });
     this.server = createServer((req, res) => {
       if (req.method !== 'GET' || req.url !== '/metrics') {

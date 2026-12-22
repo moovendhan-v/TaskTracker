@@ -3444,6 +3444,11 @@ type Query {
   taskWatchers(taskId: ID!, workspaceId: ID!): [ID!]!
 
   """
+  Manual list order. Supply both cursor fields from the last task to continue.
+  """
+  taskWindow(afterId: ID, afterPosition: Float, listId: ID!, query: ResourceQueryInput, spaceId: ID, workspaceId: ID!): TaskWindow!
+
+  """
   Everyone’s shifts that overlap the range (at most 31 days and 400 shifts)
   """
   teamAttendance(
@@ -4247,6 +4252,11 @@ type TaskUploadTicket {
   PUT the raw file here with its Content-Length, then call completeTaskUpload
   """
   uploadUrl: String!
+}
+
+type TaskWindow {
+  hasMore: Boolean!
+  items: [Task!]!
 }
 
 """Approved leave, dates only: no type, reason or notes"""

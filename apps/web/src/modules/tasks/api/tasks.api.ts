@@ -6,6 +6,7 @@ import {
   DeleteTaskDocument,
   RelateTasksDocument,
   SearchTasksDocument,
+  TaskWindowDocument,
   StatusesDocument,
   SubtasksDocument,
   TaskActivityDocument,
@@ -31,6 +32,10 @@ export const tasksApi = {
     (await graphql(RelocateTaskDocument,{workspaceId,taskId,sourceListId,spaceId,listId,sprintId})).relocateTask,
   search: async (workspaceId: string, scope: TaskScope, query: ResourceQuery) =>
     (await graphql(SearchTasksDocument, { workspaceId, listId: scope.listId ?? null, spaceId: scope.spaceId ?? null, query: query as ResourceQueryInput })).searchTasks,
+  window: async (workspaceId: string, listId: string, spaceId: string | null, query: ResourceQuery, after: { id: string; position: number }) =>
+    (await graphql(TaskWindowDocument, {
+      workspaceId, listId, spaceId, query: query as ResourceQueryInput, afterId: after.id, afterPosition: after.position,
+    })).taskWindow,
   get: async (workspaceId: string, taskId: string) => (await graphql(TaskDocument, { workspaceId, taskId })).task,
   byNumber: async (workspaceId: string, number: number) => (await graphql(TaskByNumberDocument, { workspaceId, number })).taskByNumber,
   subtasks: async (workspaceId: string, taskId: string) => (await graphql(SubtasksDocument, { workspaceId, taskId })).subtasks,
