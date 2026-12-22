@@ -153,6 +153,17 @@ describe('platform admin', () => {
     expect(entry?.ip).toBe(admin.ip);
   });
 
+  it('retains platform authority when already assigned the local Guest role', async () => {
+    const tenant = await createWorkspace('Guest membership');
+    await addMember(tenant, admin, 'Guest');
+    const { workspace } = await admin.data<{ workspace: { roleName: string; permissions: string[] } }>(
+      'query($w: ID!) { workspace(workspaceId: $w) { roleName permissions } }',
+      { w: tenant.workspaceId },
+    );
+    expect(workspace.roleName).toBe('Platform admin');
+    expect(workspace.permissions).toContain('members.manage');
+  });
+
   it("enters any workspace, and audits its writes there", async () => {
     const tenant = await createWorkspace('Tenant two');
     await admin.data('mutation($w: ID!) { createSpace(workspaceId: $w, input: { name: "Support" }) { id } }', { w: tenant.workspaceId });

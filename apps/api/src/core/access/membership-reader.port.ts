@@ -26,7 +26,7 @@ export interface OrganizationGrant {
  */
 export abstract class MembershipReader {
   abstract findGrant(workspaceId: string, userId: string): Promise<MembershipGrant | null>;
-  abstract workspaceExists(workspaceId: string): Promise<boolean>;
+  abstract platformWorkspaceTwoStep(workspaceId: string): Promise<TwoStepRequirement | null>;
   /** Whether the user is an owner or admin of the organization the workspace belongs to (A5). */
   abstract findOrganizationGrant(workspaceId: string, userId: string): Promise<OrganizationGrant | null>;
   /**

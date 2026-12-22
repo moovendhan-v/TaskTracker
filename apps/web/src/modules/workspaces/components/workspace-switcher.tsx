@@ -10,14 +10,16 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/cn';
-import { useWorkspaces } from '../hooks/use-workspaces';
+import { useCurrentUser } from '@/core/auth/use-current-user';
+import { useWorkspace, useWorkspaces } from '../hooks/use-workspaces';
 import { CreateWorkspaceDialog } from './create-workspace-dialog';
 
 /** `sidebar`: full row with role; `chip`: compact button for the top bar. */
 export function WorkspaceSwitcher({ workspaceId, variant = 'sidebar' }: { workspaceId: string; variant?: 'sidebar' | 'chip' }) {
   const navigate = useNavigate();
   const { data: workspaces = [] } = useWorkspaces();
-  const current = workspaces.find((workspace) => workspace.id === workspaceId);
+  const { data: current } = useWorkspace(workspaceId);
+  const { data: user } = useCurrentUser();
 
   return (
     <div className={cn('flex items-center gap-1', variant === 'sidebar' && 'px-3 pt-3')}>
@@ -60,6 +62,11 @@ export function WorkspaceSwitcher({ workspaceId, variant = 'sidebar' }: { worksp
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
+          {user?.platformRole === 'SUPER_ADMIN' && (
+            <DropdownMenuItem onSelect={() => void navigate({ to: '/admin/workspaces' })}>
+              Browse all workspaces
+            </DropdownMenuItem>
+          )}
           <CreateWorkspaceDialog
             trigger={
               <DropdownMenuItem onSelect={(event) => event.preventDefault()}>
