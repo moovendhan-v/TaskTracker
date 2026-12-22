@@ -14,6 +14,14 @@ export abstract class CacheStore {
 
   abstract get<T>(key: string): Promise<T | undefined>;
   abstract set(key: string, value: unknown, options: CacheWriteOptions): Promise<void>;
+  /** Do not cache a database read that overlapped an invalidation. */
+  async fill(key: string, options: CacheWriteOptions, read: () => unknown): Promise<unknown> {
+    const before = this.generation(options.tags);
+    const value: unknown = await read();
+    if (this.generation(options.tags) === before) await this.set(key, value, options);
+    return value;
+  }
+
   abstract isHealthy(): Promise<boolean>;
   /** Drops every entry filed under any of `tags`. */
   protected abstract dropTags(tags: readonly string[]): Promise<void>;

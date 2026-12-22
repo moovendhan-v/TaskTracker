@@ -43,6 +43,8 @@ export class AutomationScheduler implements OnApplicationBootstrap, OnModuleDest
   private readonly logger = new Logger(AutomationScheduler.name);
   private timer: NodeJS.Timeout | null = null;
   private ticking = false;
+  // Scheduled rules stay eligible on every tick. Rotate the bounded batch to avoid starvation.
+  private cursor: string | null = null;
 
   constructor(
     @Inject(ENV) private readonly env: Env,
@@ -72,22 +74,33 @@ export class AutomationScheduler implements OnApplicationBootstrap, OnModuleDest
   async tick(): Promise<void> {
     if (this.ticking) return;
     this.ticking = true;
+    const started = performance.now();
+    let scanned = 0;
+    let failures = 0;
     try {
       const now = this.clock.now();
-      const workspaces = await this.transactional.runInScope({ kind: 'platform' }, () => this.automations.workspacesToSweep(now, SCHEDULED_TRIGGERS, WORKSPACES_PER_TICK));
+      const workspaces = await this.transactional.runInScope({ kind: 'platform' }, () => this.automations.workspacesToSweep(now, SCHEDULED_TRIGGERS, WORKSPACES_PER_TICK, this.cursor));
+      scanned = workspaces.length;
+      this.cursor = scanned === WORKSPACES_PER_TICK ? workspaces.at(-1) ?? null : null;
       for (const workspaceId of workspaces) {
         try {
           const webhooks = await this.transactional.runInScope({ kind: 'workspace', workspaceId, userId: null }, () => this.sweep(workspaceId, now));
           // Sent after the sweep's transaction has committed, so no database lock waits on the network.
           for (const webhook of webhooks) await this.send(webhook);
         } catch (error) {
+          failures++;
           this.logger.error(`Automation sweep failed for a workspace`, error instanceof Error ? error.stack : undefined);
         }
       }
     } catch (error) {
+      failures++;
       this.logger.error('Automation scheduler tick failed', error instanceof Error ? error.stack : undefined);
     } finally {
       this.ticking = false;
+      const durationMs = Math.round(performance.now() - started);
+      if (failures || scanned === WORKSPACES_PER_TICK || durationMs >= this.env.AUTOMATION_TICK_SECONDS * 1000) {
+        this.logger.warn({ event: 'automation.sweep', scanned, failures, durationMs });
+      }
     }
   }
 
