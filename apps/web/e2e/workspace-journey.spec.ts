@@ -644,7 +644,8 @@ test('presents a page as md2slides slides, with speaker notes', async () => {
   await page.getByRole('button', { name: 'Present Slides' }).click();
   const notesLabel = page.getByText('Speaker notes', { exact: true });
   await expect(notesLabel).toBeVisible({ timeout: 20_000 });
-  const note = page.getByText('check #1 before saying a date');
+  // Exact: the studio's Markdown, still open under the presenter, holds the same words.
+  const note = page.getByText('check #1 before saying a date', { exact: true });
   for (let step = 0; step < 40 && !(await note.isVisible()); step++) await page.keyboard.press('ArrowRight');
   await expect(note).toBeVisible();
   await shot('c5-slide-notes');

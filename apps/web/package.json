@@ -24,7 +24,7 @@
     "@tanstack/react-router": "1.171.0",
     "@taskflow/bug-capture": "workspace:*",
     "@taskflow/sdk": "workspace:*",
-    "@md2slides/react": "file:.m2s/md2slides-react-0.1.0.tgz",
+    "@cybertechmind/md2slides-react": "^0.1.1",
     "@taskflow/shared-types": "workspace:*",
     "better-auth": "1.7.30",
     "class-variance-authority": "0.7.1",
