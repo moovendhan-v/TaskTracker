@@ -31,7 +31,7 @@ import {
   TableIcon,
   WorkflowIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { DOC_CONTENT_MAX, DOC_TITLE_MAX, type DocumentResponse } from '@taskflow/shared-types';
 import { Button } from '@/components/ui/button';
 import {
@@ -49,7 +49,6 @@ import { useDocumentMutations } from '../hooks/use-documents';
 import { DocVisualEditor } from './doc-visual-editor';
 import { MarkdownPreview } from './markdown-preview';
 import { TaskMentionTextarea } from './task-embeds';
-import { SlidePresentationModal } from './slide-presentation-modal';
 import { SaveAsTemplateDialog } from './doc-templates';
 import { usePermissions } from '@/modules/workspaces';
 import { UserAvatar } from '@/components/common/user-avatar';
@@ -69,7 +68,10 @@ interface DocEditorProps {
 }
 
 type SaveState = 'saved' | 'dirty' | 'saving';
-type EditorMode = 'visual' | 'split' | 'preview';
+type EditorMode = 'visual' | 'split' | 'preview' | 'slides';
+
+/** md2slides' studio (its engine, renderer and styles) loads only when a doc is opened as slides. */
+const SlideStudio = lazy(() => import('./slide-studio'));
 
 export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onToggleTree }: DocEditorProps) {
   const { mutate } = useDocumentMutations(workspaceId).update;
@@ -80,7 +82,8 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
   const [fullWidth, setFullWidth] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const canSaveTemplate = usePermissions(workspaceId).can('doc.create') && document.kind === 'page';
-  const [presentationOpen, setPresentationOpen] = useState(false);
+  // Bumped by Present: the slides studio starts presenting when it changes.
+  const [presentRequest, setPresentRequest] = useState(0);
   const [superView, setSuperView] = useState(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('view') === 'full';
@@ -190,6 +193,26 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
         () => toast.error("Couldn't copy the link"),
       );
   const [blocksOpen, setBlocksOpen] = useState(false);
+  // Slides need the room: the page tree folds away while they're open, and comes back after.
+  const foldedTree = useRef(false);
+  const openSlides = () => {
+    setMode('slides');
+    if (treeOpen && onToggleTree) {
+      foldedTree.current = true;
+      onToggleTree();
+    }
+  };
+  useEffect(() => {
+    if (mode === 'slides' || !foldedTree.current) return;
+    foldedTree.current = false;
+    // Unless you opened it again yourself meanwhile.
+    if (!treeOpen) onToggleTree?.();
+  }, [mode, onToggleTree, treeOpen]);
+  /** Open the page as slides and start presenting. */
+  const present = () => {
+    openSlides();
+    setPresentRequest((n) => n + 1);
+  };
 
   const openInNewTab = () => {
     const url = `${window.location.pathname}?view=full`;
@@ -254,7 +277,7 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
           <Button
             size="sm"
             variant="outline"
-            onClick={() => setPresentationOpen(true)}
+            onClick={present}
             className="h-7 gap-1.5 border-primary/30 bg-primary/10 px-2.5 text-xs font-medium text-primary hover:bg-primary/20"
             title="Present document as interactive slides"
           >
@@ -262,9 +285,8 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
             <span>Present Slides</span>
           </Button>
 
-          {canEdit ? (
-            <>
-              {/* Add Component Menu */}
+          {canEdit && mode !== 'slides' ? (
+              /* Add Component Menu (the slides studio has its own Insert) */
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button size="sm" variant="outline" className="h-7 gap-1 px-2.5 text-xs font-medium">
@@ -358,9 +380,12 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+          ) : null}
 
-              {/* View Mode Toggle: Visual (ClickUp) vs Markdown */}
+              {/* Editor mode: Visual (ClickUp), Markdown, Preview, or Slides (md2slides studio) */}
               <div role="group" aria-label="Editor mode" className="flex items-center rounded-md border bg-muted/30 p-0.5">
+                {canEdit ? (
+                <>
                 <button
                   type="button"
                   aria-label="Visual"
@@ -403,9 +428,38 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
                   <EyeIcon className="size-3" />
                   <span className="hidden sm:inline">Preview</span>
                 </button>
+                </>
+                ) : (
+                  <button
+                    type="button"
+                    aria-label="Page"
+                    aria-pressed={mode !== 'slides'}
+                    onClick={() => setMode('visual')}
+                    className={cn(
+                      'flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium transition-colors',
+                      mode !== 'slides' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                    )}
+                    title="Read the page"
+                  >
+                    <FileTextIcon className="size-3" />
+                    <span className="hidden sm:inline">Page</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Slides"
+                  aria-pressed={mode === 'slides'}
+                  onClick={openSlides}
+                  className={cn(
+                    'flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium transition-colors',
+                    mode === 'slides' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                  )}
+                  title="Edit and present this page as md2slides slides"
+                >
+                  <PresentationIcon className="size-3" />
+                  <span className="hidden sm:inline">Slides</span>
+                </button>
               </div>
-            </>
-          ) : null}
 
           {/* Width toggle */}
           <Button
@@ -467,9 +521,9 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
               ) : null}
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-[11px] text-muted-foreground">Present Slides</DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => setPresentationOpen(true)} className="cursor-pointer">
+              <DropdownMenuItem onClick={present} className="cursor-pointer">
                 <PresentationIcon className="size-4 mr-2 text-accent" />
-                <span>Present In-App (Embedded)</span>
+                <span>Present here</span>
               </DropdownMenuItem>
               <DropdownMenuItem onClick={exportToMd2Slides} className="cursor-pointer">
                 <PresentationIcon className="size-4 mr-2 text-chart-1" />
@@ -500,7 +554,24 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
         </div>
       </header>
 
-      {/* Editor & Content Workspace */}
+      {mode === 'slides' ? (
+        /* md2slides studio: the page is the deck */
+        <div className="min-h-0 flex-1">
+          <Suspense fallback={<div className="grid h-full place-items-center text-sm text-muted-foreground" role="status">Loading slides…</div>}>
+            <SlideStudio
+              value={content}
+              onChange={changeContent}
+              readOnly={!editable}
+              title={title}
+              sourceRef={textareaRef}
+              presentRequest={presentRequest}
+              onShare={copyMd2SlidesLink}
+              onOpenInMd2Slides={exportToMd2Slides}
+            />
+          </Suspense>
+        </div>
+      ) : (
+      /* Editor & Content Workspace */
       <div className="flex-1 overflow-y-auto p-4 sm:p-8">
         <div className={cn('mx-auto transition-all', fullWidth ? 'max-w-full px-2' : 'max-w-4xl')}>
           {/* Title Input: shared live like the text */}
@@ -564,14 +635,8 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
           )}
         </div>
       </div>
+      )}
 
-      {/* Embedded Slide Presentation Player */}
-      <SlidePresentationModal
-        open={presentationOpen}
-        onClose={() => setPresentationOpen(false)}
-        documentTitle={title}
-        content={content}
-      />
       {savingTemplate ? <SaveAsTemplateDialog workspaceId={workspaceId} title={title} content={content} open onOpenChange={setSavingTemplate} /> : null}
     </div>
     </>

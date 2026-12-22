@@ -633,26 +633,43 @@ test('starts a slide page from an md2slides community template, adds md2slides b
   await expect(page.getByLabel('Document title')).toHaveValue(handbookTitle);
 });
 
-test('presents a page with speaker notes that show tasks', async () => {
+test('presents a page as md2slides slides, with speaker notes', async () => {
   await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Markdown' }).click();
   const source = page.getByLabel('Page content (markdown)');
   await source.click();
   await source.press('ControlOrMeta+End');
   await source.pressSequentially('\n\n---\n\n## Release plan\n\nShip on Friday\n\nNote: check #1 before saying a date');
   await expect(page.getByText('Live · saved')).toBeVisible({ timeout: 10_000 });
+  // md2slides' presenter, rendered by md2slides' own engine: the slide, what's next and the notes.
   await page.getByRole('button', { name: 'Present Slides' }).click();
-  const show = page.getByRole('dialog', { name: 'Presentation' });
-  await show.getByRole('button', { name: 'Go to slide 2' }).click();
-  // The audience doesn't see the notes…
-  await expect(show.getByRole('heading', { name: 'Release plan' })).toBeVisible();
-  await expect(show.getByText('before saying a date')).toBeHidden();
-  // …the presenter does (N), with the task reference shown as the task.
-  await page.keyboard.press('n');
-  const notes = show.getByRole('region', { name: 'Speaker notes' });
-  await expect(notes.getByText('before saying a date')).toBeVisible();
-  await expect(notes.getByRole('button', { name: /#1\s*Write release notes/ })).toBeVisible();
+  const notesLabel = page.getByText('Speaker notes', { exact: true });
+  await expect(notesLabel).toBeVisible({ timeout: 20_000 });
+  const note = page.getByText('check #1 before saying a date');
+  for (let step = 0; step < 40 && !(await note.isVisible()); step++) await page.keyboard.press('ArrowRight');
+  await expect(note).toBeVisible();
+  await shot('c5-slide-notes');
   await page.keyboard.press('Escape');
-  await expect(show).toBeHidden();
+  await expect(notesLabel).toBeHidden();
+  await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Preview' }).click();
+});
+
+test('edits a page as slides, in the Markdown or on the slides', async () => {
+  await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Slides' }).click();
+  // md2slides' studio: the Markdown beside the slides, the customizer and the slide strip.
+  const source = page.getByLabel('Deck Markdown');
+  await expect(source).toHaveValue(/## Release plan/, { timeout: 20_000 });
+  await expect(page.getByText('Customize', { exact: true }).first()).toBeVisible();
+  await shot('c5-slides-studio');
+  // On the slides: the Markdown goes away and a click on a title renames it.
+  await page.getByRole('radiogroup', { name: 'Edit mode' }).getByRole('radio', { name: 'On slides' }).click();
+  await expect(source).toBeHidden();
+  await page.getByTitle('Edit title').last().click();
+  const rename = page.getByLabel('Title', { exact: true });
+  await rename.fill('Release plan for Friday');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('radiogroup', { name: 'Edit mode' }).getByRole('radio', { name: 'Markdown' }).click();
+  await expect(source).toHaveValue(/## Release plan for Friday/);
+  await expect(page.getByText('Live · saved')).toBeVisible({ timeout: 10_000 });
   await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Preview' }).click();
 });
 
