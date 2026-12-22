@@ -1,11 +1,9 @@
-import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import type { CreateTaskRequest, Paginated, TaskRelationKind, TaskResponse, TaskStatusResponse, UpdateTaskRequest } from '@taskflow/shared-types';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { CreateTaskRequest, TaskRelationKind, TaskResponse, TaskStatusResponse, UpdateTaskRequest } from '@taskflow/shared-types';
 import { notify } from '@/components/kit/notify';
 import { queryKeys } from '@/lib/query-keys';
 import { tasksApi } from '../api/tasks.api';
-
-type TaskPage = Paginated<TaskResponse>;
-type Cached = TaskPage | TaskResponse | TaskResponse[] | InfiniteData<TaskPage>;
+import { optimisticallyUpdateTask } from './task-cache';
 
 /** Where a new task goes: a list, or a space when no list is chosen. */
 export interface CreateVariables {
@@ -19,16 +17,6 @@ interface UpdateVariables {
   body: UpdateTaskRequest;
   /** The status `body.statusId` points at, so the optimistic copy can show it before the server answers. */
   status?: TaskStatusResponse;
-}
-
-/** Applies a change to whatever shape a cached task query holds: one task, a list, a page or paged pages. */
-function patchCached(data: Cached | undefined, taskId: string, patch: (task: TaskResponse) => TaskResponse): Cached | undefined {
-  if (!data) return data;
-  const each = (task: TaskResponse) => (task.id === taskId ? patch(task) : task);
-  if (Array.isArray(data)) return data.map(each);
-  if ('pages' in data) return { ...data, pages: data.pages.map((page) => ({ ...page, items: page.items.map(each) })) };
-  if ('items' in data) return { ...data, items: data.items.map(each) };
-  return 'id' in data ? each(data) : data;
 }
 
 export function useTaskMutations(workspaceId: string) {
@@ -59,14 +47,10 @@ export function useTaskMutations(workspaceId: string) {
   /** Optimistic: the row or card moves at once and rolls back if the server refuses. */
   const update = useMutation({
     mutationFn: ({ taskId, body }: UpdateVariables) => tasksApi.update(workspaceId, taskId, body),
-    onMutate: async ({ taskId, body, status }) => {
-      await queryClient.cancelQueries({ queryKey: tasksRoot });
-      const snapshot = queryClient.getQueriesData<Cached>({ queryKey: tasksRoot });
-      queryClient.setQueriesData<Cached>({ queryKey: tasksRoot }, (data) => patchCached(data, taskId, (task) => applyPatch(task, body, status)));
-      return { snapshot };
-    },
-    onError: (error, _variables, context) => {
-      context?.snapshot.forEach(([key, data]) => queryClient.setQueryData(key, data));
+    onMutate: ({ taskId, body, status }) =>
+      optimisticallyUpdateTask(queryClient, workspaceId, taskId, (task) => applyPatch(task, body, status)),
+    onError: (error, _variables, rollback) => {
+      rollback?.();
       onError(error);
     },
     onSettled: invalidate,
