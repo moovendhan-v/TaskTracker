@@ -8,7 +8,9 @@ import type { QueryClient } from '@tanstack/react-query';
 import { createRootRouteWithContext, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router';
 import { PreferencesEffects } from '@/core/preferences/preferences-effects';
 import { preferencesQuery } from '@/core/preferences/use-preferences';
+import { DocumentTitle } from '@/app/document-title';
 import { ErrorState } from '@/components/common/error-state';
+import { NotFoundPage } from '@/components/common/not-found-page';
 import { FullPageSpinner } from '@/components/common/full-page-spinner';
 import { fetchCurrentUser } from '@/core/api/current-user.api';
 import { hasSession } from '@/core/auth/session';
@@ -44,9 +46,17 @@ interface RouterContext {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
-  component: Outlet,
+  component: function RootLayout() {
+    return (
+      <>
+        <DocumentTitle />
+        <Outlet />
+      </>
+    );
+  },
   errorComponent: ({ error, reset }) => <ErrorState error={error} onRetry={reset} />,
   pendingComponent: FullPageSpinner,
+  notFoundComponent: NotFoundPage,
 });
 
 /* E6.3 public feedback: the portal and read-only report links, for anyone with the link (signed in or not). */

@@ -13,7 +13,7 @@ export default function HomePage() {
   return (
     <>
       <SiteHeader />
-      <main>
+      <main className="overflow-x-clip">
         <Hero />
         <Walkthrough />
         <Features />
