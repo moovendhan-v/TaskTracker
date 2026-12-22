@@ -72,6 +72,17 @@ export class TypeOrmWorkspaceMemberRepository extends WorkspaceMemberRepository 
     return row ? toDetails(row) : null;
   }
 
+  async namesByUserId(workspaceId: string, userIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    if (!userIds.length) return new Map();
+    const rows = await this.repository
+      .createQueryBuilder('member')
+      .innerJoin('user', 'account', 'account.id = member.user_id')
+      .select(['member.user_id AS user_id', 'account.name AS name'])
+      .where('member.workspace_id = :workspaceId AND member.user_id = ANY(:userIds)', { workspaceId, userIds })
+      .getRawMany<{ user_id: string; name: string }>();
+    return new Map(rows.map((row) => [row.user_id, row.name]));
+  }
+
   isMember(workspaceId: string, userId: string): Promise<boolean> {
     return this.repository.exists({ where: { workspaceId, userId } });
   }

@@ -2,16 +2,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AddMemberRequest } from '@taskflow/shared-types';
 import { queryKeys } from '@/lib/query-keys';
 import { membersApi } from '../api/members.api';
+import { memberDirectory } from './member-directory';
 
 export function useMembers(workspaceId: string) {
   return useQuery({ queryKey: queryKeys.members(workspaceId), queryFn: () => membersApi.list(workspaceId), staleTime: 60_000 });
 }
 
-/** Looks up a member's display name by user id; falls back for people who left. */
+export function useMemberDirectory(workspaceId: string) {
+  return memberDirectory(useMembers(workspaceId).data);
+}
+
 export function useMemberName(workspaceId: string) {
-  const { data = [] } = useMembers(workspaceId);
-  const names = new Map(data.map((member) => [member.userId, member.name]));
-  return (userId: string | null) => (userId ? (names.get(userId) ?? 'Former member') : null);
+  return useMemberDirectory(workspaceId).nameOf;
 }
 
 const invitationsKey = (workspaceId: string) => [...queryKeys.members(workspaceId), 'invitations'] as const;

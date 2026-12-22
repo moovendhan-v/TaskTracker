@@ -100,14 +100,16 @@ export class TypeOrmMembershipReader extends MembershipReader {
   }
 
   /** Platform scope: AccessService only asks this for super admins, who may enter any workspace. */
-  @Cached({ entities: ['workspace'], shared: true, ttlSeconds: 60 })
-  async workspaceExists(workspaceId: string): Promise<boolean> {
-    return this.transactional.runInScope({ kind: 'platform' }, () =>
-      this.transactional.manager
-        .createQueryBuilder()
-        .from('workspace', 'workspace')
-        .where('workspace.id = :workspaceId', { workspaceId })
-        .getExists(),
-    );
+  async platformWorkspaceTwoStep(workspaceId: string) {
+    return this.transactional.runInScope({ kind: 'platform' }, async () => {
+      const [row] = await this.transactional.manager.query(
+        `SELECT w.two_step_required AS workspace, o.two_step_required AS organization
+         FROM workspace w JOIN organization o ON o.id = w.organization_id WHERE w.id = $1`,
+        [workspaceId],
+      ) as { workspace: string; organization: string }[];
+      if (!row) return null;
+      if (!isTwoStepRequirement(row.workspace) || !isTwoStepRequirement(row.organization)) return 'everyone' as const;
+      return stricterTwoStep(row.workspace, row.organization);
+    });
   }
 }

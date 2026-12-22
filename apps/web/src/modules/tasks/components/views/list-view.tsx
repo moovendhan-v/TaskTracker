@@ -18,6 +18,7 @@ import { PriorityPicker } from '../shared/priority-picker';
 import { QuickAddTask } from '../shared/quick-add-task';
 import { StatusPicker } from '../shared/status-picker';
 import { TaskDates } from '../shared/task-dates';
+import { TaskRowWindow } from './task-row-window';
 import { BulkBar } from './bulk-bar';
 
 interface ListViewProps {
@@ -45,7 +46,7 @@ export function ListView({ workspaceId, tasks, statuses, groupBy, defaultListId,
   const memberName = useMemberName(workspaceId);
   const { updateMany } = useTaskMutations(workspaceId);
   const groups = groupTasks(tasks, groupBy, statuses, memberName).filter((group) => !hideEmpty || group.tasks.length > 0);
-  const selectedIds = [...selected].filter((id) => tasks.some((task) => task.id === id));
+  const selectedIds = tasks.filter((task) => selected.has(task.id)).map((task) => task.id);
   const bulk = (body: Parameters<typeof updateMany.mutate>[0]['body']) => updateMany.mutate({ taskIds: selectedIds, body }, { onSuccess: () => setSelected(new Set()) });
   const container = useRef<HTMLDivElement>(null);
   // The preview steps through the rows in the order shown, group by group.
@@ -55,7 +56,7 @@ export function ListView({ workspaceId, tasks, statuses, groupBy, defaultListId,
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || isEditable(event.target) || document.querySelector('[role="dialog"],[role="menu"]')) return;
-      const rows = [...(container.current?.querySelectorAll<HTMLElement>('[data-task-row]') ?? [])];
+      const rows = [...(container.current?.querySelectorAll<HTMLElement>('[data-task-row], [data-task-gap]') ?? [])];
       if (rows.length === 0) return;
       const current = rows.findIndex((row) => row.contains(document.activeElement));
       const key = event.key.toLowerCase();
@@ -63,7 +64,7 @@ export function ListView({ workspaceId, tasks, statuses, groupBy, defaultListId,
         event.preventDefault();
         const next = current === -1 ? 0 : Math.min(rows.length - 1, Math.max(0, current + (key === 'j' ? 1 : -1)));
         rows[next]!.focus();
-        rows[next]!.scrollIntoView({ block: 'nearest' });
+        if (rows[next]!.isConnected) rows[next]!.scrollIntoView({ block: 'nearest' });
       } else if (key === 'x' && current !== -1) {
         event.preventDefault();
         const id = rows[current]!.dataset['taskRow']!;
@@ -149,7 +150,7 @@ function GroupBlock({ workspaceId, group, defaultListId, spaceId, scopeKey, sele
         </>
       }
     >
-      <div role="table" aria-label={group.label} className="text-sm">
+      <div role="table" aria-rowcount={group.tasks.length + 1} aria-label={group.label} className="text-sm">
         <div role="row" className={cn(GRID, 'h-8 border-b px-2 font-mono text-[10.5px] font-semibold tracking-[0.06em] text-subtle-foreground uppercase')}>
           <span role="columnheader" aria-label="Select" />
           <span role="columnheader">ID</span>
@@ -159,9 +160,10 @@ function GroupBlock({ workspaceId, group, defaultListId, spaceId, scopeKey, sele
           <span role="columnheader">Priority</span>
           <span role="columnheader">Dates</span>
         </div>
-        {group.tasks.map((task) => (
+        <TaskRowWindow items={group.tasks} render={(task, index) => (
           <TaskRow
             key={task.id}
+            rowIndex={index + 2}
             workspaceId={workspaceId}
             task={task}
             selected={selected.has(task.id)}
@@ -173,7 +175,7 @@ function GroupBlock({ workspaceId, group, defaultListId, spaceId, scopeKey, sele
             }}
             onOpen={onOpen}
           />
-        ))}
+        )} />
         {canAdd ? (
           <QuickAddTask
             key={adding ? 'open' : 'closed'}
@@ -193,6 +195,7 @@ function GroupBlock({ workspaceId, group, defaultListId, spaceId, scopeKey, sele
 }
 
 interface TaskRowProps {
+  rowIndex: number;
   workspaceId: string;
   task: TaskResponse;
   selected: boolean;
@@ -200,7 +203,7 @@ interface TaskRowProps {
   onOpen: (taskId: string) => void;
 }
 
-function TaskRow({ workspaceId, task, selected, onSelect, onOpen }: TaskRowProps) {
+function TaskRow({ rowIndex, workspaceId, task, selected, onSelect, onOpen }: TaskRowProps) {
   const { update } = useTaskMutations(workspaceId);
   const { canIn } = usePermissions(workspaceId);
   const can = (permission: Permission) => canIn(task.spaceId, permission);
@@ -211,6 +214,7 @@ function TaskRow({ workspaceId, task, selected, onSelect, onOpen }: TaskRowProps
   return (
     <div
       role="row"
+      aria-rowindex={rowIndex}
       aria-selected={selected}
       tabIndex={-1}
       draggable={canEdit}

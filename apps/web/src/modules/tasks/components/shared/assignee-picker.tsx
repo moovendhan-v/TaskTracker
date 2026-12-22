@@ -7,7 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useMembers } from '@/modules/members';
+import { useMemberDirectory } from '@/modules/members';
 
 interface AssigneePickerProps {
   workspaceId: string;
@@ -28,7 +28,7 @@ export function AssigneePicker({
   disabled,
   showName = false,
 }: AssigneePickerProps) {
-  const { data: members = [] } = useMembers(workspaceId);
+  const { members, get } = useMemberDirectory(workspaceId);
 
   // Normalize selected IDs from values or single value
   const selectedIds: string[] = values !== undefined
@@ -38,7 +38,7 @@ export function AssigneePicker({
       : [];
 
   const assignedMembers = selectedIds
-    .map((id) => members.find((m) => m.userId === id))
+    .map((id) => get(id))
     .filter((m): m is NonNullable<typeof m> => !!m);
 
   const isMulti = !!onChangeMultiple;
@@ -112,27 +112,7 @@ export function AssigneePicker({
         <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">
           {isMulti ? 'Assign one or more' : 'Assign to'}
         </div>
-        {members.map((member) => {
-          const isSelected = selectedIds.includes(member.userId);
-          return (
-            <DropdownMenuItem
-              key={member.userId}
-              onSelect={(e) => {
-                if (isMulti) {
-                  e.preventDefault();
-                }
-                handleToggle(member.userId);
-              }}
-              className="flex items-center justify-between gap-2 cursor-pointer py-1.5"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <UserAvatar name={member.name} className="size-5 shrink-0" />
-                <span className="truncate text-xs font-medium">{member.name}</span>
-              </div>
-              {isSelected && <CheckIcon className="size-4 text-primary shrink-0" />}
-            </DropdownMenuItem>
-          );
-        })}
+        <AssigneeOptions members={members} selectedIds={selectedIds} isMulti={isMulti} onToggle={handleToggle} />
         {selectedIds.length > 0 ? (
           <>
             <DropdownMenuSeparator />
@@ -147,4 +127,35 @@ export function AssigneePicker({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+// Radix mounts this child only when the menu opens, so closed rows build no options.
+function AssigneeOptions({ members, selectedIds, isMulti, onToggle }: {
+  members: ReturnType<typeof useMemberDirectory>['members'];
+  selectedIds: string[];
+  isMulti: boolean;
+  onToggle: (userId: string) => void;
+}) {
+  const selected = new Set(selectedIds);
+  return members.map((member) => {
+    const isSelected = selected.has(member.userId);
+    return (
+      <DropdownMenuItem
+        key={member.userId}
+        onSelect={(e) => {
+          if (isMulti) {
+            e.preventDefault();
+          }
+          onToggle(member.userId);
+        }}
+        className="flex items-center justify-between gap-2 cursor-pointer py-1.5"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <UserAvatar name={member.name} className="size-5 shrink-0" />
+          <span className="truncate text-xs font-medium">{member.name}</span>
+        </div>
+        {isSelected && <CheckIcon className="size-4 text-primary shrink-0" />}
+      </DropdownMenuItem>
+    );
+  });
 }

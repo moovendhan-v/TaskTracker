@@ -25,4 +25,17 @@ describe('groupTasks', () => {
   it('shows only priorities that have tasks, most urgent first', () => {
     expect(groupTasks(tasks, 'priority', [], names).map((group) => group.key)).toEqual(['high', 'none']);
   });
+
+  it('reads each status once even with 50 workflow columns', () => {
+    const statuses = Array.from({ length: 50 }, (_, i) => status(String(i), 'Column ' + i, i));
+    let reads = 0;
+    const input = Array.from({ length: 1000 }, (_, i) => ({
+      ...task(String(i), {}),
+      get statusId() { reads++; return String(i % 49); },
+    }));
+    const groups = groupTasks(input, 'status', statuses, names);
+    expect(groups[49]?.tasks).toEqual([]);
+    expect(groups.flatMap((group) => group.tasks)).toHaveLength(1000);
+    expect(reads).toBe(1000);
+  });
 });

@@ -11,6 +11,7 @@ import {
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
+  SearchIcon,
   SettingsIcon,
   TrashIcon,
 } from 'lucide-react';
@@ -58,16 +59,16 @@ const appearance = (values: NameDialogValues) => ({ name: values.name, icon: val
 
 interface SpaceTreeProps {
   workspaceId: string;
-  /** Only projects whose name contains this. */
-  filter?: string;
   /** The view a project opens in (the user's default task view). */
   defaultView: string;
 }
 
 /** Sidebar tree of projects (spaces): live counts, every section, and the folders, lists and docs inside each. */
-export function SpaceTree({ workspaceId, filter = '', defaultView }: SpaceTreeProps) {
-  const { data: spaces = [] } = useSpaces(workspaceId);
+export function SpaceTree({ workspaceId, defaultView }: SpaceTreeProps) {
+  const [filter, setFilter] = useState('');
+  const { data: spaces = [], isPending } = useSpaces(workspaceId);
   const { data: counts = [] } = useSpaceSidebarCounts(workspaceId);
+  const visibleSpaces = spaces.filter((space) => space.name.toLowerCase().includes(filter.trim().toLowerCase()));
   const countsBySpace = new Map(counts.map((row) => [row.spaceId, row]));
   const { data: lists = [] } = useLists(workspaceId);
   const { data: folders = [] } = useFolders(workspaceId);
@@ -123,10 +124,15 @@ export function SpaceTree({ workspaceId, filter = '', defaultView }: SpaceTreePr
         ) : null
       }
     >
-      {spaces.length === 0 ? <p className="px-2 py-1 text-xs text-sidebar-muted">No spaces yet.</p> : null}
-      {spaces
-        .filter((space) => space.name.toLowerCase().includes(filter.trim().toLowerCase()))
-        .map((space) => (
+      <div className="relative mx-1 mb-1">
+        <SearchIcon className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-sidebar-muted" />
+        <input type="search" aria-label="Search spaces" placeholder="Search spaces" value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+          onKeyDown={(event) => { if (event.key === 'Escape' && filter) { event.stopPropagation(); setFilter(''); } }}
+          className="h-8 w-full rounded-md border border-sidebar-border bg-background/60 pl-7 pr-2 text-sm outline-none placeholder:text-sidebar-muted focus-visible:ring-2 focus-visible:ring-ring" />
+      </div>
+      {!isPending && visibleSpaces.length === 0 && <p role="status" className="px-2 py-1 text-xs text-sidebar-muted">{spaces.length ? 'No matching spaces' : 'No spaces yet.'}</p>}
+      {visibleSpaces.map((space) => (
           <SpaceNode
             key={space.id}
             workspaceId={workspaceId}
