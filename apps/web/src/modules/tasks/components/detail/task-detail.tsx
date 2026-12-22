@@ -213,15 +213,15 @@ function TaskProperties({ workspaceId, task }: { workspaceId: string; task: Task
         <Property label="Status">
           <StatusPicker variant="pill" workspaceId={workspaceId} value={task.status} disabled={!canEdit} onChange={(status) => update.mutate({ taskId: task.id, body: { statusId: status.id }, status })} />
         </Property>
-          <Property label="Assignees">
-            <AssigneePicker
-              showName
-              workspaceId={workspaceId}
-              values={task.assigneeIds?.length ? task.assigneeIds : (task.assigneeId ? [task.assigneeId] : [])}
-              disabled={!can('task.assign')}
-              onChangeMultiple={(assigneeIds) => save({ assigneeIds })}
-            />
-          </Property>
+        <Property label="Assignees">
+          <AssigneePicker
+            showName
+            workspaceId={workspaceId}
+            values={task.assigneeIds?.length ? task.assigneeIds : (task.assigneeId ? [task.assigneeId] : [])}
+            disabled={!can('task.assign')}
+            onChangeMultiple={(assigneeIds) => save({ assigneeIds })}
+          />
+        </Property>
         <Property label="Priority">
           <PriorityPicker showLabel value={task.priority} disabled={!canEdit} onChange={(priority) => save({ priority })} />
         </Property>
