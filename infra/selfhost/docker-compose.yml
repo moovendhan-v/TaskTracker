@@ -24,6 +24,9 @@ x-api-env: &api-env
   METRICS_PORT: ${METRICS_TOKEN:+9464}
   METRICS_HOST: 0.0.0.0
   METRICS_TOKEN: ${METRICS_TOKEN:-}
+  DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+  # GraphQL operations per minute per user; raise only on an isolated load-test stack.
+  RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
   DATABASE_URL: postgres://${APP_DB_USER:-taskflow_app}:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-taskflow}
   DATABASE_SSL: "false"
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}

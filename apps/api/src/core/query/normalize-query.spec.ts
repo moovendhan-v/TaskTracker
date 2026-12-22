@@ -143,6 +143,13 @@ describe('compileFilter', () => {
     expect(compileFilter(query.filter!).sql).toBe('(t.status IS NULL OR t.status NOT IN (:...qf0))');
   });
 
+  it('filters a looked-up value once on its table, not per row', () => {
+    const query = normalizeQuery(things, { filter: { field: 'kind', op: 'nin', values: ['b'] } }, context);
+    expect(compileFilter(query.filter!).sql).toBe('t.kind_id IN (SELECT k.id FROM kind k WHERE (k.name IS NULL OR k.name NOT IN (:...qf0)))');
+    const sorted = normalizeQuery(things, { sort: [{ field: 'kind', direction: 'asc' }] }, context);
+    expect(compileOrder(things, sorted)[0]!.expression).toBe('(SELECT k.name FROM kind k WHERE k.id = t.kind_id)');
+  });
+
   it('orders by the requested fields, then the id', () => {
     const query = normalizeQuery(things, { sort: [{ field: 'points', direction: 'desc' }] }, context);
     expect(compileOrder(things, query)).toEqual([

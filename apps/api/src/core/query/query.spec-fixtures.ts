@@ -32,6 +32,12 @@ export class SpecThings {
 
   @QueryField({ type: 'number', column: 't.cost', requires: 'audit.view', sortable: true })
   cost: number;
+
+  @QueryField({
+    type: 'enum', column: '(SELECT k.name FROM kind k WHERE k.id = t.kind_id)', options: ['a', 'b'], sortable: true,
+    filterThrough: { key: 't.kind_id', table: 'kind k', id: 'k.id', column: 'k.name' },
+  })
+  kind: string;
 }
 
 @QueryResource({ name: 'spec_and_only', label: 'And only', permission: 'task.view', idColumn: 'a.id', defaultSort: [], logic: ['and'] })

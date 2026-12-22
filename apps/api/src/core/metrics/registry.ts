@@ -11,8 +11,11 @@ import { Registry } from 'prom-client';
  */
 export const metricsRegistry = new Registry();
 
-/** Seconds, from 1 ms to 10 s. Shared so latency panels can compare histograms. */
-export const LATENCY_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
+/**
+ * Seconds, from 1 ms to a minute. Shared so latency panels can compare histograms. Under overload,
+ * requests wait well past the 10 s statement timeout; a lower top bucket would cap every percentile.
+ */
+export const LATENCY_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60];
 
 /** Per-request counters shared by the HTTP middleware, the GraphQL plugin and the TypeORM subscriber. */
 export interface RequestTelemetry {

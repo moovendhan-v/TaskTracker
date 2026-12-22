@@ -84,7 +84,7 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module.js';
     ThrottlerModule.forRootAsync({
       inject: [ENV],
       useFactory: (env: Env) => ({
-        throttlers: [{ name: 'default', ttl: 60_000, limit: 120 }],
+        throttlers: [{ name: 'default', ttl: 60_000, limit: env.RATE_LIMIT_PER_MINUTE }],
         ...(env.REDIS_URL ? { storage: new RedisThrottlerStorage(rateLimitRedis(env.REDIS_URL)) } : {}),
       }),
     }),
