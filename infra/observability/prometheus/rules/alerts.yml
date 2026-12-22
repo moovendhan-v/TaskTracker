@@ -1,0 +1,196 @@
+# TaskFlow alerts. Thresholds are the taskflow:threshold:* series written by start.sh from .env.
+# Rate-based alerts also need a minimum amount of traffic, and every alert must hold for a while,
+# so a quiet night or a single slow request does not page anyone. Tested by alerts.test.yml.
+groups:
+  - name: taskflow-availability
+    rules:
+      - alert: TaskflowApiDown
+        expr: up{job="taskflow-api"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: The TaskFlow API is not answering metrics scrapes
+          description: Prometheus could not scrape {{ $labels.instance }} for a minute. Check `docker compose ps api` and its logs.
+
+      - alert: MonitoringTargetDown
+        expr: up{job!="taskflow-api"} == 0
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $labels.job }} is down'
+          description: Prometheus could not scrape {{ $labels.instance }} for two minutes.
+
+  - name: taskflow-api
+    rules:
+      - alert: TaskflowApiHighLatency
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(taskflow_http_request_duration_seconds_bucket{route="graphql"}[5m])))
+            > scalar(taskflow:threshold:api_latency_p95_seconds)
+          and on() sum(rate(taskflow_http_request_duration_seconds_count{route="graphql"}[5m]))
+            > scalar(taskflow:threshold:min_requests_per_second)
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: GraphQL p95 latency is {{ $value | humanizeDuration }}
+          description: The 95th percentile of GraphQL request time has been above the threshold for 10 minutes. See the GraphQL Performance dashboard for the slowest fields.
+
+      - alert: TaskflowApiHighErrorRate
+        # Server errors: HTTP 5xx plus GraphQL internal errors, which are returned with HTTP 200.
+        expr: |
+          (
+            # `or vector(0)`: with no 5xx at all the series is absent, which would hide GraphQL errors.
+            (sum(rate(taskflow_http_request_duration_seconds_count{status_class="5xx"}[5m])) or vector(0))
+            + sum(rate(taskflow_graphql_errors_total{code=~"INTERNAL_SERVER_ERROR|other"}[5m]) or vector(0))
+          ) / sum(rate(taskflow_http_request_duration_seconds_count[5m]))
+            > scalar(taskflow:threshold:api_error_ratio)
+          and on() sum(rate(taskflow_http_request_duration_seconds_count[5m]))
+            > scalar(taskflow:threshold:min_requests_per_second)
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: '{{ $value | humanizePercentage }} of API requests are failing'
+          description: Server errors have been above the threshold for 10 minutes. Check the API logs for the request ids.
+
+      - alert: TaskflowApiHighCpu
+        expr: rate(process_cpu_seconds_total{job="taskflow-api"}[5m]) > scalar(taskflow:threshold:cpu_ratio)
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: The API process uses {{ $value | humanizePercentage }} of a CPU core
+          description: Node.js runs JavaScript on one core; sustained use near 100% means requests queue behind each other.
+
+      - alert: TaskflowApiHighMemory
+        expr: process_resident_memory_bytes{job="taskflow-api"} > scalar(taskflow:threshold:api_memory_bytes)
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: The API process uses {{ $value | humanize1024 }}B of memory
+          description: Resident memory has stayed above the threshold for 15 minutes. Compare heap use on the Application Overview dashboard to spot a leak.
+
+  - name: taskflow-database
+    rules:
+      - alert: TaskflowDbPoolSaturated
+        expr: |
+          sum by (pool) (taskflow_db_pool_connections{state="busy"}) / sum by (pool) (taskflow_db_pool_max)
+            > scalar(taskflow:threshold:db_pool_saturation_ratio)
+          or sum by (pool) (taskflow_db_pool_waiting) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: The {{ $labels.pool }} connection pool is saturated
+          description: Most connections have been busy, or requests have been waiting for one, for 5 minutes.
+
+      - alert: PostgresConnectionsHigh
+        expr: |
+          sum(pg_stat_activity_count) / scalar(max(pg_settings_max_connections))
+            > scalar(taskflow:threshold:db_connections_ratio)
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: PostgreSQL uses {{ $value | humanizePercentage }} of max_connections
+
+      - alert: TaskflowSlowDatabaseQueries
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(taskflow_db_query_duration_seconds_bucket[5m])))
+            > scalar(taskflow:threshold:db_query_p95_seconds)
+          and on() sum(rate(taskflow_db_query_duration_seconds_count[5m]))
+            > scalar(taskflow:threshold:min_queries_per_second)
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: Database query p95 is {{ $value | humanizeDuration }}
+          description: See the PostgreSQL Performance dashboard (slowest statements by query id) and pg_stat_statements.
+
+      - alert: PostgresDeadlocks
+        expr: sum(increase(pg_stat_database_deadlocks{datname!~"template.*"}[10m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: PostgreSQL detected {{ $value }} deadlock(s) in the last 10 minutes
+
+  - name: taskflow-cache
+    rules:
+      - alert: RedisMemoryPressure
+        expr: redis_memory_used_bytes / (redis_memory_max_bytes > 0) > scalar(taskflow:threshold:redis_memory_ratio)
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: Redis uses {{ $value | humanizePercentage }} of maxmemory
+          description: The cache evicts entries (allkeys-lru) when full, which lowers the hit rate.
+
+      - alert: RedisEvictingKeys
+        expr: rate(redis_evicted_keys_total[10m]) > 1
+        for: 15m
+        labels: { severity: info }
+        annotations:
+          summary: Redis is evicting {{ $value | humanize }} keys per second
+
+      - alert: TaskflowCacheFailures
+        expr: sum(rate(taskflow_cache_errors_total[5m])) > scalar(taskflow:threshold:cache_errors_per_second)
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: Shared cache operations are failing
+          description: Failed reads fall through to PostgreSQL (slower, still correct); failed invalidations leave entries until they expire.
+
+  - name: taskflow-jobs
+    rules:
+      - alert: TaskflowJobFailures
+        expr: sum by (job) (increase(taskflow_job_run_duration_seconds_count{outcome!="ok"}[30m])) > 2
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $labels.job }} had {{ $value }} failed or partial passes in 30 minutes'
+
+      - alert: TaskflowWebhookDeliveriesFailing
+        expr: sum(increase(taskflow_job_items_total{item="webhook", outcome="failed"}[1h])) > 5
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $value }} automation webhooks were given up after all retries in the last hour'
+
+      - alert: TaskflowJobBacklogStale
+        expr: max by (job, queue) (taskflow_job_backlog_oldest_seconds) > scalar(taskflow:threshold:job_backlog_age_seconds)
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: The oldest {{ $labels.queue }} item has waited {{ $value | humanizeDuration }}
+
+      - alert: TaskflowJobStalled
+        expr: |
+          time() - max by (job) (taskflow_job_last_success_timestamp_seconds)
+            > scalar(taskflow:threshold:job_stalled_seconds)
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $labels.job }} has not finished a clean pass in {{ $value | humanizeDuration }}'
+
+  - name: taskflow-host
+    rules:
+      - alert: HostHighCpu
+        expr: 1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) > scalar(taskflow:threshold:cpu_ratio)
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: Host CPU is {{ $value | humanizePercentage }} busy
+
+      - alert: HostMemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < scalar(taskflow:threshold:memory_available_ratio)
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: Only {{ $value | humanizePercentage }} of host memory is available
+
+      - alert: HostDiskSpaceLow
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs"}
+            < scalar(taskflow:threshold:disk_free_ratio)
+        for: 15m
+        labels: { severity: critical }
+        annotations:
+          summary: '{{ $labels.mountpoint }} has {{ $value | humanizePercentage }} free'
+
+      - alert: ContainerRestarting
+        # A restart keeps the container but moves its start time.
+        expr: changes(container_start_time_seconds{job="cadvisor"}[15m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $labels.service }} restarted in the last 15 minutes'

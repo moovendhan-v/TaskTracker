@@ -3,9 +3,25 @@
 #   pnpm infra:up          # http://localhost:8080
 name: taskflow
 
+# Optional Prometheus, Grafana, exporters, logs and tracing, off unless a profile is chosen:
+#   pnpm infra:monitoring:up   (docker compose ... --profile monitoring up -d)
+# See infra/observability/README.md.
+include:
+  - ../observability/docker-compose.monitoring.yml
+
+# Rotated json logs. The tag (container name) lets the monitoring profile label logs by service.
+x-logging: &logging
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5", tag: "{{.Name}}" }
+
 x-api-env: &api-env
   NODE_ENV: production
   PORT: "3000"
+  # Prometheus metrics on the internal monitoring network, on when METRICS_TOKEN is set.
+  METRICS_PORT: ${METRICS_TOKEN:+9464}
+  METRICS_HOST: 0.0.0.0
+  METRICS_TOKEN: ${METRICS_TOKEN:-}
   # Runtime role: data only, subject to row-level security.
   DATABASE_URL: postgres://${APP_DB_USER:-taskflow_app}:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-taskflow}
   DATABASE_SSL: "false"
@@ -62,7 +78,11 @@ x-api-env: &api-env
 services:
   postgres:
     image: postgres:16.6-alpine
+    <<: *logging
     restart: unless-stopped
+    # pg_stat_statements keeps normalized statement statistics (query ids and timings) for
+    # profiling; the monitoring profile reads them. The overhead is small.
+    command: [postgres, -c, shared_preload_libraries=pg_stat_statements, -c, pg_stat_statements.track=top, -c, track_io_timing=on]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -82,7 +102,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-    networks: [backend]
+    networks: [backend, monitoring]
 
   # Optional virus scanning (`docker compose --profile clamav up`, with FILE_SCANNER=clamav).
   # Downloads its signature database on start and keeps it fresh; needs about 1 GB of memory.
@@ -104,13 +124,19 @@ services:
   # Shared cache. Memory only (no snapshots), password protected, reachable only on the backend network.
   redis:
     image: redis:7.4.2-alpine
+    <<: *logging
     restart: unless-stopped
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      REDIS_MONITOR_PASSWORD: ${REDIS_MONITOR_PASSWORD:-}
     command:
       - sh
       - -c
-      - exec redis-server --requirepass "$$REDIS_PASSWORD" --save "" --appendonly no --maxmemory 256mb --maxmemory-policy allkeys-lru
+      # REDIS_MONITOR_PASSWORD (optional) adds the ACL user `monitor` for the monitoring profile,
+      # allowed only server information commands and no keys. Use letters and digits in it.
+      - >-
+        exec redis-server --requirepass "$$REDIS_PASSWORD" --save "" --appendonly no --maxmemory 256mb --maxmemory-policy allkeys-lru
+        $${REDIS_MONITOR_PASSWORD:+--user monitor on >$$REDIS_MONITOR_PASSWORD resetkeys resetchannels -@all +ping +info +config|get +client|list +client|info +client|setname +slowlog|get +slowlog|len +latency|latest +latency|histogram +memory|stats +cluster|info +select +dbsize}
     read_only: true
     tmpfs: [/data]
     security_opt: ["no-new-privileges:true"]
@@ -119,7 +145,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-    networks: [backend]
+    networks: [backend, monitoring]
 
   # Local inbox for password reset emails. Nothing leaves the machine.
   mailpit:
@@ -206,6 +232,7 @@ services:
 
   api:
     image: taskflow-api:local
+    <<: *logging
     restart: unless-stopped
     environment: *api-env
     depends_on:
@@ -220,7 +247,7 @@ services:
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
-    networks: [backend]
+    networks: [backend, monitoring]
 
   web:
     build:
@@ -230,6 +257,7 @@ services:
         # Cloudflare's public test site key by default (pairs with the test secret above).
         VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:-1x00000000000000000000AA}
     image: taskflow-web:local
+    <<: *logging
     restart: unless-stopped
     environment:
       # Lets the page connect to the calls media server (CSP connect-src); empty when calls are off.
@@ -252,3 +280,6 @@ volumes:
 
 networks:
   backend:
+  # Scrape targets and Prometheus only. No gateway, so nothing on it reaches the internet.
+  monitoring:
+    internal: true

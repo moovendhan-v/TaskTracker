@@ -1,0 +1,26 @@
+# Opt-in: per-container metrics on Docker hosts that use the containerd image store
+# (`docker info` shows Storage Driver: overlayfs, the default for new Docker 29+ installs).
+# There cAdvisor reads container details from containerd and reports no containers without it.
+#
+# The containerd socket is root-equivalent on the host (it can start and change containers), so this
+# is not on by default. Use it only on hosts you control, and prefer the overlay2 storage driver,
+# which needs only the read-only Docker API proxy.
+#
+#   docker compose -f infra/docker/docker-compose.yml \
+#     -f infra/observability/docker-compose.cadvisor-containerd.yml --profile monitoring-extended up -d
+#
+# CONTAINERD_SOCKET is /run/containerd/containerd.sock on most hosts, and
+# /var/run/docker/containerd/containerd.sock where dockerd starts its own containerd.
+services:
+  cadvisor:
+    command:
+      - --docker=tcp://docker-socket-proxy:2375
+      - --containerd=/run/containerd/containerd.sock
+      - --containerd-namespace=moby
+      - --docker_only=true
+      - --housekeeping_interval=15s
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.service,com.docker.compose.project
+      - --disable_metrics=advtcp,cpu_topology,cpuset,hugetlb,memory_numa,percpu,process,referenced_memory,resctrl,sched,tcp,udp
+    volumes:
+      - ${CONTAINERD_SOCKET:-/run/containerd/containerd.sock}:/run/containerd/containerd.sock:ro

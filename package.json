@@ -17,7 +17,12 @@
     "sdk:generate": "pnpm --filter @taskflow/shared-types build && pnpm --filter @taskflow/api graphql:export && pnpm --filter @taskflow/sdk generate && pnpm --filter @taskflow/sdk build",
     "db:up": "docker compose -f infra/docker/docker-compose.yml --env-file .env up -d postgres",
     "infra:up": "docker compose -f infra/docker/docker-compose.yml --env-file .env up -d --build",
-    "infra:down": "docker compose -f infra/docker/docker-compose.yml --env-file .env down",
+    "infra:down": "docker compose -f infra/docker/docker-compose.yml --env-file .env --profile monitoring-extended --profile tracing down",
+    "monitoring:up": "docker compose -f infra/docker/docker-compose.yml --env-file .env --profile monitoring up -d",
+    "monitoring:up:extended": "docker compose -f infra/docker/docker-compose.yml --env-file .env --profile monitoring-extended up -d",
+    "monitoring:up:tracing": "docker compose -f infra/docker/docker-compose.yml --env-file .env --profile tracing up -d",
+    "monitoring:down": "docker compose -f infra/docker/docker-compose.yml --env-file .env --profile monitoring-extended --profile tracing stop prometheus alertmanager grafana postgres-exporter redis-exporter node-exporter docker-socket-proxy cadvisor loki alloy otel-collector tempo",
+    "monitoring:check": "node infra/observability/grafana/build-dashboards.mjs --check && sh infra/observability/check.sh",
     "dev:stack": "./scripts/dev.sh",
     "dev:stack:down": "./scripts/dev.sh down"
   },

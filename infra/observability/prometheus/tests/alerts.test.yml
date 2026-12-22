@@ -1,0 +1,81 @@
+# promtool unit tests for rules/alerts.yml, with the default thresholds start.sh writes.
+# Run with `pnpm monitoring:check` (infra/observability/check.sh).
+rule_files:
+  - thresholds.yml
+  - alerts.yml
+
+evaluation_interval: 30s
+
+tests:
+  # The API stops answering: critical after one minute, not before.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="taskflow-api", instance="api:9464"}'
+        values: '1 1 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: TaskflowApiDown
+        exp_alerts: []
+      - eval_time: 2m30s
+        alertname: TaskflowApiDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: taskflow-api, instance: 'api:9464' }
+            exp_annotations:
+              summary: The TaskFlow API is not answering metrics scrapes
+              description: Prometheus could not scrape api:9464 for a minute. Check `docker compose ps api` and its logs.
+
+  # Slow GraphQL requests with real traffic (2 per second, all slower than 2.5 s): fires after 10 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'taskflow_http_request_duration_seconds_bucket{route="graphql", le="1"}'
+        values: '0x20'
+      - series: 'taskflow_http_request_duration_seconds_bucket{route="graphql", le="2.5"}'
+        values: '0x20'
+      - series: 'taskflow_http_request_duration_seconds_bucket{route="graphql", le="+Inf"}'
+        values: '0+120x20'
+      - series: 'taskflow_http_request_duration_seconds_count{route="graphql"}'
+        values: '0+120x20'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: TaskflowApiHighLatency
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: TaskflowApiHighLatency
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: GraphQL p95 latency is 2.5s
+              description: The 95th percentile of GraphQL request time has been above the threshold for 10 minutes. See the GraphQL Performance dashboard for the slowest fields.
+
+  # The same slow requests on a quiet API (one every 10 minutes) stay below the traffic floor: no alert.
+  - interval: 1m
+    input_series:
+      - series: 'taskflow_http_request_duration_seconds_bucket{route="graphql", le="1"}'
+        values: '0x20'
+      - series: 'taskflow_http_request_duration_seconds_bucket{route="graphql", le="2.5"}'
+        values: '0x20'
+      - series: 'taskflow_http_request_duration_seconds_bucket{route="graphql", le="+Inf"}'
+        values: '0+0.1x20'
+      - series: 'taskflow_http_request_duration_seconds_count{route="graphql"}'
+        values: '0+0.1x20'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: TaskflowApiHighLatency
+        exp_alerts: []
+
+  # GraphQL internal errors come back as HTTP 200, so there is no 5xx series at all:
+  # 10% of 2 requests per second failing must still raise the error-rate alert.
+  - interval: 1m
+    input_series:
+      - series: 'taskflow_http_request_duration_seconds_count{route="graphql", method="POST", status_class="2xx"}'
+        values: '0+120x20'
+      - series: 'taskflow_graphql_errors_total{operation="query", field="searchTasks", code="INTERNAL_SERVER_ERROR"}'
+        values: '0+12x20'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: TaskflowApiHighErrorRate
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: 10% of API requests are failing
+              description: Server errors have been above the threshold for 10 minutes. Check the API logs for the request ids.
