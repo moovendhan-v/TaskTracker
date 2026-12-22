@@ -3,7 +3,27 @@ import { graphql } from '@/core/api/graphql-client';
 import { authClient, captchaHeaders, INVITATION_HEADER } from '@/core/auth/auth-client';
 
 interface AuthResult {
-  error: { message?: string | undefined; fields?: unknown } | null;
+  error: { message?: string | undefined; code?: string | undefined; fields?: unknown } | null;
+}
+
+/**
+ * Better Auth's own wording for these codes is terse or technical ("Missing CAPTCHA response",
+ * "Invalid origin"), so they are replaced with what to do next. Other messages are already sentences.
+ */
+const FRIENDLY_MESSAGES: Record<string, string> = {
+  MISSING_RESPONSE: 'Please complete the human check above the button, then try again.',
+  VERIFICATION_FAILED: 'The human check didn’t go through. Please try it again.',
+  INVALID_ORIGIN: 'This page isn’t on TaskFlow’s usual address. Open TaskFlow from its normal link and try again.',
+};
+
+/** The browser's passkey prompt was closed without choosing a passkey. */
+const PASSKEY_CANCELLED = 'AUTH_CANCELLED';
+
+const isCancelled = (error: object | null | undefined) => !!error && 'code' in error && error.code === PASSKEY_CANCELLED;
+
+function authError(error: NonNullable<AuthResult['error']>, fallback: string): AuthRequestError {
+  const friendly = error.code ? FRIENDLY_MESSAGES[error.code] : undefined;
+  return new AuthRequestError(friendly ?? (error.message || fallback), error.fields);
 }
 
 /** A Better Auth failure; `fields` holds per-field validation messages when the API sent them. */
@@ -19,7 +39,7 @@ export class AuthRequestError extends Error {
 
 /** Turns Better Auth's `{ error }` result into a thrown error, so callers can use mutations. */
 function throwOnError<T extends AuthResult>(result: T): T {
-  if (result.error) throw new AuthRequestError(result.error.message || 'Request failed', result.error.fields);
+  if (result.error) throw authError(result.error, 'Request failed');
   return result;
 }
 
@@ -115,10 +135,14 @@ export const authApi = {
     return (throwOnError(await authClient.listAccounts()).data ?? []).map((account) => ({ id: account.id, providerId: account.providerId }));
   },
 
-  /** Signs in with a passkey (A4): the browser asks which one, and the device checks it's you. */
+  /**
+   * Signs in with a passkey (A4): the browser asks which one, and the device checks it's you.
+   * Resolves to null when the person closes the browser's prompt, which isn't an error.
+   */
   async signInWithPasskey() {
     const result = await authClient.signIn.passkey();
-    if (result.error) throw new AuthRequestError(result.error.message || 'Passkey sign-in did not work', null);
+    if (isCancelled(result.error)) return null;
+    if (result.error) throw authError(result.error, 'Passkey sign-in did not work');
     return result.data;
   },
 
@@ -130,9 +154,12 @@ export const authApi = {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
 
-  async addPasskey(name: string) {
+  /** Resolves to false when the person closes the browser's prompt without making a passkey. */
+  async addPasskey(name: string): Promise<boolean> {
     const result = await authClient.passkey.addPasskey({ name });
-    if (result?.error) throw new AuthRequestError(result.error.message || 'The passkey was not added', null);
+    if (isCancelled(result?.error)) return false;
+    if (result?.error) throw authError(result.error, 'The passkey was not added');
+    return true;
   },
 
   async deletePasskey(id: string) {

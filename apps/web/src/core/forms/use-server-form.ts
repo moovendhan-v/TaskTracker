@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { useForm, type FieldValues, type Path, type UseFormProps, type UseFormReturn } from 'react-hook-form';
 import { GraphQLRequestError } from '@taskflow/sdk';
 import type { FieldError, FormSchema } from '@taskflow/shared-types';
+import { markPresented } from '@/lib/errors';
 import { schemaResolver } from './schema-resolver';
 import { useFormSchema } from './use-form-schema';
 
@@ -42,6 +43,7 @@ export function useServerForm<T extends FieldValues>(formName: string, options: 
         form.setError(field as Path<T>, { type: 'server', message }, { shouldFocus: !placed });
         placed = true;
       }
+      if (placed) markPresented(error);
       return placed;
     },
     [form],

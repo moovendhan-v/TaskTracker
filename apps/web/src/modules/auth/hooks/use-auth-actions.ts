@@ -26,7 +26,8 @@ export function useSignInWithPasskey() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => authApi.signInWithPasskey(),
-    onSuccess: async () => {
+    onSuccess: async (session) => {
+      if (!session) return;
       queryClient.clear();
       await navigate({ to: '/' });
     },

@@ -74,7 +74,12 @@ export function MembersPage({ workspaceId }: { workspaceId: string }) {
                     <RoleSelect
                       roles={roles}
                       value={member.roleId}
-                      onChange={(roleId) => mutations.updateRole.mutate({ userId: member.userId, roleId }, { onError })}
+                      onChange={(roleId) =>
+                        mutations.updateRole.mutate(
+                          { userId: member.userId, roleId },
+                          { onSuccess: () => toast.success(`${member.name}’s role updated`), onError },
+                        )
+                      }
                     />
                     <ConfirmDialog
                       trigger={
