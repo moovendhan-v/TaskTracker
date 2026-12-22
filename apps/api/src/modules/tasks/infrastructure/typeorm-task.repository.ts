@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { TaskPullRequestSummary } from '@taskflow/shared-types';
-import { In } from 'typeorm';
+import { In, type SelectQueryBuilder } from 'typeorm';
 import { TransactionalManager } from '../../../core/database/transactional-manager.js';
 import { applyResourceQuery } from '../../../core/query/apply-resource-query.js';
 import type { NormalizedQuery } from '../../../core/query/normalize-query.js';
@@ -39,8 +39,29 @@ export class TypeOrmTaskRepository extends TaskRepository {
       builder.innerJoin('task_list', 'scope_list', 'scope_list.id = task.list_id AND scope_list.workspace_id = task.workspace_id');
       builder.andWhere('scope_list.space_id = :scopeSpaceId', { scopeSpaceId: scope.spaceId });
     }
-    const [items, total] = await applyResourceQuery(builder, query).getManyAndCount();
+    applyResourceQuery(builder, query);
+    const [sort] = query.sort;
+    if (scope.listId && !scope.spaceId && query.page > 1 && query.sort.length === 1 && sort?.field.name === 'position' && sort.direction === 'asc') {
+      return this.orderedListPage(workspaceId, builder);
+    }
+    const [items, total] = await builder.getManyAndCount();
     return { items, total };
+  }
+
+  /** Count visible rows in the same scan and sort only IDs and positions before loading the page. */
+  private async orderedListPage(workspaceId: string, builder: SelectQueryBuilder<TaskOrmEntity>): Promise<TaskPage> {
+    const page = builder.select('task.id', 'id').addSelect('COUNT(*) OVER ()', 'total');
+    const { raw, entities } = await this.repository.createQueryBuilder('task')
+      .innerJoin(`(${page.getQuery()})`, 'page', 'page.id = task.id')
+      .setParameters(page.getParameters())
+      .where('task.workspace_id = :workspaceId', { workspaceId })
+      .addSelect('page.total', 'page_total')
+      .orderBy('task.position', 'ASC')
+      .addOrderBy('task.id', 'ASC')
+      .getRawAndEntities<{ page_total: string }>();
+    // Beyond the last page there is no row carrying the window count.
+    const total = raw[0] ? Number(raw[0].page_total) : await builder.getCount();
+    return { items: entities, total };
   }
 
   async maxPosition(workspaceId: string, listId: string): Promise<number> {
