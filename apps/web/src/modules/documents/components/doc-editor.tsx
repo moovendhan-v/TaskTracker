@@ -83,7 +83,7 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
   const [savingTemplate, setSavingTemplate] = useState(false);
   const canSaveTemplate = usePermissions(workspaceId).can('doc.create') && document.kind === 'page';
   // Bumped by Present: the slides studio starts presenting when it changes.
-  const [presentRequest, setPresentRequest] = useState(0);
+  const [presentPending, setPresentPending] = useState(false);
   const [superView, setSuperView] = useState(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('view') === 'full';
@@ -211,7 +211,7 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
   /** Open the page as slides and start presenting. */
   const present = () => {
     openSlides();
-    setPresentRequest((n) => n + 1);
+    setPresentPending(true);
   };
 
   const openInNewTab = () => {
@@ -564,7 +564,8 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
               readOnly={!editable}
               title={title}
               sourceRef={textareaRef}
-              presentRequest={presentRequest}
+              presentPending={presentPending}
+              onPresented={() => setPresentPending(false)}
               onShare={copyMd2SlidesLink}
               onOpenInMd2Slides={exportToMd2Slides}
             />

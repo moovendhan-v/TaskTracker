@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { SlideStudio, type EditMode, type SlideStudioHandle } from '@cybertechmind/md2slides-react';
 import '@cybertechmind/md2slides-react/styles.css';
 
@@ -11,8 +11,9 @@ export interface DocSlideStudioProps {
   title: string;
   /** The studio's Markdown textarea while it has focus, so live edits keep your caret. */
   sourceRef: RefObject<HTMLTextAreaElement | null>;
-  /** Changes (a counter) to start presenting from the first slide. */
-  presentRequest: number;
+  /** Start presenting from the first slide once the studio has loaded; onPresented clears it. */
+  presentPending: boolean;
+  onPresented: () => void;
   onShare: () => void;
   onOpenInMd2Slides: () => void;
 }
@@ -30,21 +31,20 @@ function readMode(): EditMode {
  * colours; Share and "More on md2slides" use TaskFlow's md2slides link. Loaded only when a doc
  * is opened as slides.
  */
-export default function DocSlideStudio({ presentRequest, onShare, onOpenInMd2Slides, ...props }: DocSlideStudioProps) {
-  const studio = useRef<SlideStudioHandle | null>(null);
+export default function DocSlideStudio({ presentPending, onPresented, onShare, onOpenInMd2Slides, ...props }: DocSlideStudioProps) {
+  const [studio, setStudio] = useState<SlideStudioHandle | null>(null);
   const [editMode, setEditMode] = useState<EditMode>(readMode);
-  // A request made before the engine has loaded waits for the studio.
-  const pending = useRef(presentRequest);
+  // Presents once the studio has loaded. Not from onReady itself: in development StrictMode
+  // unmounts the new studio once, which stops presenting.
   useEffect(() => {
-    if (!presentRequest) return;
-    if (studio.current) studio.current.present(0);
-    else pending.current = presentRequest;
-  }, [presentRequest]);
+    if (!studio || !presentPending) return;
+    studio.present(0);
+    onPresented();
+  }, [studio, presentPending, onPresented]);
 
   return (
     <SlideStudio
       {...props}
-      ref={studio}
       toaster={false}
       editMode={editMode}
       onEditModeChange={(mode) => {
@@ -55,11 +55,7 @@ export default function DocSlideStudio({ presentRequest, onShare, onOpenInMd2Sli
           // Storage blocked: the choice lasts until the page closes.
         }
       }}
-      onReady={(handle) => {
-        studio.current = handle;
-        if (pending.current) handle.present(0);
-        pending.current = 0;
-      }}
+      onReady={setStudio}
       onShare={() => onShare()}
       onExport={(format) => {
         if (format !== 'md2slides') return false;
