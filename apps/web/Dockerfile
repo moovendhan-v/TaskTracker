@@ -11,8 +11,6 @@ COPY packages/bug-capture/package.json packages/bug-capture/
 COPY packages/feedback-widget/package.json packages/feedback-widget/
 COPY apps/extension/package.json apps/extension/
 COPY apps/web/package.json apps/web/
-# Until @md2slides/react is on npm: the packed package (apps/web/.m2s).
-COPY apps/web/.m2s apps/web/.m2s
 RUN pnpm install --frozen-lockfile --filter @taskflow/web...
 COPY packages/shared-types packages/shared-types
 COPY packages/sdk packages/sdk

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { SlideStudio, type EditMode, type SlideStudioHandle } from '@md2slides/react';
-import '@md2slides/react/styles.css';
+import { SlideStudio, type EditMode, type SlideStudioHandle } from '@cybertechmind/md2slides-react';
+import '@cybertechmind/md2slides-react/styles.css';
 
 const MODE_KEY = 'taskflow:slides-edit-mode';
 
@@ -26,7 +26,7 @@ function readMode(): EditMode {
 }
 
 /**
- * A doc as slides, in md2slides' studio (@md2slides/react). It follows TaskFlow's theme and
+ * A doc as slides, in md2slides' studio (@cybertechmind/md2slides-react). It follows TaskFlow's theme and
  * colours; Share and "More on md2slides" use TaskFlow's md2slides link. Loaded only when a doc
  * is opened as slides.
  */

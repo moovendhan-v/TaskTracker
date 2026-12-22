@@ -87,7 +87,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), feedbackWidget(), extensionDownloads()],
   // md2slides' studio loads its engine (.wasm) and icon font by URL next to its own files;
   // pre-bundling it for the dev server would break those URLs.
-  optimizeDeps: { exclude: ['@md2slides/react'] },
+  optimizeDeps: { exclude: ['@cybertechmind/md2slides-react'] },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
