@@ -67,7 +67,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
   const mail = await startMailCatcher(mailDir);
   const env: NodeJS.ProcessEnv = { ...apiProcessEnv(port), SMTP_URL: `smtp://127.0.0.1:${mail.port}`, MAIL_FROM: 'TaskFlow <no-reply@example.com>' };
 
-  if (process.env['TASK_LOAD_TEST'] === '1') env['METRICS_PORT'] = String(await freePort());
+  if (['1', 'sustained'].includes(process.env['TASK_LOAD_TEST'] ?? '')) env['METRICS_PORT'] = String(await freePort());
 
   const migrate = spawnSync('node', ['dist/cli/run-migrations.js'], { cwd: API_ROOT, env, encoding: 'utf8' });
   if (migrate.status !== 0) throw new Error(`Migrations failed:\n${migrate.stdout}\n${migrate.stderr}`);

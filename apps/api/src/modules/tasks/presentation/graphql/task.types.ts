@@ -68,6 +68,12 @@ export class TaskGql implements TaskResponse {
   @Field() updatedAt: string;
 }
 
+@ObjectType('TaskWindow')
+export class TaskWindowGql {
+  @Field(() => [TaskGql]) items: TaskGql[];
+  @Field() hasMore: boolean;
+}
+
 @ObjectType('TaskPage')
 export class TaskPageGql extends PageOf(TaskGql) {}
 

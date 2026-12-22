@@ -1,4 +1,4 @@
-import { Args, ID, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Args, Float, ID, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { PLANNING_VIEW_LIMIT, TASK_RELATION_KINDS, type TaskRelationKind } from '@taskflow/shared-types';
 import { CurrentAccess } from '../../../../core/access/current-access.decorator.js';
 import { RequirePermissions } from '../../../../core/access/require-permissions.decorator.js';
@@ -12,7 +12,7 @@ import type { NormalizedQuery } from '../../../../core/query/normalize-query.js'
 import { ResourceQueryArg, ValidatedQuery } from '../../../../core/query/resource-query.decorator.js';
 import { DomainError } from '../../../../core/domain/domain-error.js';
 import { TasksService } from '../../application/tasks.service.js';
-import { CreateTaskInput, TaskActivityGql, TaskGql, TaskPageGql, TaskRelationGql, UpdateTaskInput } from './task.types.js';
+import { CreateTaskInput, TaskActivityGql, TaskGql, TaskPageGql, TaskWindowGql, TaskRelationGql, UpdateTaskInput } from './task.types.js';
 
 
 @Resolver(() => TaskGql)
@@ -25,6 +25,23 @@ export class TasksResolver {
     @UuidArg('spaceId') space: string, @OptionalUuidArg('listId') list: string | null, @OptionalUuidArg('sprintId') sprint: string | null,
     @CurrentActor() actor: Actor, @CurrentAccess() access: WorkspaceAccess) {
     return this.tasksService.relocate(actor,access,id,source,space,list,sprint);
+  }
+
+  @Query(() => TaskWindowGql, { complexity: resourceQueryComplexity, description: 'Manual list order. Supply both cursor fields from the last task to continue.' })
+  @RequirePermissions('task.view')
+  taskWindow(
+    @WorkspaceIdArg() _workspaceId: string,
+    @UuidArg('listId') listId: string,
+    @OptionalUuidArg('spaceId') spaceId: string | null,
+    @OptionalUuidArg('afterId') afterId: string | null,
+    @Args('afterPosition', { type: () => Float, nullable: true }) afterPosition: number | null,
+    @ResourceQueryArg() _query: unknown,
+    @ValidatedQuery('tasks') query: NormalizedQuery,
+    @CurrentAccess() access: WorkspaceAccess,
+  ): Promise<TaskWindowGql> {
+    if ((afterId == null) !== (afterPosition == null)) throw DomainError.invalid('Supply both cursor fields together');
+    const after = afterId != null && afterPosition != null ? { id: afterId, position: afterPosition } : null;
+    return this.tasksService.taskWindow(access.workspaceId, listId, spaceId, query, after);
   }
 
   @Query(() => TaskPageGql, {

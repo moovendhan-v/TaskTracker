@@ -3546,6 +3546,18 @@ export type SearchWorkspaceAuditLogQueryVariables = Exact<{
 
 export type SearchWorkspaceAuditLogQuery = { searchWorkspaceAuditLog: { page: number, pageSize: number, total: number, items: Array<{ id: string, actorId: string, actorName: string, action: string, targetType: string, targetId: string | null, workspaceId: string | null, ip: string | null, metadata: Record<string, unknown> | null, createdAt: string }> } };
 
+export type TaskWindowQueryVariables = Exact<{
+  workspaceId: string;
+  listId: string;
+  spaceId?: string | null | undefined;
+  query?: ResourceQueryInput | null | undefined;
+  afterPosition?: number | null | undefined;
+  afterId?: string | null | undefined;
+}>;
+
+
+export type TaskWindowQuery = { taskWindow: { hasMore: boolean, items: Array<{ id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, isBlocked: boolean, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null }> } };
+
 export type RolesQueryVariables = Exact<{
   workspaceId: string;
 }>;
@@ -10724,6 +10736,68 @@ export const SearchWorkspaceAuditLogDocument = new TypedDocumentString(`
   metadata
   createdAt
 }`) as unknown as TypedDocumentString<SearchWorkspaceAuditLogQuery, SearchWorkspaceAuditLogQueryVariables>;
+export const TaskWindowDocument = new TypedDocumentString(`
+    query TaskWindow($workspaceId: ID!, $listId: ID!, $spaceId: ID, $query: ResourceQueryInput, $afterPosition: Float, $afterId: ID) {
+  taskWindow(
+    workspaceId: $workspaceId
+    listId: $listId
+    spaceId: $spaceId
+    query: $query
+    afterPosition: $afterPosition
+    afterId: $afterId
+  ) {
+    items {
+      ...TaskFields
+    }
+    hasMore
+  }
+}
+    fragment TaskStatusFields on TaskStatus {
+  id
+  spaceId
+  name
+  color
+  category
+  position
+  wipLimit
+}
+fragment TaskFields on Task {
+  id
+  number
+  listId
+  spaceId
+  parentId
+  type
+  title
+  description
+  statusId
+  status {
+    ...TaskStatusFields
+  }
+  priority
+  startDate
+  dueDate
+  assigneeId
+  assigneeIds
+  sprintId
+  position
+  estimateMinutes
+  storyPoints
+  progress
+  subtaskCount
+  isBlocked
+  pullRequests {
+    open
+    merged
+    closed
+  }
+  metadata
+  customFields
+  completedAt
+  createdById
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<TaskWindowQuery, TaskWindowQueryVariables>;
 export const RolesDocument = new TypedDocumentString(`
     query Roles($workspaceId: ID!) {
   roles(workspaceId: $workspaceId) {

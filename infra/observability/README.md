@@ -10,7 +10,9 @@ Run Prometheus in the same network namespace as the API, for example as a sideca
 2. Add Prometheus as a Grafana data source. Import `grafana.json` and select that source.
 3. Send a few task reads and wait for at least two scrapes. The dashboard expects the job name `taskflow`. Error series appear after the first error.
 
-The six panels show GraphQL request rate, p95 latency, errors per second, TypeORM query p95, database query rate and Node event loop lag. GraphQL errors count even when HTTP returns 200. Labels exclude query strings, SQL, operation names, task IDs and tenant identifiers. Database timing covers TypeORM execution and excludes pool wait and direct pg clients. Histogram percentiles are estimates. Compare the GraphQL and database panels before deciding whether to investigate application work, database time or connection waits.
+The eight panels show GraphQL request rate, p95 latency, errors per second, TypeORM query p95, database query rate, Node event loop lag, pool connections and pool waiters. GraphQL errors count even when HTTP returns 200. Labels exclude query strings, SQL, operation names, task IDs and tenant identifiers. Database timing covers TypeORM execution and excludes pool wait and direct pg clients. Histogram percentiles are estimates. Compare the GraphQL and database panels before deciding whether to investigate application work, database time or connection waits.
+
+The pool gauges distinguish TypeORM (`orm`) and Better Auth (`auth`). Compare busy and idle connections with the number of callers waiting to acquire a connection. These gauges are instantaneous. Brief queues can disappear between scrapes. See [the sustained task profile](../../docs/architecture/TASK_LIST_LOAD.md) for the one-minute test.
 
 ## Run the local load profile
 

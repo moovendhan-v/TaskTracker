@@ -30,3 +30,10 @@ query SearchWorkspaceAuditLog($workspaceId: ID!, $query: ResourceQueryInput) {
     total
   }
 }
+
+query TaskWindow($workspaceId: ID!, $listId: ID!, $spaceId: ID, $query: ResourceQueryInput, $afterPosition: Float, $afterId: ID) {
+  taskWindow(workspaceId: $workspaceId, listId: $listId, spaceId: $spaceId, query: $query, afterPosition: $afterPosition, afterId: $afterId) {
+    items { ...TaskFields }
+    hasMore
+  }
+}

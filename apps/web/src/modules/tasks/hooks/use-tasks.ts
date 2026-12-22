@@ -3,8 +3,18 @@ import { PAGE_SIZE_MAX, type ResourceQuery } from '@taskflow/shared-types';
 import { queryKeys } from '@/lib/query-keys';
 import { tasksApi, type TaskScope } from '../api/tasks.api';
 
+type TaskPage = Awaited<ReturnType<typeof tasksApi.search>> & { hasMore?: boolean };
+type PageParam = { page: number; after?: { id: string; position: number; total: number } };
+
+function nextPage(last: TaskPage, useCursor: boolean): PageParam | undefined {
+  const end = last.items.at(-1);
+  if (!end || !(last.hasMore ?? (last.page * last.pageSize < last.total))) return undefined;
+  const page = last.page + 1;
+  return useCursor ? { page, after: { id: end.id, position: end.position, total: last.total } } : { page };
+}
+
 // A stable selector lets React Query reuse the flattened list on unrelated renders.
-function selectTasks(data: InfiniteData<Awaited<ReturnType<typeof tasksApi.search>>>) {
+function selectTasks(data: InfiniteData<TaskPage>) {
   return { items: data.pages.flatMap((page) => page.items), total: data.pages[0]?.total ?? 0 };
 }
 
@@ -13,11 +23,20 @@ function selectTasks(data: InfiniteData<Awaited<ReturnType<typeof tasksApi.searc
  * what is loaded and offer the next page, so large projects stay fast.
  */
 export function useTaskSearch(workspaceId: string, scope: TaskScope, query: Omit<ResourceQuery, 'page' | 'pageSize'>, enabled = true) {
+  // The first page supplies the total. Encoded queries can override ordering, so keep them on numbered pages.
+  const manualList = Boolean(scope.listId && !query.where && !query.sort?.length);
   return useInfiniteQuery({
     queryKey: queryKeys.taskSearch(workspaceId, { ...scope, ...query }),
-    queryFn: ({ pageParam }) => tasksApi.search(workspaceId, scope, { ...query, page: pageParam, pageSize: PAGE_SIZE_MAX }),
-    initialPageParam: 1,
-    getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
+    queryFn: async ({ pageParam: { page, after } }): Promise<TaskPage> => {
+      const pageSize = PAGE_SIZE_MAX;
+      if (scope.listId && after) {
+        const window = await tasksApi.window(workspaceId, scope.listId, scope.spaceId ?? null, { ...query, pageSize }, after);
+        return { ...window, page, pageSize, total: after.total };
+      }
+      return tasksApi.search(workspaceId, scope, { ...query, page, pageSize });
+    },
+    initialPageParam: { page: 1 } as PageParam,
+    getNextPageParam: (last) => nextPage(last, manualList),
     select: selectTasks,
     placeholderData: keepPreviousData,
     enabled,

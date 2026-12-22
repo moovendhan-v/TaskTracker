@@ -5,7 +5,7 @@ import { TransactionalManager } from '../../../core/database/transactional-manag
 import { applyResourceQuery } from '../../../core/query/apply-resource-query.js';
 import type { NormalizedQuery } from '../../../core/query/normalize-query.js';
 import type { NewTask, Task } from '../domain/task.js';
-import { TaskRepository, type TaskPage, type TaskSearchScope } from '../domain/task.repository.js';
+import { TaskRepository, type TaskPage, type TaskCursor, type TaskSearchScope } from '../domain/task.repository.js';
 import { TaskOrmEntity } from './task.orm-entity.js';
 import { CLOSED_STATUS_SQL, PRIORITY_RANK_SQL } from './task.query-resource.js';
 
@@ -30,6 +30,15 @@ export class TypeOrmTaskRepository extends TaskRepository {
   findMany(workspaceId: string, taskIds: readonly string[]): Promise<Task[]> {
     if (taskIds.length === 0) return Promise.resolve([]);
     return this.repository.findBy({ workspaceId, id: In([...taskIds]) });
+  }
+
+  async window(workspaceId: string, listId: string, query: NormalizedQuery, after: TaskCursor | null): Promise<Task[]> {
+    const builder = this.repository.createQueryBuilder('task')
+      .where('task.workspace_id = :workspaceId AND task.list_id = :listId', { workspaceId, listId });
+    if (after) {
+      builder.andWhere('(task.position, task.id) > (:cursorPosition, :cursorId)', { cursorPosition: after.position, cursorId: after.id });
+    }
+    return applyResourceQuery(builder, query).getMany();
   }
 
   async search(workspaceId: string, scope: TaskSearchScope, query: NormalizedQuery): Promise<TaskPage> {

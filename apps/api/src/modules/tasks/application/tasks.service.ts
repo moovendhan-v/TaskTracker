@@ -33,7 +33,7 @@ import { TaskStructurePolicy } from '../domain/task-structure.policy.js';
 import { mergeMetadata, mergeValues, taskAssignees, TASK_POSITION_STEP, type Task } from '../domain/task.js';
 import { TaskAssignmentPolicy } from '../domain/task-assignment.policy.js';
 import { TaskPlanningPolicy } from '../domain/task-planning.policy.js';
-import { TaskRepository, type TaskSearchScope } from '../domain/task.repository.js';
+import { TaskRepository, type TaskCursor, type TaskSearchScope } from '../domain/task.repository.js';
 import { TaskMapper, type TaskContext } from './task.mapper.js';
 
 const ACTIVITY_LIMIT = 100;
@@ -53,6 +53,20 @@ export class TasksService {
     private readonly customFieldsService: CustomFieldsService,
     private readonly eventBus: EventBus,
   ) {}
+
+  /** A position and ID remain usable even if the boundary task has been deleted. */
+  async taskWindow(workspaceId: string, listId: string, spaceId: string | null, query: NormalizedQuery, after: TaskCursor | null) {
+    const [sort] = query.sort;
+    if (query.page !== 1 || query.sort.length !== 1 || sort?.field.name !== 'position' || sort.direction !== 'asc') {
+      throw DomainError.invalid('Task windows require manual ascending order and no page offset');
+    }
+    const list = await this.listsService.getInWorkspace(workspaceId, listId);
+    if (spaceId && list.spaceId !== spaceId) throw DomainError.notFound('List');
+    const rows = await this.tasks.window(workspaceId, listId, { ...query, pageSize: query.pageSize + 1 }, after);
+    const hasMore = rows.length > query.pageSize;
+    if (hasMore) rows.pop();
+    return { items: await this.respond(workspaceId, rows), hasMore };
+  }
 
   /** Tasks matching a validated resource query, optionally limited to a list or a space. */
   @Cached({ entities: ['task', 'list', 'status'], shared: true })

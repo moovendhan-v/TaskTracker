@@ -5,7 +5,7 @@ import type { NormalizedQuery } from '../../../core/query/normalize-query.js';
 import type { NewTaskActivity, TaskActivity, TaskRelation } from '../domain/task-extras.js';
 import { TaskActivityRepository, TaskRelationRepository, TaskWatcherRepository } from '../domain/task-extras.repository.js';
 import type { NewTask, Task } from '../domain/task.js';
-import { TaskRepository, type TaskPage, type TaskSearchScope } from '../domain/task.repository.js';
+import { TaskRepository, type TaskPage, type TaskCursor, type TaskSearchScope } from '../domain/task.repository.js';
 
 /** Test double that honours the same contract as TypeOrmTaskRepository (Liskov). */
 export class InMemoryTaskRepository extends TaskRepository {
@@ -28,6 +28,14 @@ export class InMemoryTaskRepository extends TaskRepository {
       const task = this.rows.get(id);
       return task && task.workspaceId === workspaceId ? [task] : [];
     });
+  }
+
+  async window(workspaceId: string, listId: string, query: NormalizedQuery, after: TaskCursor | null): Promise<Task[]> {
+    const rows = [...this.rows.values()].filter((task) =>
+      task.workspaceId === workspaceId && task.listId === listId &&
+      (!after || task.position > after.position || (task.position === after.position && task.id > after.id)),
+    );
+    return evaluateQuery(rows, query).items;
   }
 
   async search(workspaceId: string, scope: TaskSearchScope, query: NormalizedQuery): Promise<TaskPage> {

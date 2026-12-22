@@ -2,6 +2,8 @@ import type { NormalizedQuery } from '../../../core/query/normalize-query.js';
 import type { TaskPullRequestSummary } from '@taskflow/shared-types';
 import type { NewTask, Task } from './task.js';
 
+export type TaskCursor = Pick<Task, 'position' | 'id'>;
+
 export interface TaskPage {
   items: Task[];
   total: number;
@@ -27,6 +29,7 @@ export abstract class TaskRepository {
   /** One page of tasks matching a validated resource query, within the scope. */
   /** Unfinished tasks in a space (subtasks included), oldest first. */
   abstract openInSpace(workspaceId: string, spaceId: string, limit: number): Promise<Task[]>;
+  abstract window(workspaceId: string, listId: string, query: NormalizedQuery, after: TaskCursor | null): Promise<Task[]>;
   abstract search(workspaceId: string, scope: TaskSearchScope, query: NormalizedQuery): Promise<TaskPage>;
   /** The next number in the workspace's sequence; locks the counter until the transaction ends. */
   abstract nextNumber(workspaceId: string): Promise<number>;
