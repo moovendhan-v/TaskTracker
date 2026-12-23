@@ -152,18 +152,19 @@ test('changes several tasks at once from the bulk bar', async () => {
   const titles = ['Fix sign-in bug', 'Design onboarding emails'];
   const bar = page.getByRole('toolbar', { name: 'Selected tasks' });
   const priorityOf = (title: string) => page.locator('div.group', { has: page.getByRole('button', { name: title, exact: true }) }).getByRole('button', { name: /^Priority:/ });
-  const setPriority = async (label: string) => {
+  const setPriority = async (label: string, { toast }: { toast: boolean }) => {
     for (const title of titles) await page.getByRole('checkbox', { name: `Select ${title}` }).check();
     await expect(bar).toContainText('2 selected');
     await bar.getByRole('button', { name: 'Priority' }).click();
     await page.getByRole('menuitem', { name: label }).click();
-    // One request for both tasks; the selection clears when every task changed.
-    await expect(page.getByText('Updated 2 tasks')).toBeVisible();
+    // One request for both tasks; the selection clears when every task changed. (The toast is
+    // checked once: the first one can still be showing when the second edit lands.)
+    if (toast) await expect(page.getByText('Updated 2 tasks')).toBeVisible();
     await expect(bar).toBeHidden();
   };
-  await setPriority('Urgent');
+  await setPriority('Urgent', { toast: true });
   for (const title of titles) await expect(priorityOf(title)).toHaveAccessibleName('Priority: Urgent');
-  await setPriority('No priority');
+  await setPriority('No priority', { toast: false });
   for (const title of titles) await expect(priorityOf(title)).toHaveAccessibleName('Priority: No priority');
 });
 
