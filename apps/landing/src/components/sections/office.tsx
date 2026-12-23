@@ -1,5 +1,6 @@
 import { Armchair, Headphones, LayoutGrid, type LucideIcon } from 'lucide-react';
 import { SectionHeading } from '@/components/common/section-heading';
+import { shot, SIZES } from '@/lib/shots';
 
 const points: { icon: LucideIcon; title: string; text: string }[] = [
   { icon: LayoutGrid, title: 'Your own floor plan', text: 'Draw rooms and desk areas for each team, flat or isometric.' },
@@ -18,10 +19,9 @@ export function Office() {
         </SectionHeading>
         <figure className="mx-auto mt-14 max-w-5xl overflow-hidden rounded-2xl border bg-zinc-950 shadow-2xl shadow-black/15">
           <img
-            src="/shots/app-office.webp"
+            {...shot('app-office')}
+            sizes={SIZES.full}
             alt="TaskFlow's office floor with desk areas, meeting rooms, a focus area and a lounge"
-            width={1400}
-            height={771}
             loading="lazy"
             decoding="async"
             className="h-auto w-full"
