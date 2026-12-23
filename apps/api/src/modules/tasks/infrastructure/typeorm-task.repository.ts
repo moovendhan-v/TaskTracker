@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { TaskPullRequestSummary } from '@taskflow/shared-types';
 import { In, type SelectQueryBuilder } from 'typeorm';
+import { found } from '../../../core/domain/found.js';
 import { TransactionalManager } from '../../../core/database/transactional-manager.js';
 import { applyResourceQuery } from '../../../core/query/apply-resource-query.js';
 import type { NormalizedQuery } from '../../../core/query/normalize-query.js';
@@ -9,6 +10,32 @@ import { TaskRepository, type TaskPage, type TaskCursor, type TaskSearchScope } 
 import { TaskOrmEntity } from './task.orm-entity.js';
 import { filterKind, timeTaskQuery } from './task.metrics.js';
 import { CLOSED_STATUS_SQL, PRIORITY_RANK_SQL } from './task.query-resource.js';
+
+const NEXT_NUMBER_SQL = 'UPDATE workspace SET next_task_number = next_task_number + 1 WHERE id = $1 RETURNING next_task_number - 1 AS number';
+
+/** Never written from here: identity, timestamps the database keeps, and the trigger-kept space. */
+const FIXED_FIELDS = new Set<keyof Task>(['id', 'workspaceId', 'createdAt', 'updatedAt', 'spaceId']);
+
+/** The fields of `after` whose value differs from `before` (dates by time, arrays and JSON by content). */
+function changedFields(before: Task, after: Task): Partial<Task> {
+  const patch: Record<string, unknown> = {};
+  for (const key of Object.keys(after) as (keyof Task)[]) {
+    if (FIXED_FIELDS.has(key)) continue;
+    if (!sameValue(before[key], after[key])) patch[key] = after[key];
+  }
+  return patch as Partial<Task>;
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
+  if (a !== null && b !== null && typeof a === 'object' && typeof b === 'object') return JSON.stringify(a) === JSON.stringify(b);
+  return a === b;
+}
+
+/** TypeORM's Postgres driver returns [rows, rowCount] for UPDATE ... RETURNING. */
+function rowsOf<T>(result: unknown): T[] {
+  return (Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result) as T[];
+}
 
 @Injectable()
 export class TypeOrmTaskRepository extends TaskRepository {
@@ -116,14 +143,13 @@ export class TypeOrmTaskRepository extends TaskRepository {
   }
 
   async nextNumber(workspaceId: string): Promise<number> {
-    // The UPDATE locks the workspace row, so concurrent creates get consecutive, unique numbers.
-    const result: unknown = await this.transactional.manager.query(
-      'UPDATE workspace SET next_task_number = next_task_number + 1 WHERE id = $1 RETURNING next_task_number - 1 AS number',
-      [workspaceId],
-    );
-    // TypeORM's Postgres driver returns [rows, rowCount] for UPDATE ... RETURNING.
-    const rows = (Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result) as { number: number }[];
-    const [row] = rows;
+    // The UPDATE locks the workspace row only for this one statement (committed apart from the
+    // request), so concurrent creates don't queue behind each other's whole transaction. Numbers stay
+    // unique (uq_task_number); a create that fails afterwards leaves a gap, as a deleted task does.
+    const [row] = await this.transactional.commitApart<{ number: number }>(NEXT_NUMBER_SQL, [workspaceId]).catch(() => [])
+      // A workspace created in this same request isn't visible apart from it yet, and a request that
+      // already holds the workspace row would wait on itself: number inside the request's transaction.
+      .then(async (rows) => (rows.length ? rows : rowsOf<{ number: number }>(await this.transactional.manager.query(NEXT_NUMBER_SQL, [workspaceId]))));
     if (!row) throw new Error('Workspace not found while numbering a task');
     return Number(row.number);
   }
@@ -207,6 +233,20 @@ export class TypeOrmTaskRepository extends TaskRepository {
 
   save(task: Task): Promise<Task> {
     return this.repository.save(this.repository.create(task));
+  }
+
+  async saveChanges(before: Task, after: Task): Promise<Task> {
+    const patch = changedFields(before, after);
+    if (Object.keys(patch).length === 0) return after;
+    const result = await this.repository
+      .createQueryBuilder()
+      .update(TaskOrmEntity)
+      .set(patch)
+      .where('id = :id AND workspace_id = :workspaceId', { id: after.id, workspaceId: after.workspaceId })
+      .returning('updated_at')
+      .execute();
+    const row = found((result.raw as { updated_at: Date }[])[0], 'Task');
+    return { ...after, updatedAt: row.updated_at };
   }
 
   async delete(workspaceId: string, taskId: string): Promise<void> {

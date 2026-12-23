@@ -86,7 +86,92 @@ change.
   cached total for My Tasks and workspace or space search, which needs API and web changes.
 - **My Tasks at 1M** still times out: one member has about 187k open tasks, which are sorted
   before the limit. Keyset pagination fixes this too.
-- **A task update runs about 15 queries** (Task Management dashboard). Worth a look before a
-  server-side bulk update, which today the web app does as one `updateTask` per task.
+- **A task update runs about 15 queries** (Task Management dashboard). Measured and partly fixed in
+  [Writes](#writes-december-2026) below.
 - **Failed queries logged their bound parameters** (ids and search text) through TypeORM's
   default logger. Fixed in this change: the API now logs the error and the SQL without parameters.
+
+## Writes (December 2026)
+
+Same kind of setup as above (one 4 vCPU machine; API built for production but run with
+`NODE_ENV=development` and no Redis; Postgres 16 with `pg_stat_statements`), on 100k synthetic tasks in
+one workspace with 4 members. Load: `scripts/perf/load.mjs --mix write`, closed model, 30 s per stage.
+Mix: create 25%, priority edit 20%, status change 15%, assignment 10%, comment 15%, logged time 10%,
+the 10-task bulk edit 5%. Before and after ran on the same data, machine and stages.
+
+### What a write costs
+
+Per request, one at a time (`pg_stat_statements` per mutation, 50 calls each, `main` before this change):
+
+| Mutation | Request | SQL statements | Database execution |
+| --- | --- | --- | --- |
+| create task | 31 ms | 20 | 1.6 ms |
+| edit priority | 24 ms | 16 | 0.7 ms |
+| change status | 24 ms | 17 | 0.9 ms |
+| assign | 27 ms | 19 | 1.1 ms |
+| comment | 25 ms | 21 | 1.3 ms |
+| log time | 20 ms | 14 | 0.7 ms |
+
+Postgres executes a write in about 1 ms. The rest is 14–21 round trips, each with TypeORM building
+the query and the API waiting for the answer. An edit runs: the session and user (auth), the
+transaction and data scope, the task, its list, the update, all statuses, the activity row,
+automation rules, the realtime notify, then for the answer subtask counts, pull requests and
+blockers, and the commit.
+
+### What limits write throughput
+
+- **The API's single Node process.** About 100–110 writes/s from 10 virtual users on, and no more
+  with 50 or 100: the API process used 95% of one core while Postgres used about 1.2 of 4. Sampled
+  every 200 ms, most of the app's connections were idle (pool) or *idle in transaction*, waiting
+  for the API's next statement. A CPU profile shows no single hot spot: TypeORM query building and
+  hydration (about 17% of busy time), socket writes for the many small round trips (8%), Better Auth's
+  per-request session lookup (about 7%) and async hooks (about 4%).
+- **Task creates queued on the workspace row.** The next task number was an `UPDATE workspace`
+  inside the request's transaction, so its row lock was held until that request committed (about
+  ten more statements). Concurrent creates in a workspace ran one at a time: 1,052 of 1,061 lock-wait
+  samples were on it, about 2.9 connections waiting on average, and creates took twice as long as
+  other writes.
+- **The bulk edit is ten requests in a row.** The web app's bulk bar sends one `updateTask` per task,
+  so 10 tasks take 0.6 s at 10 users and 6 s at 100.
+- Not limits: WAL (1–3 KB per write), and `task`'s 12 indexes (71% of updates were HOT; the rest
+  change the status or assignees, which are indexed).
+
+### Changes measured
+
+- **Task numbers are taken apart from the request** (`TransactionalManager.commitApart`): one short
+  transaction on the separate connection pool, under the request's data scope, so the workspace row
+  is locked for one statement. Numbers stay unique; a create that fails after taking a number leaves
+  a gap, as a deleted task does. A workspace created in the same request, or a request already holding
+  the row, falls back to numbering inside the request.
+- **An edit writes only the changed fields**, in one `UPDATE … RETURNING`, instead of TypeORM's
+  `save`.
+- **The answer uses the task's own space** (`task.space_id`, kept by a trigger) instead of loading
+  every list in the workspace.
+
+| Write mix | 10 users | 50 users | 100 users |
+| --- | --- | --- | --- |
+| Writes/s | 88 → 106 | 99 → 115 | 107 → 120 |
+| p95, all writes (ms) | 417 → 143 | 810 → 1,349 | 1,108 → 852 |
+| Create p50 / p95 (ms) | 131 / 300 → 84 / 115 | 448 / 710 → 314 / 404 | 757 / 1,006 → 599 / 715 |
+| Edit p50 (ms) | 60 → 56 | 317 → 281 | 634 → 566 |
+| Connections waiting on a lock (average) | 2.9 → 0.02 | | |
+
+Every scenario's p50 and p95 improved at 50 and 100 users. The 50-user p95 over all writes rose
+because it falls among the multi-second bulk-edit samples; the bulk edit itself improved (p95 3.7 s
+→ 3.3 s). Statements per edit went from 16 to 15, per create from 20 to 22 (the side transaction adds
+three short statements on the other pool, and the list lookup is gone).
+
+### Next steps (not done)
+
+1. **A server-side bulk edit** (`updateTasks`): one request and one transaction for N tasks instead of
+   N requests. The biggest latency win for the bulk bar; needs API, SDK and web changes.
+2. **More API processes.** The database has headroom (about 1.2 of 4 cores at the write ceiling), so
+   two or more API replicas behind the load balancer should raise write throughput close to linearly
+   until the pools or Postgres become the limit. Measure with `DATABASE_POOL_MAX` per replica.
+3. **Fewer round trips per write.** Candidates: the per-request session lookup (Better Auth's cookie
+   cache; a security trade-off, revocation would lag by its lifetime), statuses and automation rules
+   read on every write (cacheable with invalidation), and the three lookups that build a task's answer
+   (subtasks, pull requests, blockers), which could be one query.
+
+How to repeat: as in [infra/observability/README.md#load-tests](../../infra/observability/README.md#load-tests),
+with `--mix write`.

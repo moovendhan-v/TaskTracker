@@ -11,6 +11,10 @@ export class TaskOrmEntity extends TenantOrmEntity implements Task {
   @Column({ type: 'uuid' })
   listId: string;
 
+  /** Set by the task_space_id trigger from the list; never written by the app. */
+  @Column({ type: 'uuid', insert: false, update: false })
+  spaceId?: string;
+
   @Column({ type: 'uuid', nullable: true })
   parentId: string | null;
 

@@ -46,5 +46,11 @@ export abstract class TaskRepository {
   abstract depthOf(workspaceId: string, taskId: string): Promise<number>;
   abstract create(task: NewTask): Promise<Task>;
   abstract save(task: Task): Promise<Task>;
+
+  /**
+   * Writes only the fields that differ between `before` (as read) and `after`, in one statement:
+   * no read-back first, as `save` does. Returns `after` with its new `updatedAt`.
+   */
+  abstract saveChanges(before: Task, after: Task): Promise<Task>;
   abstract delete(workspaceId: string, taskId: string): Promise<void>;
 }

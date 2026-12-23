@@ -12,7 +12,8 @@
 //   --users      comma-separated accounts; virtual users share their sessions round robin
 //   --stages     concurrent virtual users per stage, default 10,50
 //   --duration   seconds per stage, default 30
-//   --mix        read (reads only) or mixed (reads, edits and bulk edits), default mixed
+//   --mix        read (reads only), mixed (reads, edits and bulk edits) or write (writes only:
+//                creates, edits, status changes, assignments, comments, time and bulk edits), default mixed
 //   --captcha    CAPTCHA token for sign-in, default Cloudflare's test token (pairs with the test secret)
 //   --out        write the JSON report here as well as to stdout
 //
@@ -70,6 +71,9 @@ const SEARCH = `query($w: ID!, $l: ID, $s: ID, $q: ResourceQueryInput!) { search
 const WINDOW = `query($w: ID!, $l: ID!, $q: ResourceQueryInput!, $id: ID, $p: Float) { taskWindow(workspaceId: $w, listId: $l, query: $q, afterId: $id, afterPosition: $p) { hasMore items { ${TASK} } } }`;
 const DETAIL = `query($w: ID!, $t: ID!) { task(workspaceId: $w, taskId: $t) { ${TASK} description } }`;
 const UPDATE = 'mutation($w: ID!, $t: ID!, $input: UpdateTaskInput!) { updateTask(workspaceId: $w, taskId: $t, input: $input) { id priority } }';
+const CREATE = `mutation($w: ID!, $l: ID!, $input: CreateTaskInput!) { createTask(workspaceId: $w, listId: $l, input: $input) { ${TASK} } }`;
+const COMMENT = 'mutation($w: ID!, $t: ID!, $input: CommentInput!) { createComment(workspaceId: $w, taskId: $t, input: $input) { id } }';
+const LOG_TIME = 'mutation($w: ID!, $input: LogTimeInput!) { logTime(workspaceId: $w, input: $input) { id } }';
 const ORDER = [{ field: 'position', direction: 'asc' }];
 const PRIORITIES = ['urgent', 'high', 'normal', 'low', 'none'];
 
@@ -110,7 +114,25 @@ function scenarios(ctx) {
       for (let i = 0; i < 10; i++) await gql(s, UPDATE, { w: ctx.workspaceId, t: task(), input: { priority } });
     },
   };
-  const weights = { first_page: 25, deep_page: 10, cursor_walk: 10, filtered: 10, text_search: 10, my_tasks: 10, detail: 15 };
+  Object.assign(write, {
+    create: (s) => {
+      const l = list();
+      return gql(s, CREATE, { w: ctx.workspaceId, l: l.id, input: { title: `Load test ${Date.now() % 100000}`, priority: pick(PRIORITIES) } });
+    },
+    change_status: (s) => {
+      const t = pick(ctx.tasks);
+      return gql(s, UPDATE, { w: ctx.workspaceId, t: t.id, input: { statusId: pick(ctx.statusesBySpace.get(t.spaceId)) } });
+    },
+    assign: (s) => gql(s, UPDATE, { w: ctx.workspaceId, t: task(), input: { assigneeIds: [pick(ctx.memberIds)] } }),
+    comment: (s) => gql(s, COMMENT, { w: ctx.workspaceId, t: task(), input: { body: 'Checked this during the load test.' } }),
+    log_time: (s) => {
+      const end = Date.now() - Math.floor(Math.random() * 7 * 86_400_000);
+      return gql(s, LOG_TIME, { w: ctx.workspaceId, input: { taskId: task(), startedAt: new Date(end - 1_800_000).toISOString(), endedAt: new Date(end).toISOString() } });
+    },
+  });
+  const weights = mix === 'write'
+    ? { create: 25, update: 20, change_status: 15, assign: 10, comment: 15, log_time: 10, bulk_update_10: 5 }
+    : { first_page: 25, deep_page: 10, cursor_walk: 10, filtered: 10, text_search: 10, my_tasks: 10, detail: 15 };
   if (mix === 'mixed') Object.assign(weights, { update: 8, bulk_update_10: 2 });
   const all = { ...read, ...write };
   const bag = Object.entries(weights).flatMap(([name, weight]) => Array(weight).fill(name));
@@ -163,11 +185,19 @@ const [first] = sessions;
 const { workspaces } = await gql(first, '{ workspaces { id name } }');
 const workspaceId = args.workspace ?? workspaces[0].id;
 const { lists } = await gql(first, 'query($w: ID!) { lists(workspaceId: $w) { id spaceId } }', { w: workspaceId });
-const ctx = { workspaceId, lists: [], spaces: [...new Set(lists.map((l) => l.spaceId))], taskIds: [] };
+const ctx = { workspaceId, lists: [], spaces: [...new Set(lists.map((l) => l.spaceId))], taskIds: [], tasks: [], statusesBySpace: new Map(), memberIds: [] };
 for (const l of lists) {
   const { searchTasks } = await gql(first, SEARCH, { w: workspaceId, l: l.id, q: { page: 1, pageSize: 100, sort: ORDER } });
   ctx.lists.push({ id: l.id, pages: Math.ceil(searchTasks.total / 50) });
   ctx.taskIds.push(...searchTasks.items.map((t) => t.id));
+  ctx.tasks.push(...searchTasks.items.map((t) => ({ id: t.id, spaceId: l.spaceId })));
+}
+if (mix === 'write') {
+  for (const spaceId of ctx.spaces) {
+    const { statuses } = await gql(first, 'query($w: ID!, $s: ID!) { statuses(workspaceId: $w, spaceId: $s) { id } }', { w: workspaceId, s: spaceId });
+    ctx.statusesBySpace.set(spaceId, statuses.map((status) => status.id));
+  }
+  ctx.memberIds = (await gql(first, 'query($w: ID!) { members(workspaceId: $w) { userId } }', { w: workspaceId })).members.map((m) => m.userId);
 }
 const next = scenarios(ctx);
 const report = { base, mix, users: users.length, lists: ctx.lists.length, startedAt: new Date().toISOString(), stages: [] };

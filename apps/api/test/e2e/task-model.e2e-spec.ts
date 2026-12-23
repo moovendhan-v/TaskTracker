@@ -33,6 +33,30 @@ describe('task model: statuses, numbers, subtasks, relations, custom fields, act
     await addMember(ws, member, 'Member');
   });
 
+  it('numbers tasks created at the same time uniquely and in sequence', async () => {
+    // Numbers come from a counter committed apart from each create, so creates don't queue on it.
+    const before = await create({ title: 'Before the burst' });
+    const burst = await Promise.all(Array.from({ length: 20 }, (_, i) => create({ title: `Burst ${i}` }, i % 2 ? member : undefined)));
+    const numbers = burst.map((task) => task.number).sort((a, b) => a - b);
+    expect(new Set(numbers).size).toBe(20);
+    expect(numbers).toEqual(Array.from({ length: 20 }, (_, i) => before.number + 1 + i));
+  });
+
+  it('keeps the space and status of an edited task in its answer', async () => {
+    // An edit writes only the changed fields; the answer still carries what the database holds.
+    const task = await create({ title: 'Edit me', priority: 'low' });
+    const changed = await ws.owner.data<{ updateTask: { id: string; title: string; priority: string; spaceId: string; status: { name: string } } }>(
+      'mutation($w: ID!, $t: ID!, $input: UpdateTaskInput!) { updateTask(workspaceId: $w, taskId: $t, input: $input) { id title priority spaceId status { name } } }',
+      vars({ t: task.id, input: { priority: 'urgent' } }),
+    );
+    expect(changed.updateTask).toMatchObject({ id: task.id, title: 'Edit me', priority: 'urgent', spaceId: ws.spaceId, status: { name: task.status.name } });
+    const unchanged = await ws.owner.data<{ updateTask: { priority: string } }>(
+      'mutation($w: ID!, $t: ID!, $input: UpdateTaskInput!) { updateTask(workspaceId: $w, taskId: $t, input: $input) { priority } }',
+      vars({ t: task.id, input: { priority: 'urgent' } }),
+    );
+    expect(unchanged.updateTask.priority).toBe('urgent');
+  });
+
   it('creates a task straight in a space, adding a "Tasks" list only when the space has none', async () => {
     const createInSpace = `mutation($w: ID!, $s: ID!, $input: CreateTaskInput!) { createTaskInSpace(workspaceId: $w, spaceId: $s, input: $input) { id listId status { name } } }`;
     const listsIn = async (spaceId: string) =>
