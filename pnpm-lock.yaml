@@ -259,8 +259,8 @@ importers:
         specifier: 1.7.30
         version: 1.7.30(@better-auth/core@1.7.30(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.2)(@better-fetch/fetch@1.3.3)(better-auth@1.7.30(@opentelemetry/api@1.10.0)(next@16.5.1(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.0)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.0))(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))))(better-call@1.4.6(zod@4.6.7))(nanostores@1.5.5)
       '@cybertechmind/md2slides-react':
-        specifier: ^0.1.1
-        version: 0.1.1(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+        specifier: ^0.1.2
+        version: 0.1.2(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
       '@fontsource-variable/geist':
         specifier: 5.3.1
         version: 5.3.1
@@ -859,8 +859,8 @@ packages:
   '@chevrotain/utils@13.2.0':
     resolution: {integrity: sha512-SzKYY68rseOrb9KILVzPsl6SjkQtdWw01SRGB5aCVI5kFcHltQsOYV3JB0Ffst72DgkvHCyDQ0NLwxtmCCf97Q==}
 
-  '@cybertechmind/md2slides-react@0.1.1':
-    resolution: {integrity: sha512-glxEQ+NwSz04yzZoafR134Kwyo7nkDP0DnLSoVrYt6ldBQ3yCcUqYtRaEAgrMan20zatvq9DYGmX/cG1294NGQ==}
+  '@cybertechmind/md2slides-react@0.1.2':
+    resolution: {integrity: sha512-2xvE+Jo22bJd/HJGF1+cR3wpenckPIZwtgF9Hn8EXY/cDMf7Y++uYLRkJaRZnY1J6ns9yrSJ56ox4DOSH4cXNw==}
     peerDependencies:
       '@tanstack/react-query': ^5.0.0
       react: ^19.0.0
@@ -6143,7 +6143,7 @@ snapshots:
 
   '@chevrotain/utils@13.2.0': {}
 
-  '@cybertechmind/md2slides-react@0.1.1(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))':
+  '@cybertechmind/md2slides-react@0.1.2(@tanstack/react-query@5.108.7(@types/react@19.3.4)(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))':
     dependencies:
       '@phosphor-icons/core': 2.1.1
       '@tanstack/react-query': 5.108.7(@types/react@19.3.4)(react@19.3.1)
