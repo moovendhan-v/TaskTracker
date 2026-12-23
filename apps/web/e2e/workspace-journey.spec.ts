@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Frame, type Locator, type Page } from '@playwright/test';
 import { API_DIR, apiEnv, LIVEKIT_BINARY } from './support/stack';
 
 /**
@@ -1877,9 +1877,45 @@ test('turns two-step sign-in on with an authenticator code, and off again', asyn
   await page.getByLabel(/Enter the 6-digit code/).fill(totp(secret));
   await page.getByRole('button', { name: 'Turn on' }).click();
   await expect(page.getByText('On: signing in asks for a code')).toBeVisible();
+
+  // Turning it off gives the browser a new session and deletes the old one. A request that leaves
+  // with the old cookie meanwhile is turned away, and that must not sign you out. The answer is held
+  // back (after the server has swapped the session) while another page loads its data.
+  const signIns: string[] = [];
+  const onNavigate = (frame: Frame) => void (frame === page.mainFrame() && frame.url().includes('/sign-in') && signIns.push(frame.url()));
+  page.on('framenavigated', onNavigate);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/auth/two-factor/disable', async (route) => {
+    // Sent from here, not with route.fetch(), which would give the browser the new cookie at once.
+    const request = route.request();
+    const headers = Object.fromEntries(Object.entries(await request.allHeaders()).filter(([name]) => !['host', 'connection', 'content-length', 'accept-encoding'].includes(name)));
+    const response = await fetch(request.url(), { method: request.method(), headers, body: request.postData() });
+    const body = Buffer.from(await response.arrayBuffer());
+    await held;
+    await route.fulfill({
+      status: response.status,
+      headers: { 'content-type': response.headers.get('content-type') ?? 'application/json', 'set-cookie': response.headers.getSetCookie().join('\n') },
+      body,
+    });
+  });
   await page.getByLabel('Your password').fill('correct-horse-42');
+  const disabled = page.waitForResponse('**/api/auth/two-factor/disable');
   await page.getByRole('button', { name: 'Turn off' }).click();
+  // Sent while the answer is held, so with the old cookie.
+  const turnedAway = page.waitForResponse('**/api/graphql');
+  await page.getByRole('link', { name: 'Daily log' }).first().click();
+  await turnedAway;
+  release();
+  await disabled;
+  await page.unroute('**/api/auth/two-factor/disable');
+  await expect(page).toHaveURL(/\/daily-log/);
+
+  await page.getByRole('button', { name: /Dana Reyes/ }).click();
+  await page.getByRole('menuitem', { name: 'Security…' }).click();
   await expect(page.getByRole('button', { name: 'Set up' })).toBeVisible();
+  page.off('framenavigated', onNavigate);
+  expect(signIns).toEqual([]);
 });
 
 test('starts an organization and puts the workspace in it', async () => {
