@@ -15,10 +15,13 @@
   --card-foreground: var(--foreground);
   --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  /* The accent; each data-accent below replaces these three. */
-  --primary: #ea580c;
+  /* The accent; each data-accent below replaces these three. orange-700 on light pages: white text on it
+     reaches 4.5:1 (orange-600 is 3.5:1). Dark sections use the brighter orange-500 with dark text. */
+  --primary: #c2410c;
   --primary-foreground: #ffffff;
   --ring: #f97316;
+  /* The accent as small text (the same orange-700 on light pages). */
+  --primary-text: #c2410c;
   --secondary: #f4f4f5;
   --secondary-foreground: #18181b;
   --muted: #f4f4f5;
@@ -70,6 +73,7 @@
 }
 
 .dark {
+  --primary-text: #f97316;
   --background: #09090b;
   --foreground: #fafafa;
   --card: #111113;
@@ -140,6 +144,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -190,10 +195,11 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* min-height, not height: a body fixed to the viewport's height ends there, and the sticky header
+     (which stays inside its parent) would scroll away after the first screen. */
   html,
-  body,
-  #root {
-    @apply h-full;
+  body {
+    @apply min-h-full;
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;

@@ -16,7 +16,7 @@ export default function NotFound() {
       <SiteHeader />
       <main className="overflow-x-clip">
         <section className="mx-auto flex max-w-2xl flex-col items-center px-4 py-24 text-center sm:px-6 sm:py-32">
-          <p className="font-mono text-sm text-primary">404</p>
+          <p className="font-mono text-sm text-primary-text">404</p>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">We couldn’t find that page</h1>
           <p className="mt-4 text-muted-foreground text-pretty">The link may be old, or the address mistyped. Everything about {site.name} is on the home page.</p>
           <div className="mt-8 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">

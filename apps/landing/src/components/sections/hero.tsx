@@ -1,11 +1,16 @@
 import { ArrowRight, Sparkles } from 'lucide-react';
+import { preload } from 'react-dom';
 import { Button } from '@/components/ui/button';
+import { shot, SIZES } from '@/lib/shots';
 import { site } from '@/lib/site';
 
 const modules = ['Projects', 'Sprints', 'Time', 'Chat', 'Office', 'Docs & slides', 'People', 'Automations', 'Bug reports', 'MCP for AI'];
 
 /** Dark, whatever the site theme: a beam of the accent lights the product from above. */
 export function Hero() {
+  const hero = shot('app-home');
+  // The largest paint on the page: start it from <head>, before the stylesheet and fonts are in.
+  preload(hero.src, { as: 'image', imageSrcSet: hero.srcSet, imageSizes: SIZES.full, fetchPriority: 'high' });
   return (
     <section id="top" className="dark relative isolate overflow-hidden bg-background text-foreground">
       <div className="beam pointer-events-none absolute inset-0 -z-10" aria-hidden />
@@ -40,10 +45,12 @@ export function Hero() {
         <figure className="relative mt-16 sm:mt-20">
           <div className="halo pointer-events-none absolute inset-x-[10%] -top-10 -z-10 h-2/3" aria-hidden />
           <img
-            src="/shots/app-home.webp"
+            src={hero.src}
+            srcSet={hero.srcSet}
+            sizes={SIZES.full}
             alt="TaskFlow's home dashboard: open, overdue and due tasks, hours logged, and every project's progress"
-            width={1920}
-            height={1200}
+            width={hero.width}
+            height={hero.height}
             fetchPriority="high"
             decoding="async"
             className="shot-frame h-auto w-full rounded-t-xl sm:rounded-t-2xl"

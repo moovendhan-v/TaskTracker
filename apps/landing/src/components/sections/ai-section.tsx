@@ -46,13 +46,13 @@ export function AiSection() {
               <span className="size-3 rounded-full bg-[#3a4152]" />
               <span className="size-3 rounded-full bg-[#3a4152]" />
               <span className="size-3 rounded-full bg-[#3a4152]" />
-              <span className="mx-auto font-sans text-xs text-[#7d8597]">northwind-app — zsh</span>
+              <span className="mx-auto font-sans text-xs text-[#9aa1b0]">northwind-app — zsh</span>
             </div>
             <div className="grid gap-3 overflow-x-auto p-5">
               <p className="break-all">
                 <span className="text-sky-300">~/northwind-app</span> <span className="text-orange-400">❯</span> claude mcp add --transport http taskflow https://taskflow.cybertechmind.com/api/mcp --header &quot;Authorization: Bearer tfx_••••••••&quot;
               </p>
-              <p className="text-[#7d8597]">Added HTTP MCP server taskflow to local config</p>
+              <p className="text-[#9aa1b0]">Added HTTP MCP server taskflow to local config</p>
               <p>
                 <span className="text-sky-300">~/northwind-app</span> <span className="text-orange-400">❯</span> claude &quot;What&apos;s left in the current sprint, and is anything blocked?&quot;
               </p>
@@ -72,7 +72,7 @@ export function AiSection() {
                 ))}
               </div>
             </div>
-            <figcaption className="border-t border-white/5 px-5 py-2 font-sans text-xs text-[#7d8597]">A real answer from Claude Code through TaskFlow&apos;s MCP server, shortened.</figcaption>
+            <figcaption className="border-t border-white/5 px-5 py-2 font-sans text-xs text-[#9aa1b0]">A real answer from Claude Code through TaskFlow&apos;s MCP server, shortened.</figcaption>
           </figure>
         </div>
       </div>

@@ -1,34 +1,35 @@
 import { FileText, MessagesSquare, ScrollText, ShieldCheck, Users, Workflow, type LucideIcon } from 'lucide-react';
 import { SectionHeading } from '@/components/common/section-heading';
 import { cn } from '@/lib/cn';
+import { shot as screenshot, SIZES, type ShotName } from '@/lib/shots';
 
-type Shot = { title: string; text: string; image: string; alt: string; wide?: boolean };
+type Shot = { title: string; text: string; image: ShotName; alt: string; wide?: boolean };
 
 /** Real screens from the app (dark theme, demo workspace), cropped to the work area. */
 const shots: Shot[] = [
   {
     title: 'Projects, your way',
     text: 'List, board, table, calendar and timeline views of the same tasks. Move one and the whole team sees it, live.',
-    image: '/shots/app-list.webp',
+    image: 'app-list',
     alt: 'A project list grouped by status, with assignees, priorities and dates',
     wide: true,
   },
   {
     title: 'Sprints that add up',
     text: 'Burndown, time gone and open work per person, so on Monday you know whether Friday is realistic.',
-    image: '/shots/app-sprints.webp',
+    image: 'app-sprints',
     alt: 'An active sprint with its burndown chart and work per person',
   },
   {
     title: 'A timeline you can drag',
     text: 'Drag a bar to move a task, drag its edge to change the due date. Phases and dependencies stay in view.',
-    image: '/shots/app-timeline.webp',
+    image: 'app-timeline',
     alt: 'A project timeline with task bars across two weeks',
   },
   {
     title: 'Time and timesheets',
     text: 'Drag on a day to log hours. See where every hour went, by person, project or week.',
-    image: '/shots/app-timesheets.webp',
+    image: 'app-timesheets',
     alt: 'A weekly timesheet with logged blocks of time',
     wide: true,
   },
@@ -56,10 +57,9 @@ export function Features() {
             <li key={shot.title} className={cn('group flex flex-col overflow-hidden rounded-2xl border bg-zinc-950 shadow-lg shadow-black/5', shot.wide && 'lg:col-span-2')}>
               <div className={cn('relative overflow-hidden', shot.wide ? 'aspect-[16/8]' : 'aspect-[16/12] lg:aspect-auto lg:flex-1')}>
                 <img
-                  src={shot.image}
+                  {...screenshot(shot.image)}
+                  sizes={shot.wide ? SIZES.twoThirds : SIZES.third}
                   alt={shot.alt}
-                  width={1400}
-                  height={1065}
                   loading="lazy"
                   decoding="async"
                   className="absolute inset-0 h-full w-full object-cover object-left-top transition-transform duration-500 group-hover:scale-[1.02]"

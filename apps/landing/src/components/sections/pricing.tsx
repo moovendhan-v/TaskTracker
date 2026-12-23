@@ -145,7 +145,7 @@ export function Pricing() {
 
         <p className="mt-8 text-center text-sm text-muted-foreground">
           Want to look around first?{' '}
-          <a href={site.appUrl} className="text-primary underline-offset-4 hover:underline">
+          <a href={site.appUrl} className="font-medium text-primary-text underline underline-offset-4">
             Open the live app
           </a>
         </p>
