@@ -21,7 +21,7 @@ export const TaskMapper = {
       id: task.id,
       number: task.number,
       listId: task.listId,
-      spaceId: context.spaceOfList.get(task.listId) ?? '',
+      spaceId: task.spaceId ?? context.spaceOfList.get(task.listId) ?? '',
       parentId: task.parentId,
       type: task.type,
       title: task.title,

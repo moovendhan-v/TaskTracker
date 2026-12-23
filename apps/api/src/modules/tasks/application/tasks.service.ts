@@ -163,7 +163,7 @@ export class TasksService {
     await this.watchers.add(workspaceId, task.id, [actor.userId, ...assigneeIds].filter((id): id is string => !!id));
     await this.activity.record([{ workspaceId, taskId: task.id, actorId: actor.userId, kind: 'created', field: null, fromValue: null, toValue: null }]);
     await this.publish('created', actor, task, { spaceId: list.spaceId, statusCategory: status.category });
-    return this.respondOne(workspaceId, task);
+    return this.respondOne(workspaceId, { ...task, spaceId: list.spaceId });
   }
 
   async update(actor: Actor, access: WorkspaceAccess, taskId: string, request: UpdateTaskRequest): Promise<TaskResponse> {
@@ -218,7 +218,7 @@ export class TasksService {
       task.customFields = mergeValues(task.customFields, await this.customFieldsService.normalizePatch(workspaceId, 'task', list.spaceId, request.customFields));
     }
 
-    const saved = await this.tasks.save(task);
+    const saved = await this.tasks.saveChanges(before, task);
     const statuses = await this.statusesService.byId(workspaceId);
     const changes = describeChanges(before, saved, {
       status: (id) => statuses.get(id)?.name ?? 'Unknown',
@@ -313,6 +313,7 @@ export class TasksService {
       const saved = await this.tasks.save({
         ...t,
         listId: to.id,
+        spaceId,
         statusId: match.id,
         sprintId: t.id === taskId ? sprintId : null,
         position: t.id === taskId ? position : t.position,
@@ -442,7 +443,10 @@ export class TasksService {
     const ids = tasks.map((task) => task.id);
     const context: TaskContext = {
       statuses,
-      spaceOfList: new Map((await this.listsService.listForWorkspace(workspaceId)).map((list) => [list.id, list.spaceId])),
+      // Tasks read from the database carry their space; only a fresh insert needs the lists.
+      spaceOfList: tasks.every((task) => task.spaceId)
+        ? new Map()
+        : new Map((await this.listsService.listForWorkspace(workspaceId)).map((list) => [list.id, list.spaceId])),
       subtaskCounts: await this.tasks.countSubtasks(workspaceId, ids),
       pullRequests: await this.tasks.pullRequestSummaries(workspaceId, ids),
       blocked: await this.blockedTaskIds(workspaceId, ids, statuses),

@@ -1,8 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
+import type { Pool } from 'pg';
 import type { DataSource, EntityManager, EntityTarget, ObjectLiteral, Repository } from 'typeorm';
 import { APPLY_SCOPE_SQL, toScopeSettings, type DataScope } from './data-scope.js';
+import { PG_POOL } from './pg-pool.provider.js';
 
 interface TransactionContext {
   manager: EntityManager;
@@ -29,7 +31,11 @@ export class TransactionalManager {
   private readonly storage = new AsyncLocalStorage<TransactionContext>();
   private readonly logger = new Logger(TransactionalManager.name);
 
-  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    /** Short side transactions (see `commitApart`). Without it they run in the current transaction. */
+    @Optional() @Inject(PG_POOL) private readonly sidePool?: Pool,
+  ) {}
 
   get manager(): EntityManager {
     return this.storage.getStore()?.manager ?? this.dataSource.manager;
@@ -101,6 +107,35 @@ export class TransactionalManager {
   private savepoints = 0;
 
   /**
+   * Runs one statement in its own short transaction, under the current data scope, and commits it
+   * at once. For a counter that every write in a workspace bumps (task numbers): a row lock taken in
+   * the request's transaction would be held until that request commits, so concurrent writes would
+   * queue behind each other. Here the lock lasts one statement. The change stays even if the request
+   * later rolls back (a skipped number), so use it only where that is acceptable.
+   *
+   * Uses the separate connection pool, never a second connection from the request's own pool: a
+   * request holding one connection while waiting for another could otherwise exhaust it.
+   */
+  async commitApart<T extends Record<string, unknown>>(sql: string, parameters: readonly unknown[]): Promise<T[]> {
+    if (!this.sidePool) return this.manager.query(sql, [...parameters]).then(rowsOf<T>);
+    const client = await this.sidePool.connect();
+    try {
+      await client.query('BEGIN');
+      // The request's scope, and a short lock timeout: if the request itself holds the row, waiting
+      // here would wait on ourselves, so give up quickly (the caller falls back).
+      await client.query(`${APPLY_SCOPE_SQL}, set_config('lock_timeout', '2s', true)`, toScopeSettings(this.scope));
+      const result = await client.query<T>(sql, [...parameters]);
+      await client.query('COMMIT');
+      return result.rows;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
    * Runs work in a transaction limited to `scope`. Inside a transaction already,
    * it switches that transaction's scope for the duration of the work, then
    * switches back.
@@ -146,6 +181,11 @@ export class TransactionalManager {
       }
     }
   }
+}
+
+/** TypeORM's Postgres driver returns [rows, rowCount] for UPDATE ... RETURNING, plain rows otherwise. */
+function rowsOf<T>(result: unknown): T[] {
+  return (Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result) as T[];
 }
 
 async function applyScope(manager: EntityManager, scope: DataScope | null): Promise<void> {

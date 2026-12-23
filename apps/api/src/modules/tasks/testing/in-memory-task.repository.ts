@@ -136,6 +136,10 @@ export class InMemoryTaskRepository extends TaskRepository {
     return { ...created };
   }
 
+  saveChanges(_before: Task, after: Task): Promise<Task> {
+    return this.save(after);
+  }
+
   async save(task: Task): Promise<Task> {
     const saved = {
       ...task,

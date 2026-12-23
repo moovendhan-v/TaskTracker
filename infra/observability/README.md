@@ -191,6 +191,8 @@ LOAD_PASSWORD='<SEED_PASSWORD>' node scripts/perf/load.mjs --users avery@example
 
 The report gives successful requests per second and p50/p95/p99 per scenario (first page, deep
 page, cursor walk, filtered, text search, My Tasks, detail, update, a 10-task bulk edit) and stage.
+`--mix write` runs writes only (creates, edits, status changes, assignments, comments, logged time
+and the bulk edit), for the database's write path.
 Compare runs on the same machine, data and revision; watch the dashboards while it runs. Results
 are in [docs/architecture/PERFORMANCE_BASELINE.md](../../docs/architecture/PERFORMANCE_BASELINE.md).
 

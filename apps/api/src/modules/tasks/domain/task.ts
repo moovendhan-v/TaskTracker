@@ -6,6 +6,8 @@ export interface Task {
   /** Short number, unique in the workspace. */
   number: number;
   listId: string;
+  /** The list's space, kept by the database (read only). Absent on a task not read back yet. */
+  spaceId?: string;
   parentId: string | null;
   type: TaskType;
   title: string;
