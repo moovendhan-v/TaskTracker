@@ -228,3 +228,30 @@
     mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 40%, transparent 100%);
   }
 }
+
+/*
+ * Light for the dark sections: a beam of the accent falling from the top, and a soft halo under
+ * product screenshots. Decorative only (aria-hidden), and static, so reduced motion needs nothing.
+ */
+@layer components {
+  .beam {
+    background:
+      radial-gradient(ellipse 18% 55% at 50% 0%, color-mix(in oklab, var(--ring) 55%, transparent), transparent 70%),
+      radial-gradient(ellipse 45% 40% at 50% 8%, color-mix(in oklab, var(--ring) 22%, transparent), transparent 75%);
+  }
+  .beam-core {
+    background: linear-gradient(to bottom, color-mix(in oklab, #fff 85%, var(--ring)), color-mix(in oklab, var(--ring) 70%, transparent) 45%, transparent);
+    filter: blur(1px);
+  }
+  .halo {
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--ring) 45%, transparent), transparent);
+    filter: blur(48px);
+  }
+  .shot-frame {
+    border: 1px solid color-mix(in oklab, var(--foreground) 12%, transparent);
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--ring) 18%, transparent),
+      0 30px 80px -20px rgb(0 0 0 / 0.55),
+      0 0 120px -30px color-mix(in oklab, var(--ring) 55%, transparent);
+  }
+}
