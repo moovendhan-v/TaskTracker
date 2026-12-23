@@ -131,6 +131,14 @@ export type BugStepInput = {
   text: string;
 };
 
+/** The same change to several tasks (the bulk bar). Only these fields change in bulk. */
+export type BulkUpdateTasksInput = {
+  /** null unassigns */
+  assigneeId?: string | null | undefined;
+  priority?: TaskPriority | null | undefined;
+  statusId?: string | null | undefined;
+};
+
 export type ColumnWidthInput = {
   column: string;
   width: number;
@@ -3838,6 +3846,15 @@ export type UpdateTaskMutationVariables = Exact<{
 
 
 export type UpdateTaskMutation = { updateTask: { id: string, number: number, listId: string, spaceId: string, parentId: string | null, type: TaskType, title: string, description: string, statusId: string, priority: TaskPriority, startDate: string | null, dueDate: string | null, assigneeId: string | null, assigneeIds: Array<string>, sprintId: string | null, position: number, estimateMinutes: number | null, storyPoints: number | null, progress: number | null, subtaskCount: number, isBlocked: boolean, metadata: Record<string, string | number | boolean | null> | null, customFields: Record<string, string | number | boolean | string[] | null>, completedAt: string | null, createdById: string, createdAt: string, updatedAt: string, status: { id: string, spaceId: string, name: string, color: string, category: StatusCategory, position: number, wipLimit: number | null }, pullRequests: { open: number, merged: number, closed: number } | null } };
+
+export type UpdateTasksMutationVariables = Exact<{
+  workspaceId: string;
+  taskIds: Array<string> | string;
+  input: BulkUpdateTasksInput;
+}>;
+
+
+export type UpdateTasksMutation = { updateTasks: { updatedIds: Array<string>, failed: Array<{ taskId: string, message: string }> } };
 
 export type DeleteTaskMutationVariables = Exact<{
   workspaceId: string;
@@ -11647,6 +11664,17 @@ fragment TaskFields on Task {
   createdAt
   updatedAt
 }`) as unknown as TypedDocumentString<UpdateTaskMutation, UpdateTaskMutationVariables>;
+export const UpdateTasksDocument = new TypedDocumentString(`
+    mutation UpdateTasks($workspaceId: ID!, $taskIds: [ID!]!, $input: BulkUpdateTasksInput!) {
+  updateTasks(workspaceId: $workspaceId, taskIds: $taskIds, input: $input) {
+    updatedIds
+    failed {
+      taskId
+      message
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<UpdateTasksMutation, UpdateTasksMutationVariables>;
 export const DeleteTaskDocument = new TypedDocumentString(`
     mutation DeleteTask($workspaceId: ID!, $taskId: ID!) {
   deleteTask(workspaceId: $workspaceId, taskId: $taskId)

@@ -1,9 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { CreateTaskRequest, TaskRelationKind, TaskResponse, TaskStatusResponse, UpdateTaskRequest } from '@taskflow/shared-types';
+import type { BulkUpdateTasksRequest, CreateTaskRequest, TaskRelationKind, TaskResponse, TaskStatusResponse, UpdateTaskRequest } from '@taskflow/shared-types';
 import { notify } from '@/components/kit/notify';
 import { queryKeys } from '@/lib/query-keys';
 import { tasksApi } from '../api/tasks.api';
 import { optimisticallyUpdateTask } from './task-cache';
+
+/** What the bulk bar can change on several tasks at once. */
+export type BulkTaskChange = Omit<BulkUpdateTasksRequest, 'taskIds'>;
+
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 /** Where a new task goes: a list, or a space when no list is chosen. */
 export interface CreateVariables {
@@ -56,13 +61,19 @@ export function useTaskMutations(workspaceId: string) {
     onSettled: invalidate,
   });
 
-  /** The same change to several tasks (bulk bar). Stops at the first refusal and reports it. */
+  /**
+   * The same change to several tasks (bulk bar), in one request. Tasks that can't change (blocked,
+   * no access) are reported with the reason; the others still change.
+   */
   const updateMany = useMutation({
-    mutationFn: async ({ taskIds, body }: { taskIds: readonly string[]; body: UpdateTaskRequest }) => {
-      for (const taskId of taskIds) await tasksApi.update(workspaceId, taskId, body);
-      return taskIds.length;
+    mutationFn: ({ taskIds, body }: { taskIds: readonly string[]; body: BulkTaskChange }) => tasksApi.updateMany(workspaceId, { ...body, taskIds: [...taskIds] }),
+    onSuccess: ({ updatedIds, failed }) => {
+      if (updatedIds.length) notify.success(`Updated ${plural(updatedIds.length, 'task')}`);
+      if (failed[0]) {
+        const more = failed.length > 1 ? ` (and ${failed.length - 1} more)` : '';
+        notify.error({ message: `${plural(failed.length, 'task')} not changed: ${failed[0].message}${more}` });
+      }
     },
-    onSuccess: (count) => notify.success(`Updated ${count} task${count === 1 ? '' : 's'}`),
     onError,
     onSettled: invalidate,
   });

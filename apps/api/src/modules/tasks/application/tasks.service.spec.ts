@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Permission, TaskStatusResponse } from '@taskflow/shared-types';
+import type { UnitOfWork } from '../../../core/database/unit-of-work.port.js';
 import { DomainError } from '../../../core/domain/domain-error.js';
 import type { DomainEvent } from '../../../core/events/domain-event.js';
 import { InProcessEventBus } from '../../../core/events/in-process-event-bus.js';
@@ -78,7 +79,41 @@ describe('TasksService', () => {
     eventBus.subscribe(async (event) => {
       events.push(event);
     });
-    service = new TasksService(repository, watchers, new InMemoryTaskRelationRepository(), activity, lists, membersService, spaces, sprints, statuses, customFields, eventBus);
+    // No database here: a savepoint just runs the work (a refused task throws before it writes).
+    const unitOfWork = { run: (work: () => Promise<unknown>) => work(), savepoint: (work: () => Promise<unknown>) => work() } as unknown as UnitOfWork;
+    service = new TasksService(repository, watchers, new InMemoryTaskRelationRepository(), activity, lists, membersService, spaces, sprints, statuses, customFields, eventBus, unitOfWork);
+  });
+
+  describe('updateMany (bulk edit)', () => {
+    const access = accessWith('task.create', 'task.update');
+
+    it('changes every task and records each change like a single edit', async () => {
+      const a = await service.create(actor, access, LIST, { title: 'A' });
+      const b = await service.create(actor, access, LIST, { title: 'B' });
+      const result = await service.updateMany(actor, access, { taskIds: [a.id, b.id, a.id], priority: 'urgent', statusId: 's-doing' });
+      expect(result).toEqual({ updatedIds: [a.id, b.id], failed: [] });
+      for (const id of [a.id, b.id]) expect(await repository.findInWorkspace(WORKSPACE, id)).toMatchObject({ priority: 'urgent', statusId: 's-doing' });
+      expect(events.filter((event) => event.type === 'task.updated')).toHaveLength(2);
+    });
+
+    it('reports a task that cannot change and still changes the others', async () => {
+      const blocker = await service.create(actor, access, LIST, { title: 'Blocker' });
+      const blocked = await service.create(actor, access, LIST, { title: 'Blocked' });
+      const free = await service.create(actor, access, LIST, { title: 'Free' });
+      await service.addRelation(actor, WORKSPACE, blocker.id, blocked.id, 'blocks');
+      const result = await service.updateMany(actor, access, { taskIds: [blocked.id, free.id, 'missing-task'], statusId: 's-done' });
+      expect(result.updatedIds).toEqual([free.id]);
+      expect(result.failed.map((failure) => failure.taskId)).toEqual([blocked.id, 'missing-task']);
+      expect(result.failed[0]?.message).toMatch(/Blocked by #/);
+      expect(await repository.findInWorkspace(WORKSPACE, blocked.id)).toMatchObject({ statusId: 's-todo' });
+    });
+
+    it('refuses an empty change, no tasks, or too many tasks', async () => {
+      const a = await service.create(actor, access, LIST, { title: 'A' });
+      await expect(service.updateMany(actor, access, { taskIds: [a.id] })).rejects.toThrow(/status, priority or assignee/);
+      await expect(service.updateMany(actor, access, { taskIds: [], priority: 'low' })).rejects.toThrow(/at least one/);
+      await expect(service.updateMany(actor, access, { taskIds: Array.from({ length: 101 }, (_, i) => `t-${i}`), priority: 'low' })).rejects.toThrow(/at most 100/);
+    });
   });
 
   it('moves the subtree and maps statuses while planning only the parent into the destination sprint', async () => {

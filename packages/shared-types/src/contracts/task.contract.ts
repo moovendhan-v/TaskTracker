@@ -91,6 +91,27 @@ export interface UpdateTaskRequest extends Partial<Omit<CreateTaskRequest, 'pare
   progress?: number | null;
 }
 
+/** Most tasks one bulk edit may change. */
+export const BULK_TASK_LIMIT = 100;
+
+/** The same change to several tasks (the list's bulk bar). Only these fields can change in bulk. */
+export interface BulkUpdateTasksRequest {
+  taskIds: string[];
+  statusId?: string;
+  priority?: TaskPriority;
+  /** null unassigns. */
+  assigneeId?: string | null;
+}
+
+/**
+ * Each task is changed on its own: one that can't be (no access, blocked, gone) is reported in
+ * `failed` with the reason, and the others still change.
+ */
+export interface BulkUpdateTasksResponse {
+  updatedIds: string[];
+  failed: { taskId: string; message: string }[];
+}
+
 export interface TaskRelationResponse {
   id: string;
   kind: TaskRelationKind;

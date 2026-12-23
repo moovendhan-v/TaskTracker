@@ -18,6 +18,10 @@ mutation UpdateTask($workspaceId: ID!, $taskId: ID!, $input: UpdateTaskInput!) {
   updateTask(workspaceId: $workspaceId, taskId: $taskId, input: $input) { ...TaskFields }
 }
 
+mutation UpdateTasks($workspaceId: ID!, $taskIds: [ID!]!, $input: BulkUpdateTasksInput!) {
+  updateTasks(workspaceId: $workspaceId, taskIds: $taskIds, input: $input) { updatedIds failed { taskId message } }
+}
+
 mutation DeleteTask($workspaceId: ID!, $taskId: ID!) { deleteTask(workspaceId: $workspaceId, taskId: $taskId) }
 
 query TaskByNumber($workspaceId: ID!, $number: Int!) { taskByNumber(workspaceId: $workspaceId, number: $number) { ...TaskFields } }

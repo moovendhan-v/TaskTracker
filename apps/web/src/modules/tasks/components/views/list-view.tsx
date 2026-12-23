@@ -50,7 +50,9 @@ export function ListView({ workspaceId, tasks, statuses, groupBy, defaultListId,
   const { updateMany } = useTaskMutations(workspaceId);
   const groups = groupTasks(tasks, groupBy, statuses, memberName).filter((group) => !hideEmpty || group.tasks.length > 0);
   const selectedIds = tasks.filter((task) => selected.has(task.id)).map((task) => task.id);
-  const bulk = (body: Parameters<typeof updateMany.mutate>[0]['body']) => updateMany.mutate({ taskIds: selectedIds, body }, { onSuccess: () => setSelected(new Set()) });
+  // Tasks that couldn't change stay selected, so it's clear which ones the message is about.
+  const bulk = (body: Parameters<typeof updateMany.mutate>[0]['body']) =>
+    updateMany.mutate({ taskIds: selectedIds, body }, { onSuccess: ({ failed }) => setSelected(new Set(failed.map((failure) => failure.taskId))) });
   const container = useRef<HTMLDivElement>(null);
   // The preview steps through the rows in the order shown, group by group.
   useShareTaskOrder(groups.flatMap((group) => group.tasks.map((task) => task.id)));

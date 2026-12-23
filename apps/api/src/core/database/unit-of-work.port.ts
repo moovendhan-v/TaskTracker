@@ -10,4 +10,10 @@ export abstract class UnitOfWork {
    * new workspace's rows are written.
    */
   abstract runInScope<T>(scope: DataScope, work: () => Promise<T>): Promise<T>;
+
+  /**
+   * Runs work in a savepoint of the current transaction: if it throws, only its own changes are
+   * undone and the error is rethrown, so the caller can carry on with the rest.
+   */
+  abstract savepoint<T>(work: () => Promise<T>): Promise<T>;
 }

@@ -148,6 +148,25 @@ test('filters tasks by search', async () => {
   await expect(page.getByRole('button', { name: 'Design onboarding emails' })).toBeVisible();
 });
 
+test('changes several tasks at once from the bulk bar', async () => {
+  const titles = ['Fix sign-in bug', 'Design onboarding emails'];
+  const bar = page.getByRole('toolbar', { name: 'Selected tasks' });
+  const priorityOf = (title: string) => page.locator('div.group', { has: page.getByRole('button', { name: title, exact: true }) }).getByRole('button', { name: /^Priority:/ });
+  const setPriority = async (label: string) => {
+    for (const title of titles) await page.getByRole('checkbox', { name: `Select ${title}` }).check();
+    await expect(bar).toContainText('2 selected');
+    await bar.getByRole('button', { name: 'Priority' }).click();
+    await page.getByRole('menuitem', { name: label }).click();
+    // One request for both tasks; the selection clears when every task changed.
+    await expect(page.getByText('Updated 2 tasks')).toBeVisible();
+    await expect(bar).toBeHidden();
+  };
+  await setPriority('Urgent');
+  for (const title of titles) await expect(priorityOf(title)).toHaveAccessibleName('Priority: Urgent');
+  await setPriority('No priority');
+  for (const title of titles) await expect(priorityOf(title)).toHaveAccessibleName('Priority: No priority');
+});
+
 test('shows changes made in another tab without reloading', async () => {
   await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible();
   const otherTab = await context.newPage();

@@ -17,4 +17,8 @@ export class TypeOrmUnitOfWork extends UnitOfWork {
   runInScope<T>(scope: DataScope, work: () => Promise<T>): Promise<T> {
     return this.transactional.runInScope(scope, work);
   }
+
+  savepoint<T>(work: () => Promise<T>): Promise<T> {
+    return this.transactional.savepoint(work);
+  }
 }
