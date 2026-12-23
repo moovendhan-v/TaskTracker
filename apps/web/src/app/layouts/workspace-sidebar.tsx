@@ -83,7 +83,7 @@ export function WorkspaceSidebar({ workspaceId, unread, variant = 'docked' }: { 
   // The sidebar preset (B5): Minimal keeps the essentials, Manager puts people first; the rest stays on the rail.
   const preset = preferences.sidebarPreset;
   const mainLinks = (
-    <div className="grid gap-0.5 px-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5 px-2">
       <SidebarLink to="/w/$workspaceId" params={params} activeOptions={{ exact: true }} icon={<HomeIcon />}>
         Home
       </SidebarLink>

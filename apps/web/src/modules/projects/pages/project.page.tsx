@@ -94,7 +94,7 @@ export function ProjectPage({ workspaceId, spaceId, view, listId }: ProjectPageP
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Compact Top Header Bar: Space, Tabs, Search, Refresh, + Task */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-6 py-2 bg-card/40">
+      <div className="@container/head flex flex-wrap items-center justify-between gap-3 border-b px-6 py-2 bg-card/40">
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex items-center gap-2 shrink-0">
             <EntityIcon variant="badge" icon={space.icon} color={space.color} fallback={{ letter: space.name }} className="size-5" />
@@ -121,7 +121,7 @@ export function ProjectPage({ workspaceId, spaceId, view, listId }: ProjectPageP
               placeholder="Search tasks…"
               aria-label="Search tasks"
               maxLength={100}
-              className="h-7 w-36 sm:w-48 rounded-md border bg-muted/30 pr-2 pl-8 text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring transition-all"
+              className="h-7 w-36 @5xl/head:w-48 rounded-md border bg-muted/30 pr-2 pl-8 text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring transition-all"
             />
           </div>
           <Button variant="ghost" size="icon-sm" className="size-7" aria-label="Refresh tasks" onClick={() => void queryClient.invalidateQueries({ queryKey: queryKeys.tasksRoot(workspaceId) })}>

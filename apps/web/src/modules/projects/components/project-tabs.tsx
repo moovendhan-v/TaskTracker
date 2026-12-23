@@ -17,7 +17,10 @@ const CORE_VIEWS: readonly ProjectView[] = ['list', 'board', 'table', 'calendar'
 const TOOL_VIEWS: readonly ProjectView[] = ['planner', 'dashboard', 'sprints', 'bugs', 'qa', 'time', 'automations'];
 const PROJECT_MANAGEMENT_VIEWS: readonly ProjectView[] = ['members', 'settings'];
 
-/** The project's views as tabs with a responsive "More views" menu so tabs never awkwardly overflow. */
+/**
+ * The project's views as tabs with a "More views" menu. In a narrow header (an `@container/head`
+ * under 64rem) the tabs other than the current one show only their icon, so the row fits on one line.
+ */
 export function ProjectTabs({
   workspaceId,
   spaceId,
@@ -48,6 +51,8 @@ export function ProjectTabs({
             params={{ workspaceId, spaceId, view }}
             search={listId ? { list: listId } : {}}
             aria-current={active ? 'page' : undefined}
+            aria-label={meta.label}
+            title={meta.label}
             className={cn(
               'flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors',
               active
@@ -56,7 +61,7 @@ export function ProjectTabs({
             )}
           >
             <Icon className={cn('size-3.5', meta.tint)} />
-            {meta.label}
+            <span className={active ? undefined : 'hidden @5xl/head:inline'}>{meta.label}</span>
           </Link>
         );
       })}
@@ -71,7 +76,9 @@ export function ProjectTabs({
           )}
           aria-label="More views and tools"
         >
-          <span>More views</span>
+          <span>
+            More<span className="hidden @5xl/head:inline"> views</span>
+          </span>
           <ChevronDownIcon className="size-3 text-muted-foreground" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-52">
