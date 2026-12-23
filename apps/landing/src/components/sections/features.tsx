@@ -1,9 +1,10 @@
-import { FileText, MessagesSquare, ScrollText, ShieldCheck, Users, Workflow, type LucideIcon } from 'lucide-react';
+import { BellRing, FileText, ScrollText, ShieldCheck, Users, Workflow, type LucideIcon } from 'lucide-react';
 import { SectionHeading } from '@/components/common/section-heading';
 import { cn } from '@/lib/cn';
 import { shot as screenshot, SIZES, type ShotName } from '@/lib/shots';
 
-type Shot = { title: string; text: string; image: ShotName; alt: string; wide?: boolean };
+/** wide: two thirds of a row; row: one of three equal cards in their own row; otherwise beside a wide card. */
+type Shot = { title: string; text: string; image: ShotName; alt: string; wide?: boolean; row?: boolean };
 
 /** Real screens from the app (dark theme, demo workspace), cropped to the work area. */
 const shots: Shot[] = [
@@ -33,10 +34,31 @@ const shots: Shot[] = [
     alt: 'A weekly timesheet with logged blocks of time',
     wide: true,
   },
+  {
+    title: 'Chat next to the work',
+    text: 'Channels, threads, mentions and files. Turn any message into a task.',
+    image: 'app-chat',
+    alt: 'A project chat channel where the team discusses a launch',
+    row: true,
+  },
+  {
+    title: 'Bug reports, triaged',
+    text: 'Severity, kind and environment on every report, filtered in each project.',
+    image: 'app-bugs',
+    alt: 'A project bug list with P0, P1 and P3 reports from staging, production and UAT',
+    row: true,
+  },
+  {
+    title: 'A calendar for what is due',
+    text: 'Launches and renewals with the tasks that must be done before each one.',
+    image: 'app-calendar',
+    alt: 'The business calendar with upcoming events and the tasks due before them',
+    row: true,
+  },
 ];
 
 const more: { icon: LucideIcon; title: string; text: string }[] = [
-  { icon: MessagesSquare, title: 'Chat next to the work', text: 'Channels, threads, mentions and files. Turn a message into a task.' },
+  { icon: BellRing, title: 'Inbox and notifications', text: 'Mentions, assignments and automations in one inbox, with filters and snooze.' },
   { icon: FileText, title: 'Docs and slides', text: 'Specs and notes live with their tasks, and any page presents as slides.' },
   { icon: Users, title: 'People and HR', text: 'Directory, time off, approvals and attendance, built in.' },
   { icon: Workflow, title: 'No-code automations', text: 'When a task is created or moved, notify, assign or move it on.' },
@@ -55,7 +77,7 @@ export function Features() {
         <ul className="mt-14 grid gap-4 lg:grid-cols-3">
           {shots.map((shot) => (
             <li key={shot.title} className={cn('group flex flex-col overflow-hidden rounded-2xl border bg-zinc-950 shadow-lg shadow-black/5', shot.wide && 'lg:col-span-2')}>
-              <div className={cn('relative overflow-hidden', shot.wide ? 'aspect-[16/8]' : 'aspect-[16/12] lg:aspect-auto lg:flex-1')}>
+              <div className={cn('relative overflow-hidden', shot.wide ? 'aspect-[16/8]' : shot.row ? 'aspect-[16/11]' : 'aspect-[16/12] lg:aspect-auto lg:flex-1')}>
                 <img
                   {...screenshot(shot.image)}
                   sizes={shot.wide ? SIZES.twoThirds : SIZES.third}
