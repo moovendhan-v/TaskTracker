@@ -1,5 +1,5 @@
 import { TASK_DRAG_TYPE } from '../board-view/task-card';
-import { GitBranchIcon, GripVerticalIcon, PlusIcon } from 'lucide-react';
+import { FlagIcon, GitBranchIcon, GripVerticalIcon, PlusIcon } from 'lucide-react';
 import { isEditable } from '@/lib/keys';
 import { useShareTaskOrder } from '../../store/task-sequence.store';
 import { useEffect, useRef, useState } from 'react';
@@ -37,7 +37,10 @@ interface ListViewProps {
   hideEmpty?: boolean;
 }
 
-const GRID = 'grid grid-cols-[1.75rem_3.25rem_minmax(12rem,1fr)_9rem_7rem_7.5rem_9rem] items-center gap-2';
+/** Columns fit the space they get: below 56rem the priority shows as its flag and dates as the due date. */
+const GRID =
+  'grid grid-cols-[1.5rem_2.75rem_minmax(8rem,1fr)_6.75rem_4.5rem_2.25rem_6.25rem] @4xl/list:grid-cols-[1.75rem_3.25rem_minmax(12rem,1fr)_9rem_7rem_7.5rem_9rem] items-center gap-2';
+const WIDE_ONLY = 'hidden @4xl/list:inline-flex';
 
 
 /** Tasks in groups with column headers, inline editing, quick add and multi-select. */
@@ -83,7 +86,7 @@ export function ListView({ workspaceId, tasks, statuses, groupBy, defaultListId,
   }, [selected.size]);
 
   return (
-    <div ref={container} className="grid gap-5 pb-24">
+    <div ref={container} className="@container/list grid gap-5 pb-24">
       {groups.map((group) => (
         <GroupBlock key={group.key} workspaceId={workspaceId} group={group} defaultListId={defaultListId} spaceId={spaceId} scopeKey={scopeKey} selected={selected} onSelect={setSelected} onOpen={onOpen} />
       ))}
@@ -157,7 +160,10 @@ function GroupBlock({ workspaceId, group, defaultListId, spaceId, scopeKey, sele
           <span role="columnheader">Title</span>
           <span role="columnheader">Status</span>
           <span role="columnheader">Assignees</span>
-          <span role="columnheader">Priority</span>
+          <span role="columnheader" aria-label="Priority">
+            <FlagIcon aria-hidden className="size-3.5 @4xl/list:hidden" />
+            <span className="hidden @4xl/list:inline">Priority</span>
+          </span>
           <span role="columnheader">Dates</span>
         </div>
         <TaskRowWindow items={group.tasks} render={(task, index) => (
@@ -265,10 +271,10 @@ function TaskRow({ rowIndex, workspaceId, task, selected, onSelect, onOpen }: Ta
         />
       </span>
       <span role="cell">
-        <PriorityPicker showLabel value={task.priority} disabled={!canEdit} onChange={(priority) => update.mutate({ taskId: task.id, body: { priority } })} />
+        <PriorityPicker showLabel labelClassName={WIDE_ONLY} value={task.priority} disabled={!canEdit} onChange={(priority) => update.mutate({ taskId: task.id, body: { priority } })} />
       </span>
       <span role="cell" className="text-xs">
-        <TaskDates startDate={task.startDate} dueDate={task.dueDate} closed={closed} />
+        <TaskDates startDate={task.startDate} dueDate={task.dueDate} closed={closed} startClassName={WIDE_ONLY} />
       </span>
     </div>
   );

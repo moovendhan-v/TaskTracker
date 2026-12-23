@@ -24,7 +24,7 @@ export function SidebarSection({ title, action, collapsible, children }: Sidebar
         </h2>
         {action}
       </div>
-      <div id={contentId} hidden={!expanded} className={expanded ? 'grid gap-0.5' : undefined}>{children}</div>
+      <div id={contentId} hidden={!expanded} className={expanded ? 'grid grid-cols-[minmax(0,1fr)] gap-0.5' : undefined}>{children}</div>
     </section>
   );
 }

@@ -1,46 +1,63 @@
 import { ArrowRight, Sparkles } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { site } from '@/lib/site';
-import { DashboardPreview } from './dashboard-preview';
 
-const pills = ['Projects', 'Sprints', 'Time', 'Chat', 'Docs', 'People', 'Automations', 'Bug reports', 'MCP for AI'];
+const modules = ['Projects', 'Sprints', 'Time', 'Chat', 'Office', 'Docs & slides', 'People', 'Automations', 'Bug reports', 'MCP for AI'];
 
+/** Dark, whatever the site theme: a beam of the accent lights the product from above. */
 export function Hero() {
   return (
-    <section id="top" className="relative overflow-hidden">
-      <div className="hero-grid pointer-events-none absolute inset-0 -z-10 opacity-60" aria-hidden />
-      <div className="pointer-events-none absolute -top-40 left-1/2 -z-10 size-[42rem] -translate-x-1/2 rounded-full bg-primary-soft blur-3xl" aria-hidden />
-      <div className="mx-auto max-w-6xl px-4 pt-16 pb-12 sm:px-6 sm:pt-24">
-        <div className="mx-auto max-w-3xl text-center">
-          <Badge variant="outline" className="max-w-full bg-card px-3 py-1 text-sm whitespace-normal">
-            <Sparkles className="text-primary" /> Now with an MCP server for Claude and other AI assistants
-          </Badge>
-          <h1 className="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
-            Plan it. Track it. <span className="text-primary">Ship it.</span>
+    <section id="top" className="dark relative isolate overflow-hidden bg-background text-foreground">
+      <div className="beam pointer-events-none absolute inset-0 -z-10" aria-hidden />
+      <div className="beam-core pointer-events-none absolute top-0 left-1/2 -z-10 h-[34rem] w-px -translate-x-1/2 sm:w-0.5" aria-hidden />
+      <div className="hero-grid pointer-events-none absolute inset-0 -z-10 opacity-25" aria-hidden />
+
+      <div className="mx-auto max-w-6xl px-4 pt-16 sm:px-6 sm:pt-24">
+        <div className="max-w-2xl">
+          <p className="inline-flex items-center gap-2 rounded-full border bg-card/60 px-3 py-1 text-sm text-muted-foreground backdrop-blur">
+            <Sparkles className="size-4 text-primary" aria-hidden /> Now with an MCP server for Claude and other AI assistants
+          </p>
+          <h1 className="mt-6 text-5xl font-semibold tracking-tight text-balance sm:text-7xl">
+            Plan it. Track it.
+            <br />
+            <span className="text-primary">Ship it.</span>
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg text-pretty text-muted-foreground">
+          <p className="mt-6 max-w-xl text-lg text-pretty text-muted-foreground">
             One workspace for your projects, sprints, chat, docs, time and people. Customers report problems from your website, testers file bugs from the browser, and everything lands in the right project.
           </p>
-          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Button asChild size="lg">
               <a href="#pricing">
                 Get it free — self-host it <ArrowRight />
               </a>
             </Button>
-            <Button asChild size="lg" variant="outline">
+            <Button asChild size="lg" variant="outline" className="bg-card/50 backdrop-blur">
               <a href={site.appUrl}>Open the live app</a>
             </Button>
           </div>
-          <ul className="mt-8 flex flex-wrap justify-center gap-2" aria-label="What's included">
-            {pills.map((pill) => (
-              <li key={pill} className="rounded-full border bg-card px-3 py-1 text-xs text-muted-foreground">
-                {pill}
-              </li>
-            ))}
-          </ul>
         </div>
-        <DashboardPreview />
+
+        <figure className="relative mt-16 sm:mt-20">
+          <div className="halo pointer-events-none absolute inset-x-[10%] -top-10 -z-10 h-2/3" aria-hidden />
+          <img
+            src="/shots/app-home.webp"
+            alt="TaskFlow's home dashboard: open, overdue and due tasks, hours logged, and every project's progress"
+            width={1920}
+            height={1200}
+            fetchPriority="high"
+            decoding="async"
+            className="shot-frame h-auto w-full rounded-t-xl sm:rounded-t-2xl"
+          />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-background to-transparent" aria-hidden />
+        </figure>
+      </div>
+
+      <div className="relative border-t bg-background">
+        <ul className="mx-auto flex max-w-6xl flex-wrap justify-center gap-x-6 gap-y-2 px-4 py-6 text-sm text-muted-foreground sm:px-6" aria-label="What's included">
+          {modules.map((name) => (
+            <li key={name}>{name}</li>
+          ))}
+        </ul>
       </div>
     </section>
   );

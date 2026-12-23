@@ -13,9 +13,11 @@ interface PriorityPickerProps {
   onChange: (priority: TaskPriority) => void;
   disabled?: boolean;
   showLabel?: boolean;
+  /** Classes for the label, e.g. to hide it when space is tight (the icon and its aria-label stay). */
+  labelClassName?: string;
 }
 
-export function PriorityPicker({ value, onChange, disabled, showLabel = false }: PriorityPickerProps) {
+export function PriorityPicker({ value, onChange, disabled, showLabel = false, labelClassName }: PriorityPickerProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -24,7 +26,7 @@ export function PriorityPicker({ value, onChange, disabled, showLabel = false }:
         aria-label={`Priority: ${PRIORITY_META[value].label}`}
       >
         <PriorityIcon priority={value} />
-        {showLabel ? PRIORITY_META[value].label : null}
+        {showLabel ? <span className={labelClassName}>{PRIORITY_META[value].label}</span> : null}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         {PRIORITY_ORDER.map((priority) => (

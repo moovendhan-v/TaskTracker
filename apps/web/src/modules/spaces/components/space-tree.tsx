@@ -285,13 +285,13 @@ function SpaceNode({ workspaceId, space, counts, defaultView, lists, folders, do
         ) : null}
       </TaskDropRow>
       {dragActive ? (
-        <div className="ml-4 grid gap-0.5 border-l border-sidebar-border pl-2">
+        <div className="ml-4 grid grid-cols-[minmax(0,1fr)] gap-0.5 border-l border-sidebar-border pl-2">
           {lists.length > 0 && <TreeHeading>Drop into list</TreeHeading>}
           {lists.map((list) => <ListNode key={list.id} context={context} list={list} />)}
           {canIn(space.id, 'sprint.manage') && <SprintDropRows workspaceId={workspaceId} spaceId={space.id} />}
         </div>
       ) : expanded ? (
-        <div className="ml-4 grid gap-0.5 border-l border-sidebar-border pl-2">
+        <div className="ml-4 grid grid-cols-[minmax(0,1fr)] gap-0.5 border-l border-sidebar-border pl-2">
           <SpaceOverview workspaceId={workspaceId} spaceId={space.id} tasksView={defaultView} counts={counts} />
           {lists.length > 0 || folders.length > 0 ? <TreeHeading>Lists</TreeHeading> : null}
           <FolderChildren context={context} parentId={null} />
@@ -402,7 +402,7 @@ function FolderNode({ context, folder }: { context: TreeContext; folder: FolderR
         ) : null}
       </div>
       {expanded ? (
-        <div className="ml-3 grid gap-0.5 border-l border-sidebar-border pl-2">
+        <div className="ml-3 grid grid-cols-[minmax(0,1fr)] gap-0.5 border-l border-sidebar-border pl-2">
           <FolderChildren context={context} parentId={folder.id} />
           {empty ? <p className="px-2 py-0.5 text-xs text-sidebar-muted">Empty</p> : null}
         </div>

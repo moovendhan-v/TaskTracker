@@ -656,10 +656,10 @@ test('presents a page as md2slides slides, with speaker notes', async () => {
 
 test('edits a page as slides, in the Markdown or on the slides', async () => {
   await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Slides' }).click();
-  // md2slides' studio: the Markdown beside the slides, the customizer and the slide strip.
+  // md2slides' studio: the Markdown beside the slides, the Design panel and the slide strip.
   const source = page.getByLabel('Deck Markdown');
   await expect(source).toHaveValue(/## Release plan/, { timeout: 20_000 });
-  await expect(page.getByText('Customize', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Design', { exact: true }).first()).toBeVisible();
   await shot('c5-slides-studio');
   // On the slides: the Markdown goes away and a click on a title renames it.
   await page.getByRole('radiogroup', { name: 'Edit mode' }).getByRole('radio', { name: 'On slides' }).click();

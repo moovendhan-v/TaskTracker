@@ -36,7 +36,8 @@ const spotlights: Spotlight[] = [
 
 export function Spotlights() {
   return (
-    <section id="bug-reports" className="scroll-mt-20 py-20 sm:py-28">
+    <section id="bug-reports" className="dark relative isolate scroll-mt-20 overflow-hidden bg-background py-20 text-foreground sm:py-28">
+      <div className="beam pointer-events-none absolute inset-0 -z-10 opacity-70" aria-hidden />
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <SectionHeading eyebrow="From problem to fix" title="Bug reports that arrive ready to fix">
           Reports from customers and testers land in the right project with the evidence attached, so nobody has to ask “can you send a screenshot?”
@@ -58,8 +59,9 @@ export function Spotlights() {
                   ))}
                 </ul>
               </div>
-              <figure className="overflow-hidden rounded-xl border bg-card shadow-xl shadow-black/5">
-                <img src={spot.image} alt={spot.alt} width={1280} height={720} loading="lazy" decoding="async" className="h-auto w-full" />
+              <figure className="relative">
+                <div className="halo pointer-events-none absolute inset-[8%] -z-10" aria-hidden />
+                <img src={spot.image} alt={spot.alt} width={1280} height={720} loading="lazy" decoding="async" className="shot-frame h-auto w-full rounded-xl" />
               </figure>
             </article>
           ))}

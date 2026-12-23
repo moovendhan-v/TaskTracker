@@ -258,8 +258,8 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
           ) : null}
 
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="hidden sm:inline">Updated {formatLongDate(document.updatedAt)}</span>
-            <span className="hidden sm:inline">·</span>
+            <span className="hidden xl:inline">Updated {formatLongDate(document.updatedAt)}</span>
+            <span className="hidden xl:inline">·</span>
             {liveOn || live.status === 'connecting' ? (
               <LiveIndicator status={live.status} readOnly={!canEdit || live.readOnly} error={live.error} saving={live.pending || saveState !== 'saved'} />
             ) : canEdit ? (
@@ -273,17 +273,19 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
 
         {/* Editor controls */}
         <div className="flex items-center gap-1.5">
-          {/* Present Slides Button */}
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={present}
-            className="h-7 gap-1.5 border-primary/30 bg-primary/10 px-2.5 text-xs font-medium text-primary hover:bg-primary/20"
-            title="Present document as interactive slides"
-          >
-            <PresentationIcon className="size-3.5" />
-            <span>Present Slides</span>
-          </Button>
+          {/* Present Slides (in Slides mode the studio's own Present does this) */}
+          {mode !== 'slides' ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={present}
+              className="h-7 gap-1.5 border-primary/30 bg-primary/10 px-2.5 text-xs font-medium text-primary hover:bg-primary/20"
+              title="Present document as interactive slides"
+            >
+              <PresentationIcon className="size-3.5" />
+              <span>Present Slides</span>
+            </Button>
+          ) : null}
 
           {canEdit && mode !== 'slides' ? (
               /* Add Component Menu (the slides studio has its own Insert) */

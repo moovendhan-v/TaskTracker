@@ -2,6 +2,7 @@ import { AiSection } from '@/components/sections/ai-section';
 import { Faq } from '@/components/sections/faq';
 import { Features } from '@/components/sections/features';
 import { Hero } from '@/components/sections/hero';
+import { Office } from '@/components/sections/office';
 import { Pricing } from '@/components/sections/pricing';
 import { SecuritySection } from '@/components/sections/security';
 import { SiteFooter } from '@/components/sections/site-footer';
@@ -15,10 +16,11 @@ export default function HomePage() {
       <SiteHeader />
       <main className="overflow-x-clip">
         <Hero />
-        <Walkthrough />
         <Features />
+        <Office />
         <Spotlights />
         <AiSection />
+        <Walkthrough />
         <SecuritySection />
         <Pricing />
         <Faq />

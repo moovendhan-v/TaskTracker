@@ -7,7 +7,7 @@ import { site } from '@/lib/site';
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/70">
+    <header className="dark sticky top-0 z-40 border-b bg-background/95 text-foreground backdrop-blur">
       <div className="relative mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 sm:px-6">
         <a href="/#top" aria-label={`${site.name} home`} className="shrink-0 rounded-md">
           <Logo />
