@@ -1,7 +1,9 @@
 import { ExceptionRepository } from './domain/exception.repository.js';
 import { ExceptionResolver } from './presentation/graphql/exception.resolver.js';
 import { ExceptionStore } from './infrastructure/exception-store.js';
-import { Module } from '@nestjs/common';
+import { Inject, Module } from '@nestjs/common';
+import { ENV } from '../../config/config.module.js';
+import type { Env } from '../../config/env.schema.js';
 // Registers the module's query resource (filters, sorting, resourceSchema).
 import './infrastructure/task.query-resource.js';
 import { CustomFieldsModule } from '../custom-fields/custom-fields.module.js';
@@ -15,6 +17,7 @@ import { TaskActivityRepository, TaskRelationRepository, TaskWatcherRepository }
 import { TaskRepository } from './domain/task.repository.js';
 import { TypeOrmTaskActivityRepository, TypeOrmTaskRelationRepository, TypeOrmTaskWatcherRepository } from './infrastructure/typeorm-task-extras.repositories.js';
 import { TypeOrmTaskRepository } from './infrastructure/typeorm-task.repository.js';
+import { setBulkEditsPerMinute } from './presentation/graphql/bulk-edit-limit.js';
 import { TasksResolver } from './presentation/graphql/tasks.resolver.js';
 
 @Module({
@@ -31,4 +34,8 @@ import { TasksResolver } from './presentation/graphql/tasks.resolver.js';
   ],
   exports: [TasksService, TaskActivityRepository],
 })
-export class TasksModule {}
+export class TasksModule {
+  constructor(@Inject(ENV) env: Env) {
+    setBulkEditsPerMinute(env.RATE_LIMIT_PER_MINUTE);
+  }
+}

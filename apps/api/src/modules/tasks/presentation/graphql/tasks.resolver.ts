@@ -1,4 +1,5 @@
 import { Args, Float, ID, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Throttle } from '@nestjs/throttler';
 import { PLANNING_VIEW_LIMIT, TASK_RELATION_KINDS, type TaskRelationKind } from '@taskflow/shared-types';
 import { CurrentAccess } from '../../../../core/access/current-access.decorator.js';
 import { RequirePermissions } from '../../../../core/access/require-permissions.decorator.js';
@@ -11,8 +12,10 @@ import type { Actor, WorkspaceAccess } from '../../../../core/http/types/authent
 import type { NormalizedQuery } from '../../../../core/query/normalize-query.js';
 import { ResourceQueryArg, ValidatedQuery } from '../../../../core/query/resource-query.decorator.js';
 import { DomainError } from '../../../../core/domain/domain-error.js';
+import { UUID_LIST_PIPE } from '../../../../core/http/pipes/uuid.pipe.js';
 import { TasksService } from '../../application/tasks.service.js';
-import { CreateTaskInput, TaskActivityGql, TaskGql, TaskPageGql, TaskWindowGql, TaskRelationGql, UpdateTaskInput } from './task.types.js';
+import { bulkEditsPerMinute } from './bulk-edit-limit.js';
+import { BulkUpdateTasksGql, BulkUpdateTasksInput, CreateTaskInput, TaskActivityGql, TaskGql, TaskPageGql, TaskWindowGql, TaskRelationGql, UpdateTaskInput } from './task.types.js';
 
 
 @Resolver(() => TaskGql)
@@ -143,6 +146,21 @@ export class TasksResolver {
     @CurrentAccess() access: WorkspaceAccess,
   ): Promise<TaskGql> {
     return this.tasksService.update(actor, access, taskId, input);
+  }
+
+  @Mutation(() => BulkUpdateTasksGql, {
+    description: 'The same status, priority or assignee for up to 100 tasks, in one request. Each task is checked as in updateTask; ones that cannot change are listed with the reason and the others still change.',
+  })
+  @RequirePermissions('task.update')
+  @Throttle({ default: { limit: bulkEditsPerMinute, ttl: 60_000 } })
+  updateTasks(
+    @WorkspaceIdArg() _workspaceId: string,
+    @Args('taskIds', { type: () => [ID] }, UUID_LIST_PIPE) taskIds: string[],
+    @Args('input') input: BulkUpdateTasksInput,
+    @CurrentActor() actor: Actor,
+    @CurrentAccess() access: WorkspaceAccess,
+  ): Promise<BulkUpdateTasksGql> {
+    return this.tasksService.updateMany(actor, access, { ...input, taskIds });
   }
 
   @Mutation(() => Boolean, { description: 'Deletes the task and its subtasks' })

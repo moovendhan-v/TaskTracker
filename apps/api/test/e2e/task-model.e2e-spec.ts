@@ -57,6 +57,65 @@ describe('task model: statuses, numbers, subtasks, relations, custom fields, act
     expect(unchanged.updateTask.priority).toBe('urgent');
   });
 
+  it('changes several tasks in one request, reporting the ones that cannot change', async () => {
+    const BULK = 'mutation($w: ID!, $ids: [ID!]!, $input: BulkUpdateTasksInput!) { updateTasks(workspaceId: $w, taskIds: $ids, input: $input) { updatedIds failed { taskId message } } }';
+    const PRIORITY = 'query($w: ID!, $t: ID!) { task(workspaceId: $w, taskId: $t) { priority status { category } } }';
+    const a = await create({ title: 'Bulk A' });
+    const b = await create({ title: 'Bulk B' });
+    const blocker = await create({ title: 'Bulk blocker' });
+    const blocked = await create({ title: 'Bulk blocked' });
+    await ws.owner.data('mutation($w: ID!, $a: ID!, $b: ID!) { relateTasks(workspaceId: $w, taskId: $a, relatedTaskId: $b, kind: blocks) { id } }', vars({ a: blocker.id, b: blocked.id }));
+
+    const { updateTasks: priorities } = await ws.owner.data<{ updateTasks: { updatedIds: string[]; failed: unknown[] } }>(BULK, vars({ ids: [a.id, b.id], input: { priority: 'urgent' } }));
+    expect(priorities).toEqual({ updatedIds: [a.id, b.id], failed: [] });
+    for (const id of [a.id, b.id]) expect((await ws.owner.data<{ task: { priority: string } }>(PRIORITY, vars({ t: id }))).task.priority).toBe('urgent');
+
+    // Done needs the blocker finished: that task is reported, the other still changes.
+    const statuses = (await ws.owner.data<{ statuses: { id: string; category: string }[] }>('query($w: ID!, $s: ID!) { statuses(workspaceId: $w, spaceId: $s) { id category } }', vars({ s: ws.spaceId }))).statuses;
+    const done = statuses.find((status) => status.category === 'done')!;
+    const { updateTasks: finishing } = await ws.owner.data<{ updateTasks: { updatedIds: string[]; failed: { taskId: string; message: string }[] } }>(BULK, vars({ ids: [blocked.id, a.id], input: { statusId: done.id } }));
+    expect(finishing.updatedIds).toEqual([a.id]);
+    expect(finishing.failed).toEqual([{ taskId: blocked.id, message: expect.stringMatching(/Blocked by #/) }]);
+    expect((await ws.owner.data<{ task: { status: { category: string } } }>(PRIORITY, vars({ t: blocked.id }))).task.status.category).not.toBe('done');
+
+    // Another workspace's task is not found here, and nothing else is refused because of it.
+    const other = await createWorkspace('Bulk stranger');
+    const { createTask: foreign } = await other.owner.data<{ createTask: { id: string } }>('mutation($w: ID!, $l: ID!) { createTask(workspaceId: $w, listId: $l, input: { title: "Not yours" }) { id } }', { w: other.workspaceId, l: other.listId });
+    const { updateTasks: mixed } = await ws.owner.data<{ updateTasks: { updatedIds: string[]; failed: { taskId: string }[] } }>(BULK, vars({ ids: [foreign.id, b.id], input: { priority: 'low' } }));
+    expect(mixed.updatedIds).toEqual([b.id]);
+    expect(mixed.failed.map((failure) => failure.taskId)).toEqual([foreign.id]);
+    expect((await other.owner.data<{ task: { priority: string } }>(PRIORITY, { w: other.workspaceId, t: foreign.id })).task.priority).toBe('none');
+
+    // Bulk edits of the same tasks at the same time, in opposite orders, both go through.
+    const many = [a, b, blocker];
+    for (let round = 0; round < 5; round++) {
+      const [up, down] = await Promise.all([
+        ws.owner.data<{ updateTasks: { updatedIds: string[] } }>(BULK, vars({ ids: many.map((t) => t.id), input: { priority: 'high' } })),
+        member.data<{ updateTasks: { updatedIds: string[] } }>(BULK, vars({ ids: many.map((t) => t.id).reverse(), input: { priority: 'normal' } })),
+      ]);
+      expect(up.updateTasks.updatedIds).toHaveLength(3);
+      expect(down.updateTasks.updatedIds).toHaveLength(3);
+    }
+
+    // Ids are checked before anything runs, and the change needs a field.
+    expect((await ws.owner.error(BULK, vars({ ids: ['not-an-id'], input: { priority: 'low' } }))).message).toMatch(/valid ids/);
+    expect((await ws.owner.error(BULK, vars({ ids: [a.id], input: {} }))).message).toMatch(/status, priority or assignee/);
+  });
+
+  it('limits how many bulk edits a user sends a minute, apart from single edits', async () => {
+    const BULK = 'mutation($w: ID!, $ids: [ID!]!, $input: BulkUpdateTasksInput!) { updateTasks(workspaceId: $w, taskIds: $ids, input: $input) { updatedIds } }';
+    const task = await create({ title: 'Bulk limit' });
+    const sender = await TestUser.signUp('Bulk sender');
+    await addMember(ws, sender, 'Member');
+    // 20 a minute with the default RATE_LIMIT_PER_MINUTE (120).
+    const results = [];
+    for (let i = 0; i < 21; i++) results.push(await sender.gql(BULK, vars({ ids: [task.id], input: { priority: i % 2 ? 'low' : 'high' } })));
+    expect(results.slice(0, 20).every((result) => !result.errors)).toBe(true);
+    expect(results[20]?.errors?.[0]?.extensions?.code).toBe('TOO_MANY_REQUESTS');
+    // A single edit counts against the normal limit, not this one.
+    await sender.data('mutation($w: ID!, $t: ID!) { updateTask(workspaceId: $w, taskId: $t, input: { priority: urgent }) { id } }', vars({ t: task.id }));
+  });
+
   it('creates a task straight in a space, adding a "Tasks" list only when the space has none', async () => {
     const createInSpace = `mutation($w: ID!, $s: ID!, $input: CreateTaskInput!) { createTaskInSpace(workspaceId: $w, spaceId: $s, input: $input) { id listId status { name } } }`;
     const listsIn = async (spaceId: string) =>

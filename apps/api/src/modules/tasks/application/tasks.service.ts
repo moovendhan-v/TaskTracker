@@ -1,8 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import {
+  BULK_TASK_LIMIT,
   isClosedCategory,
   PLANNING_VIEW_LIMIT,
   wouldCreateBlockCycle,
+  type BulkUpdateTasksRequest,
+  type BulkUpdateTasksResponse,
   type CreateTaskRequest,
   type Paginated,
   type SpaceScopedPermission,
@@ -15,6 +18,7 @@ import {
 } from '@taskflow/shared-types';
 import { SpaceGuard } from '../../../core/access/space-guard.js';
 import { Cached } from '../../../core/cache/cached.decorator.js';
+import { UnitOfWork } from '../../../core/database/unit-of-work.port.js';
 import { DomainError } from '../../../core/domain/domain-error.js';
 import { found } from '../../../core/domain/found.js';
 import { domainEvent, type ChangeKind } from '../../../core/events/domain-event.js';
@@ -52,6 +56,7 @@ export class TasksService {
     private readonly statusesService: StatusesService,
     private readonly customFieldsService: CustomFieldsService,
     private readonly eventBus: EventBus,
+    private readonly unitOfWork: UnitOfWork,
   ) {}
 
   /** A position and ID remain usable even if the boundary task has been deleted. */
@@ -167,6 +172,45 @@ export class TasksService {
   }
 
   async update(actor: Actor, access: WorkspaceAccess, taskId: string, request: UpdateTaskRequest): Promise<TaskResponse> {
+    const { saved, statuses } = await this.applyUpdate(actor, access, taskId, request);
+    return this.respondOne(access.workspaceId, saved, statuses);
+  }
+
+  /**
+   * The same change to several tasks, in one transaction. Each task goes through the same checks as
+   * `update` (its space's permissions, the blocked-task guard, activity, automations) inside its own
+   * savepoint: one that can't change is reported with the reason and the others still change.
+   * Answers with ids, not tasks; callers refetch what they show.
+   */
+  async updateMany(actor: Actor, access: WorkspaceAccess, request: BulkUpdateTasksRequest): Promise<BulkUpdateTasksResponse> {
+    const taskIds = [...new Set(request.taskIds)];
+    if (taskIds.length === 0) throw DomainError.invalid('Choose at least one task');
+    if (taskIds.length > BULK_TASK_LIMIT) throw DomainError.invalid(`Change at most ${BULK_TASK_LIMIT} tasks at once`);
+    const change: UpdateTaskRequest = {
+      ...(request.statusId !== undefined ? { statusId: request.statusId } : {}),
+      ...(request.priority !== undefined ? { priority: request.priority } : {}),
+      ...(request.assigneeId !== undefined ? { assigneeId: request.assigneeId } : {}),
+    };
+    if (Object.keys(change).length === 0) throw DomainError.invalid('Choose a status, priority or assignee to change');
+
+    // Lock every task first, in a fixed order, so two bulk edits of overlapping tasks can't deadlock.
+    await this.tasks.lockForUpdate(access.workspaceId, taskIds);
+    const result: BulkUpdateTasksResponse = { updatedIds: [], failed: [] };
+    for (const taskId of taskIds) {
+      try {
+        await this.unitOfWork.savepoint(() => this.applyUpdate(actor, access, taskId, change));
+        result.updatedIds.push(taskId);
+      } catch (error) {
+        // Only messages written for people (DomainError) go back; anything else is rethrown.
+        if (!(error instanceof DomainError)) throw error;
+        result.failed.push({ taskId, message: error.message });
+      }
+    }
+    return result;
+  }
+
+  /** Applies a change to one task: checks, write, activity, watchers and events. */
+  private async applyUpdate(actor: Actor, access: WorkspaceAccess, taskId: string, request: UpdateTaskRequest): Promise<{ saved: Task; statuses: TaskContext['statuses'] }> {
     const { workspaceId } = access;
     const before = await this.getInWorkspace(workspaceId, taskId);
     const task: Task = { ...before };
@@ -229,7 +273,7 @@ export class TasksService {
     const newAssignees = taskAssignees(saved).filter((id) => !previous.has(id));
     if (newAssignees.length > 0) await this.watchers.add(workspaceId, taskId, newAssignees);
     await this.publish('updated', actor, saved, { previousAssigneeId: before.assigneeId, changes, spaceId: list.spaceId, statusCategory });
-    return this.respondOne(workspaceId, saved, statuses);
+    return { saved, statuses };
   }
 
   /**

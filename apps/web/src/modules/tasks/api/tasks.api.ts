@@ -1,4 +1,4 @@
-import type { CreateTaskRequest, ResourceQuery, TaskRelationKind, UpdateTaskRequest } from '@taskflow/shared-types';
+import type { BulkUpdateTasksRequest, CreateTaskRequest, ResourceQuery, TaskRelationKind, UpdateTaskRequest } from '@taskflow/shared-types';
 import {
   RelocateTaskDocument,
   CreateTaskDocument,
@@ -16,6 +16,7 @@ import {
   TaskWatchersDocument,
   UnrelateTasksDocument,
   UpdateTaskDocument,
+  UpdateTasksDocument,
   WatchTaskDocument,
   type ResourceQueryInput,
 } from '@taskflow/sdk';
@@ -49,6 +50,9 @@ export const tasksApi = {
     (await graphql(CreateTaskInSpaceDocument, { workspaceId, spaceId, input })).createTaskInSpace,
   update: async (workspaceId: string, taskId: string, input: UpdateTaskRequest) =>
     (await graphql(UpdateTaskDocument, { workspaceId, taskId, input })).updateTask,
+  /** The same status, priority or assignee for several tasks, in one request. */
+  updateMany: async (workspaceId: string, { taskIds, ...input }: BulkUpdateTasksRequest) =>
+    (await graphql(UpdateTasksDocument, { workspaceId, taskIds, input })).updateTasks,
   remove: async (workspaceId: string, taskId: string) => (await graphql(DeleteTaskDocument, { workspaceId, taskId })).deleteTask,
   watch: async (workspaceId: string, taskId: string, watching: boolean) => (await graphql(WatchTaskDocument, { workspaceId, taskId, watching })).watchTask,
   relate: async (workspaceId: string, taskId: string, relatedTaskId: string, kind: TaskRelationKind) =>

@@ -52,5 +52,12 @@ export abstract class TaskRepository {
    * no read-back first, as `save` does. Returns `after` with its new `updatedAt`.
    */
   abstract saveChanges(before: Task, after: Task): Promise<Task>;
+
+  /**
+   * Locks these tasks for the rest of the transaction, in id order, before a change to several of
+   * them: two such changes then lock in the same order and can't deadlock. Ids not in the workspace
+   * are skipped.
+   */
+  abstract lockForUpdate(workspaceId: string, taskIds: readonly string[]): Promise<void>;
   abstract delete(workspaceId: string, taskId: string): Promise<void>;
 }

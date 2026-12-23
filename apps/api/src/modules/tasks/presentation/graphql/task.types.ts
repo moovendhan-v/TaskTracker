@@ -7,6 +7,8 @@ import {
   TASK_PRIORITIES,
   TASK_TITLE_MAX,
   TASK_TYPES,
+  type BulkUpdateTasksRequest,
+  type BulkUpdateTasksResponse,
   type CreateTaskRequest,
   type CustomFieldValues,
   type TaskActivityResponse,
@@ -189,4 +191,25 @@ export class UpdateTaskInput implements UpdateTaskRequest {
   @Field(() => CustomFieldValuesScalar, { nullable: true, description: 'Merged into the current values; null clears a field' })
   @IsOmittable()
   customFields?: CustomFieldValues;
+}
+
+@InputType({ description: 'The same change to several tasks (the bulk bar). Only these fields change in bulk.' })
+export class BulkUpdateTasksInput implements Omit<BulkUpdateTasksRequest, 'taskIds'> {
+  @Field(() => ID, { nullable: true }) @IsOmittable() @IsUUID('4') statusId?: string;
+
+  @Field(() => TaskPriorityEnum, { nullable: true }) @IsOmittable() @IsIn(TASK_PRIORITIES) priority?: TaskPriority;
+
+  @Field(() => ID, { nullable: true, description: 'null unassigns' }) @IsClearable() @IsString() @MaxLength(64) assigneeId?: string | null;
+}
+
+@ObjectType()
+export class BulkTaskFailureGql {
+  @Field(() => ID) taskId: string;
+  @Field({ description: 'Why this task was not changed' }) message: string;
+}
+
+@ObjectType({ description: 'Tasks that changed, and the ones that could not, with the reason' })
+export class BulkUpdateTasksGql implements BulkUpdateTasksResponse {
+  @Field(() => [ID]) updatedIds: string[];
+  @Field(() => [BulkTaskFailureGql]) failed: BulkTaskFailureGql[];
 }

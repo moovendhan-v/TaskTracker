@@ -136,6 +136,10 @@ export class InMemoryTaskRepository extends TaskRepository {
     return { ...created };
   }
 
+  async lockForUpdate(_workspaceId: string, _taskIds: readonly string[]): Promise<void> {
+    // Nothing runs concurrently in memory.
+  }
+
   saveChanges(_before: Task, after: Task): Promise<Task> {
     return this.save(after);
   }

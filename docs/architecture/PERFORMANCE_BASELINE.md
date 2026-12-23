@@ -131,8 +131,8 @@ blockers, and the commit.
   ten more statements). Concurrent creates in a workspace ran one at a time: 1,052 of 1,061 lock-wait
   samples were on it, about 2.9 connections waiting on average, and creates took twice as long as
   other writes.
-- **The bulk edit is ten requests in a row.** The web app's bulk bar sends one `updateTask` per task,
-  so 10 tasks take 0.6 s at 10 users and 6 s at 100.
+- **The bulk edit was ten requests in a row.** The web app's bulk bar sent one `updateTask` per task,
+  so 10 tasks took 0.6 s at 10 users and 6 s at 100 (now one request, see below).
 - Not limits: WAL (1–3 KB per write), and `task`'s 12 indexes (71% of updates were HOT; the rest
   change the status or assignees, which are indexed).
 
@@ -163,8 +163,7 @@ three short statements on the other pool, and the list lookup is gone).
 
 ### Next steps (not done)
 
-1. **A server-side bulk edit** (`updateTasks`): one request and one transaction for N tasks instead of
-   N requests. The biggest latency win for the bulk bar; needs API, SDK and web changes.
+1. ~~A server-side bulk edit~~: done, see [Bulk edit](#bulk-edit-december-2026).
 2. **More API processes.** The database has headroom (about 1.2 of 4 cores at the write ceiling), so
    two or more API replicas behind the load balancer should raise write throughput close to linearly
    until the pools or Postgres become the limit. Measure with `DATABASE_POOL_MAX` per replica.
@@ -175,3 +174,25 @@ three short statements on the other pool, and the list lookup is gone).
 
 How to repeat: as in [infra/observability/README.md#load-tests](../../infra/observability/README.md#load-tests),
 with `--mix write`.
+
+## Bulk edit (December 2026)
+
+The bulk bar now sends one `updateTasks` request (up to 100 tasks) instead of one `updateTask` per
+task. The API runs it in one transaction: it locks the tasks in id order first (so two bulk edits of
+overlapping tasks can't deadlock), then applies the change to each task in its own savepoint with the
+same checks as a single edit. A task that can't change is reported with the reason and the others still
+change; the bulk bar shows the count and keeps those tasks selected.
+A bulk edit has its own per-user limit, as it does the work of many single edits: a sixth of
+`RATE_LIMIT_PER_MINUTE`, at least 20 a minute (so at most 2,000 tasks a minute by default).
+
+Same stack as [Writes](#writes-december-2026); `load.mjs --mix bulk` runs both ways of editing 10
+random tasks, side by side (closed model, 30 s per stage):
+
+| 10 tasks | 10 users | 50 users | 100 users |
+| --- | --- | --- | --- |
+| Ten `updateTask` calls, p50 / p95 (ms) | 536 / 828 | 3,138 / 3,870 | 6,442 / 7,188 |
+| One `updateTasks`, p50 / p95 (ms) | 260 / 559 | 569 / 931 | 936 / 1,459 |
+
+Under load most of the old cost was queueing: each of the ten requests waited its turn again. The
+first run without the up-front lock had 5 deadlocks in about 1,000 bulk requests (random overlapping
+tasks); with it, none.

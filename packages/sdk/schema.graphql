@@ -586,6 +586,28 @@ input BugStepInput {
   text: String!
 }
 
+type BulkTaskFailureGql {
+  """Why this task was not changed"""
+  message: String!
+  taskId: ID!
+}
+
+"""Tasks that changed, and the ones that could not, with the reason"""
+type BulkUpdateTasksGql {
+  failed: [BulkTaskFailureGql!]!
+  updatedIds: [ID!]!
+}
+
+"""
+The same change to several tasks (the bulk bar). Only these fields change in bulk.
+"""
+input BulkUpdateTasksInput {
+  """null unassigns"""
+  assigneeId: ID
+  priority: TaskPriority
+  statusId: ID
+}
+
 """
 Connect to `url` with `token` (valid for 10 minutes, for this one call)
 """
@@ -2542,6 +2564,11 @@ type Mutation {
   updateSprint(input: UpdateSprintInput!, sprintId: ID!, workspaceId: ID!): Sprint!
   updateStatus(input: UpdateTaskStatusInput!, statusId: ID!, workspaceId: ID!): TaskStatus!
   updateTask(input: UpdateTaskInput!, taskId: ID!, workspaceId: ID!): Task!
+
+  """
+  The same status, priority or assignee for up to 100 tasks, in one request. Each task is checked as in updateTask; ones that cannot change are listed with the reason and the others still change.
+  """
+  updateTasks(input: BulkUpdateTasksInput!, taskIds: [ID!]!, workspaceId: ID!): BulkUpdateTasksGql!
 
   """Your own entries need time.log; anyone else's need time.manage"""
   updateTimeEntry(entryId: ID!, input: UpdateTimeEntryInput!, workspaceId: ID!): TimeEntry!

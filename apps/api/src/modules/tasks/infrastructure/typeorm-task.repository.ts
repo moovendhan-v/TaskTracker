@@ -235,6 +235,16 @@ export class TypeOrmTaskRepository extends TaskRepository {
     return this.repository.save(this.repository.create(task));
   }
 
+  async lockForUpdate(workspaceId: string, taskIds: readonly string[]): Promise<void> {
+    if (taskIds.length === 0) return;
+    // NO KEY UPDATE is the lock an UPDATE takes: comments and activity that reference a task can
+    // still be added meanwhile.
+    await this.transactional.manager.query(
+      'SELECT id FROM task WHERE workspace_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR NO KEY UPDATE',
+      [workspaceId, [...taskIds]],
+    );
+  }
+
   async saveChanges(before: Task, after: Task): Promise<Task> {
     const patch = changedFields(before, after);
     if (Object.keys(patch).length === 0) return after;

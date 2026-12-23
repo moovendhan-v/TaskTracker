@@ -13,7 +13,8 @@
 //   --stages     concurrent virtual users per stage, default 10,50
 //   --duration   seconds per stage, default 30
 //   --mix        read (reads only), mixed (reads, edits and bulk edits) or write (writes only:
-//                creates, edits, status changes, assignments, comments, time and bulk edits), default mixed
+//                creates, edits, status changes, assignments, comments, time and bulk edits) or bulk
+//                (the 10-task bulk edit as one updateTasks request and as ten updateTask calls), default mixed
 //   --captcha    CAPTCHA token for sign-in, default Cloudflare's test token (pairs with the test secret)
 //   --out        write the JSON report here as well as to stdout
 //
@@ -72,6 +73,7 @@ const WINDOW = `query($w: ID!, $l: ID!, $q: ResourceQueryInput!, $id: ID, $p: Fl
 const DETAIL = `query($w: ID!, $t: ID!) { task(workspaceId: $w, taskId: $t) { ${TASK} description } }`;
 const UPDATE = 'mutation($w: ID!, $t: ID!, $input: UpdateTaskInput!) { updateTask(workspaceId: $w, taskId: $t, input: $input) { id priority } }';
 const CREATE = `mutation($w: ID!, $l: ID!, $input: CreateTaskInput!) { createTask(workspaceId: $w, listId: $l, input: $input) { ${TASK} } }`;
+const BULK = 'mutation($w: ID!, $ids: [ID!]!, $input: BulkUpdateTasksInput!) { updateTasks(workspaceId: $w, taskIds: $ids, input: $input) { updatedIds failed { taskId } } }';
 const COMMENT = 'mutation($w: ID!, $t: ID!, $input: CommentInput!) { createComment(workspaceId: $w, taskId: $t, input: $input) { id } }';
 const LOG_TIME = 'mutation($w: ID!, $input: LogTimeInput!) { logTime(workspaceId: $w, input: $input) { id } }';
 const ORDER = [{ field: 'position', direction: 'asc' }];
@@ -108,8 +110,10 @@ function scenarios(ctx) {
   };
   const write = {
     update: (s) => gql(s, UPDATE, { w: ctx.workspaceId, t: task(), input: { priority: pick(PRIORITIES) } }),
-    // The bulk bar today: one updateTask per selected task, one after another.
-    bulk_update_10: async (s) => {
+    // The bulk bar: one updateTasks request for the selected tasks.
+    bulk_update_10: (s) => gql(s, BULK, { w: ctx.workspaceId, ids: Array.from({ length: 10 }, task), input: { priority: pick(PRIORITIES) } }),
+    // How the bulk bar worked before updateTasks: one updateTask per task, one after another.
+    bulk_update_10_one_by_one: async (s) => {
       const priority = pick(PRIORITIES);
       for (let i = 0; i < 10; i++) await gql(s, UPDATE, { w: ctx.workspaceId, t: task(), input: { priority } });
     },
@@ -130,7 +134,9 @@ function scenarios(ctx) {
       return gql(s, LOG_TIME, { w: ctx.workspaceId, input: { taskId: task(), startedAt: new Date(end - 1_800_000).toISOString(), endedAt: new Date(end).toISOString() } });
     },
   });
-  const weights = mix === 'write'
+  const weights = mix === 'bulk'
+    ? { bulk_update_10: 1, bulk_update_10_one_by_one: 1 }
+    : mix === 'write'
     ? { create: 25, update: 20, change_status: 15, assign: 10, comment: 15, log_time: 10, bulk_update_10: 5 }
     : { first_page: 25, deep_page: 10, cursor_walk: 10, filtered: 10, text_search: 10, my_tasks: 10, detail: 15 };
   if (mix === 'mixed') Object.assign(weights, { update: 8, bulk_update_10: 2 });
