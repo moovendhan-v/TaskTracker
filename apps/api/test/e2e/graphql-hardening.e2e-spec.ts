@@ -20,6 +20,27 @@ describe('GraphQL hardening', () => {
     expect(result.code).toBe('QUERY_TOO_COMPLEX');
   });
 
+  it('accepts the queries of one screen merged into one operation, each field within its own budget', async () => {
+    // What the web client sends for a task panel: several root fields, each a normal query on its own.
+    const merged = `query($w: ID!, $l: ID!) {
+      searchTasks(workspaceId: $w, listId: $l, query: { pageSize: 100 }) { total items { id title } }
+      lists(workspaceId: $w) { id name }
+      members(workspaceId: $w) { userId name }
+      spaces(workspaceId: $w) { id name }
+      workspace(workspaceId: $w) { id name }
+      me { id }
+    }`;
+    const result = await ws.owner.gql(merged, { w: ws.workspaceId, l: ws.listId });
+    expect(result.errors ?? []).toEqual([]);
+  });
+
+  it('caps the root fields in one operation', async () => {
+    const fields = Array.from({ length: 17 }, (_, i) => `m${i}: me { id }`).join(' ');
+    const result = await ws.owner.error(`query { ${fields} }`);
+    expect(result.code).toBe('QUERY_TOO_COMPLEX');
+    expect(result.message).toMatch(/root fields/);
+  });
+
   it('allows a normal page within the cost budget', async () => {
     const { searchTasks } = await ws.owner.data<{ searchTasks: { total: number } }>(
       'query($w: ID!, $l: ID!) { searchTasks(workspaceId: $w, listId: $l, query: { pageSize: 100 }) { total items { id title } } }',

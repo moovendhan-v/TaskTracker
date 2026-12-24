@@ -5,4 +5,5 @@ import { createGraphQLClient } from '@taskflow/sdk';
  * operation from @taskflow/sdk, sent to the same origin (`/api/graphql`): the
  * Vite dev proxy or nginx forwards it to the API.
  */
-export const graphql = createGraphQLClient();
+/** Queries issued together (a screen's components mounting) go as one request: see the SDK's graphql-batch. */
+export const graphql = createGraphQLClient({ batch: true });

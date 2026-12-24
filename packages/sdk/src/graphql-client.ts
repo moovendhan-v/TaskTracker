@@ -1,4 +1,5 @@
 import type { TypedDocumentString } from './generated/graphql.js';
+import { createBatcher, type RawResponse } from './graphql-batch.js';
 import type { GraphQLFormattedError } from './graphql-error.js';
 
 export interface GraphQLClientOptions {
@@ -6,6 +7,11 @@ export interface GraphQLClientOptions {
   baseUrl?: string;
   /** Called when the server answers UNAUTHENTICATED, e.g. to send the user to sign in. */
   onUnauthenticated?: () => void;
+  /**
+   * Merge queries issued within a few milliseconds of each other into one request (see
+   * graphql-batch.ts): a screen that mounts many components makes one request, not one each.
+   */
+  batch?: boolean;
 }
 
 export interface RequestOptions {
@@ -57,30 +63,41 @@ const OPERATION_NAME = /^\s*(?:query|mutation|subscription)\s+(\w+)/;
 export function createGraphQLClient(options: GraphQLClientOptions = {}) {
   const endpoint = `${options.baseUrl ?? ''}/api/graphql`;
 
+  async function send(body: { query: string; variables: unknown; operationName?: string }, signal?: AbortSignal): Promise<RawResponse> {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/graphql-response+json, application/json' },
+      body: JSON.stringify(body),
+      signal,
+    });
+    const parsed = (await response.json().catch(() => ({}))) as { data?: Record<string, unknown> | null; errors?: GraphQLFormattedError[] };
+    return { status: response.status, data: parsed.data ?? null, errors: parsed.errors ?? [] };
+  }
+  // A merged request serves several callers, so one caller's signal can't cancel it.
+  const batched = options.batch ? createBatcher((body) => send(body)) : null;
+
   return async function graphql<TResult, TVariables>(
     document: TypedDocumentString<TResult, TVariables>,
     variables: TVariables,
     requestOptions: RequestOptions = {},
   ): Promise<TResult> {
     const query = document.toString();
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/graphql-response+json, application/json' },
-      body: JSON.stringify({ query, variables, operationName: OPERATION_NAME.exec(query)?.[1] }),
-      signal: requestOptions.signal,
-    });
-    const body = (await response.json().catch(() => ({}))) as { data?: TResult | null; errors?: GraphQLFormattedError[] };
+    const vars = (variables ?? {}) as Record<string, unknown>;
+    const response =
+      (batched && !requestOptions.signal?.aborted ? batched(query, vars) : null) ??
+      send({ query, variables: vars, operationName: OPERATION_NAME.exec(query)?.[1] }, requestOptions.signal);
+    const { status, data, errors } = await response;
 
-    if (body.errors?.length) {
-      const error = new GraphQLRequestError(body.errors, response.status);
+    if (errors.length) {
+      const error = new GraphQLRequestError(errors, status);
       if (error.code === 'UNAUTHENTICATED') options.onUnauthenticated?.();
       throw error;
     }
-    if (!response.ok || body.data == null) {
-      throw new GraphQLRequestError([{ message: `Request failed with status ${response.status}` }], response.status);
+    if (status < 200 || status >= 300 || data == null) {
+      throw new GraphQLRequestError([{ message: `Request failed with status ${status}` }], status);
     }
-    return body.data;
+    return data as TResult;
   };
 }
 
