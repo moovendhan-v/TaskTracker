@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import cluster from 'node:cluster';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -9,10 +10,11 @@ import { applyBodyParsers } from './bootstrap/body-parsers.bootstrap.js';
 import { mountWebhookParsers } from './bootstrap/webhook-routes.bootstrap.js';
 import { monitorRequests } from './bootstrap/performance.bootstrap.js';
 import { applySecurity } from './bootstrap/security.bootstrap.js';
+import { runPrimary, workerCount } from './bootstrap/cluster.js';
 import { applyValidation } from './bootstrap/validation.bootstrap.js';
 import { rejectStrayUpgrades } from './bootstrap/websocket.bootstrap.js';
 import { ENV } from './config/config.module.js';
-import type { Env } from './config/env.schema.js';
+import { loadEnv, type Env } from './config/env.schema.js';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -35,4 +37,13 @@ async function bootstrap(): Promise<void> {
   Logger.log(`TaskFlow API listening on port ${env.PORT}`, 'Bootstrap');
 }
 
-void bootstrap();
+// API_WORKERS above 1: this process becomes the cluster's primary and forks the API processes
+// (which run bootstrap and share PORT). Otherwise it is the API, exactly as with one process.
+if (cluster.isPrimary) {
+  const env = loadEnv();
+  const workers = workerCount(env.API_WORKERS);
+  if (workers > 1) runPrimary(env, workers);
+  else void bootstrap();
+} else {
+  void bootstrap();
+}

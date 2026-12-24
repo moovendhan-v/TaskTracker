@@ -23,6 +23,8 @@ x-api-env: &api-env
   METRICS_HOST: 0.0.0.0
   METRICS_TOKEN: ${METRICS_TOKEN:-}
   DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+  # API processes in the container (needs REDIS_URL above 1; `auto` = one per core, at most 8).
+  API_WORKERS: ${API_WORKERS:-1}
   # GraphQL operations per minute per user; raise only on an isolated load-test stack.
   RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
   # Runtime role: data only, subject to row-level security.

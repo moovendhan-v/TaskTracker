@@ -70,6 +70,20 @@ docker compose pull      # fetch new images (database migrations run automatical
 docker compose up -d
 ```
 
+## More API processes
+
+The API runs as one Node process by default, which uses one CPU core. On a host with more cores, set
+`API_WORKERS` in `.env` to run several, sharing the port: a number, or `auto` for one per core (at
+most 8). The stack's Redis keeps their cache and rate limits shared.
+
+Each process opens up to `DATABASE_POOL_MAX` + 5 database connections, so keep `API_WORKERS` ×
+(`DATABASE_POOL_MAX` + 5) below Postgres' `max_connections` (100 by default). More processes help
+while the API is the busy part. Once Postgres is using the cores it has, add cores there instead. In
+the load test, a second process on two dedicated cores gave about 20% more writes per second (see
+[the performance baseline](../../docs/architecture/PERFORMANCE_BASELINE.md#more-api-processes-december-2026)).
+
+With `METRICS_PORT` set, the first process serves every process's metrics, summed.
+
 ## Notes
 
 - The web image bakes Cloudflare Turnstile **test** keys by default (the CAPTCHA always passes).

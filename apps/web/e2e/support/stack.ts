@@ -72,6 +72,8 @@ export function apiEnv(): NodeJS.ProcessEnv {
     AI_FAKE_BASE_URL: 'fake://',
     AI_FAKE_MODELS: 'fake-small,fake-large',
     AI_FAKE_LABEL: 'Fake AI',
+    // E2E_API_WORKERS=2 runs the journey against several API processes (with the shared Redis they need).
+    ...(process.env['E2E_API_WORKERS'] ? { API_WORKERS: process.env['E2E_API_WORKERS'], REDIS_URL: process.env['E2E_REDIS_URL'] ?? 'redis://localhost:56379/0' } : {}),
     STORAGE_DRIVER: 'local',
     STORAGE_LOCAL_DIR: join(tmpdir(), 'taskflow-web-e2e-uploads'),
   };

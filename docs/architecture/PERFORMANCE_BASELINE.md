@@ -164,9 +164,7 @@ three short statements on the other pool, and the list lookup is gone).
 ### Next steps (not done)
 
 1. ~~A server-side bulk edit~~: done, see [Bulk edit](#bulk-edit-december-2026).
-2. **More API processes.** The database has headroom (about 1.2 of 4 cores at the write ceiling), so
-   two or more API replicas behind the load balancer should raise write throughput close to linearly
-   until the pools or Postgres become the limit. Measure with `DATABASE_POOL_MAX` per replica.
+2. ~~More API processes~~: done, see [More API processes](#more-api-processes-december-2026).
 3. **Fewer round trips per write.** Candidates: the per-request session lookup (Better Auth's cookie
    cache; a security trade-off, revocation would lag by its lifetime), statuses and automation rules
    read on every write (cacheable with invalidation), and the three lookups that build a task's answer
@@ -196,3 +194,29 @@ random tasks, side by side (closed model, 30 s per stage):
 Under load most of the old cost was queueing: each of the ten requests waited its turn again. The
 first run without the up-front lock had 5 deadlocks in about 1,000 bulk requests (random overlapping
 tasks); with it, none.
+
+## More API processes (December 2026)
+
+`API_WORKERS` (default 1, or `auto` for one per core, at most 8) runs that many API processes on one
+host, sharing the port through Node's cluster module. The first process starts no app of its own:
+it forks the workers, replaces one that exits, passes a shutdown signal on to all of them, and, with
+`METRICS_PORT`, serves their metrics summed. Everything that must agree across processes already
+goes through Postgres or Redis (cache, rate limits, live editing relay, background jobs with locks),
+so more than one needs `REDIS_URL`. The first-run setup token is the same in every process.
+
+Measured with the write mix, 100k tasks, 100 virtual users, Redis on:
+
+| Setup | Writes/s | API CPU | Postgres CPU |
+| --- | --- | --- | --- |
+| All on one 4-core machine, 1 process | 156 | 89% | 138% |
+| All on one 4-core machine, 4 processes | 144 | 166% | 150% |
+| API on 2 cores of its own, 1 process | 185 | 101% | 137% |
+| API on 2 cores of its own, 2 processes | 220 (+19%) | 150% | 166% |
+
+- With everything sharing one machine, more processes don't help: the machine was 98% busy (API,
+  Postgres, Docker's port proxy, the load generator), so they only take CPU from Postgres.
+- Given its own cores (cores 0–1 for the API; Postgres, Redis and the load generator on 2–3, without
+  Docker's port proxy in between), one process tops out at one core (101%). A second process gave 19%
+  more writes per second (22% at 50 users), until Postgres' two cores were full (about 190% of 200%).
+- So: more API processes pay off when the API has cores to spare and Postgres has headroom; on a
+  machine where Postgres shares the cores, it is the next limit.

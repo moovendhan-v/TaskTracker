@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
 import { Registry } from 'prom-client';
 
 /**
@@ -36,4 +38,15 @@ export function currentTelemetry(): RequestTelemetry | undefined {
 /** `value` if it is one of `allowed`, else `fallback`, so a label can never take an unexpected value. */
 export function boundedLabel<T extends string>(value: string | undefined, allowed: ReadonlySet<string>, fallback: T): string {
   return value !== undefined && allowed.has(value) ? value : fallback;
+}
+
+function digest(value: string): Buffer {
+  return createHash('sha256').update(value).digest();
+}
+
+/** Whether a scrape may read metrics: constant time, and hashed first so the token's length isn't observable either. */
+export function metricsAuthorized(request: Pick<IncomingMessage, 'headers'>, token: string | undefined): boolean {
+  if (token === undefined) return true;
+  const header = request.headers.authorization ?? '';
+  return header.startsWith('Bearer ') && timingSafeEqual(digest(header.slice(7)), digest(token));
 }
