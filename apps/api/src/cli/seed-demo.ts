@@ -14,6 +14,8 @@ import { randomUUID } from 'node:crypto';
 import { TransactionalManager } from '../core/database/transactional-manager.js';
 import { UnitOfWork } from '../core/database/unit-of-work.port.js';
 import type { Actor, SessionUser, WorkspaceAccess } from '../core/http/types/authenticated-request.js';
+import { BugsService } from '../modules/bugs/application/bugs.service.js';
+import { ChatService } from '../modules/chat/application/chat.service.js';
 import { CustomFieldsService } from '../modules/custom-fields/application/custom-fields.service.js';
 import { CommentsService } from '../modules/comments/application/comments.service.js';
 import { DocumentsService } from '../modules/documents/application/documents.service.js';
@@ -288,6 +290,75 @@ async function seed(app: INestApplicationContext): Promise<void> {
       endDate: nextWeekday(21),
       reason: 'Family visit',
     });
+
+    // Each person acts in their own data scope, as they would in the app.
+    const as = async <T>(user: SessionUser, work: (actor: Actor, userAccess: WorkspaceAccess) => Promise<T>): Promise<T> =>
+      app.get(UnitOfWork).runInScope({ kind: 'workspace', workspaceId, userId: user.id }, async () => work(actorOf(user), await resolveAccess(app, user, workspaceId)));
+
+    // Chat: a company channel and a project channel with a short conversation.
+    const chat = app.get(ChatService);
+    const general = await chat.createChannel(ownerActor, access, { name: 'general', topic: 'Company news and questions', kind: 'public' });
+    const launch = await chat.createChannel(ownerActor, access, { name: 'portal-launch', topic: 'Client portal: build, QA and go-live', kind: 'public' });
+    for (const user of [admin, member, engineer]) {
+      await as(user, async (actor, userAccess) => {
+        await chat.join(actor, userAccess, general.id);
+        await chat.join(actor, userAccess, launch.id);
+      });
+    }
+    const say = (user: SessionUser, channelId: string, body: string) => as(user, (actor, userAccess) => chat.send(actor, userAccess, { channelId, body }));
+    await say(owner, general.id, 'Welcome to Northwind Studio! The team handbook is in Docs, and planning happens in each project.');
+    await say(admin, general.id, 'Sprint 12 review is on Friday at 3 pm. Bring one thing you would change about onboarding.');
+    await say(owner, launch.id, 'Harbor Health wants the beta before the end of the month. Where are we on the mobile sign-in issue?');
+    await say(engineer, launch.id, 'Reproduced it on iOS: the refresh token expires while the app is in the background. Fix is in review today.');
+    await say(admin, launch.id, 'Nice. I will move the cutover rehearsal to Thursday so QA has a day with the fix.');
+    await say(member, launch.id, 'The new invoice screens are ready for a look. I left notes on the edge cases in the task.');
+    await say(owner, launch.id, 'Thanks all. If the fix lands by Wednesday we keep the date.');
+
+    // Bug reports in the client project, as testers file them.
+    const bugsService = app.get(BugsService);
+    const report = (user: SessionUser, bug: Parameters<BugsService['report']>[2]) => as(user, (actor, userAccess) => bugsService.report(actor, userAccess, bug));
+    await report(member, {
+      spaceId: portal.id,
+      title: 'Checkout fails when I place my order',
+      kind: 'bug',
+      severity: 'P1',
+      environment: 'staging',
+      expected: 'The order is placed and I see the confirmation page.',
+      actual: 'The page shows "Something went wrong" and no order is created.',
+      steps: ['Add two items to the cart', 'Open checkout and pay with a saved card', 'Press Place order'],
+    });
+    await report(engineer, {
+      spaceId: portal.id,
+      title: 'Refund fails with a 500 on paid orders',
+      kind: 'bug',
+      severity: 'P0',
+      environment: 'production',
+      expected: 'A refund is issued and the order shows Refunded.',
+      actual: 'The refund request returns a server error.',
+      steps: ['Open a paid order in the admin', 'Press Refund', 'Confirm the full amount'],
+    });
+    await report(admin, {
+      spaceId: portal.id,
+      title: 'Invoice PDF shows the wrong date format',
+      kind: 'bug',
+      severity: 'P3',
+      environment: 'uat',
+      expected: 'Dates follow the client locale (31/12/2026).',
+      actual: 'Dates are always shown as 12/31/2026.',
+    });
+
+    // Business calendar: dated events and the tasks due before them.
+    const event = (title: string, inDays: number, ownerId: string, prerequisites: { taskId: string; days: number }[]) =>
+      documents.create(ownerActor, workspaceId, {
+        title: `Business calendar · ${title}`,
+        content: JSON.stringify({ version: 1, date: daysFromNow(inDays).slice(0, 10), owner: ownerId, prerequisites }),
+      });
+    await event('Client portal beta for Harbor Health', 12, owner.id, [
+      { taskId: portalTasks[2]!.id, days: 5 },
+      { taskId: portalTasks[3]!.id, days: 3 },
+    ]);
+    await event('Cutover rehearsal', 16, admin.id, [{ taskId: portalTasks[4]!.id, days: 2 }]);
+    await event('Annual SOC 2 renewal', 45, owner.id, []);
   });
 
   console.log(`Seeded "Northwind Studio". Sign in as ${Object.values(DEMO_USERS).map((user) => user.email).join(', ')} with SEED_PASSWORD.`);
