@@ -1,17 +1,17 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
-import { createServer, type IncomingMessage, type Server } from 'node:http';
+import cluster from 'node:cluster';
+import { createServer, type Server } from 'node:http';
 import { once } from 'node:events';
 import type { ApolloServerPlugin } from '@apollo/server';
 import { Inject, Injectable, Logger, Module, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { Kind, type OperationDefinitionNode } from 'graphql';
-import { collectDefaultMetrics, Counter, Gauge, Histogram } from 'prom-client';
+import { AggregatorRegistry, collectDefaultMetrics, Counter, Gauge, Histogram } from 'prom-client';
 import type { Pool } from 'pg';
 import type { DataSource, EntitySubscriberInterface } from 'typeorm';
 import { PG_POOL } from '../database/pg-pool.provider.js';
 import { ENV } from '../../config/config.module.js';
 import type { Env } from '../../config/env.schema.js';
-import { boundedLabel, currentTelemetry, LATENCY_BUCKETS, metricsRegistry } from './registry.js';
+import { boundedLabel, currentTelemetry, LATENCY_BUCKETS, metricsAuthorized, metricsRegistry } from './registry.js';
 
 const ERROR_CODES = new Set([
   'BAD_USER_INPUT', 'UNAUTHENTICATED', 'FORBIDDEN', 'NOT_FOUND', 'CONFLICT', 'TOO_MANY_REQUESTS',
@@ -91,16 +91,9 @@ export function rootField(operation: OperationDefinitionNode | null | undefined)
   return fields[0]!.kind === Kind.FIELD ? fields[0]!.name.value : 'other';
 }
 
-function digest(value: string): Buffer {
-  return createHash('sha256').update(value).digest();
-}
 
-/** Constant time, and hashed first so the token's length isn't observable either. */
-export function authorized(request: Pick<IncomingMessage, 'headers'>, token: string | undefined): boolean {
-  if (token === undefined) return true;
-  const header = request.headers.authorization ?? '';
-  return header.startsWith('Bearer ') && timingSafeEqual(digest(header.slice(7)), digest(token));
-}
+/** Made once in a cluster worker, so it answers the primary's metrics requests. */
+let workerAggregator: object | undefined;
 
 @Injectable()
 export class RuntimeMetrics implements OnApplicationBootstrap, OnModuleDestroy {
@@ -149,13 +142,22 @@ export class RuntimeMetrics implements OnApplicationBootstrap, OnModuleDestroy {
     pools.set('auth', this.authPool);
     if (!defaultMetrics) collectDefaultMetrics({ register: metricsRegistry });
     defaultMetrics = true;
+    this.database.subscribers.push(this.subscriber);
+    // In a cluster the primary serves everyone's metrics, summed (see bootstrap/cluster.ts): a worker
+    // answers its requests for this registry instead of opening the port itself.
+    if (cluster.isWorker) {
+      AggregatorRegistry.setRegistries([metricsRegistry]);
+      // prom-client starts answering the primary's requests once a worker has made one of these.
+      workerAggregator ??= new AggregatorRegistry();
+      return;
+    }
     const token = this.env.METRICS_TOKEN;
     this.server = createServer((req, res) => {
       if (req.method !== 'GET' || req.url !== '/metrics') {
         res.writeHead(404).end();
         return;
       }
-      if (!authorized(req, token)) {
+      if (!metricsAuthorized(req, token)) {
         res.writeHead(401, { 'WWW-Authenticate': 'Bearer' }).end();
         return;
       }
@@ -168,15 +170,14 @@ export class RuntimeMetrics implements OnApplicationBootstrap, OnModuleDestroy {
     this.server.on('error', (error) => this.logger.error(`Metrics listener failed: ${error.message}`));
     this.server.listen(this.env.METRICS_PORT, this.env.METRICS_HOST);
     await Promise.race([once(this.server, 'listening'), once(this.server, 'error')]);
-    this.database.subscribers.push(this.subscriber);
   }
 
   async onModuleDestroy(): Promise<void> {
-    if (!this.server) return;
+    if (!this.env.METRICS_PORT) return;
     const index = this.database.subscribers.indexOf(this.subscriber);
     if (index !== -1) this.database.subscribers.splice(index, 1);
     pools.clear();
-    if (this.server.listening) await new Promise<void>((resolve) => this.server!.close(() => resolve()));
+    if (this.server?.listening) await new Promise<void>((resolve) => this.server!.close(() => resolve()));
   }
 }
 

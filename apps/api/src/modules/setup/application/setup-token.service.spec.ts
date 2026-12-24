@@ -43,4 +43,24 @@ describe('SetupTokenService', () => {
   it('verifies as false before any token is revealed', () => {
     expect(new SetupTokenService().verify('anything')).toBe(false);
   });
+
+  describe('with several API processes (CLUSTER_SETUP_TOKEN)', () => {
+    const shared = 'shared-token-from-the-primary-process-0123456789';
+
+    it('accepts the shared token even where this process never showed setup', () => {
+      const service = new SetupTokenService({ CLUSTER_SETUP_TOKEN: shared });
+      expect(service.verify(shared)).toBe(true);
+      expect(service.verify('something-else')).toBe(false);
+    });
+
+    it('logs the shared token when it reveals, so every process prints the same one', () => {
+      expect(revealedToken(new SetupTokenService({ CLUSTER_SETUP_TOKEN: shared }))).toBe(shared);
+    });
+
+    it('rejects the shared token once setup is done here', () => {
+      const service = new SetupTokenService({ CLUSTER_SETUP_TOKEN: shared });
+      service.clear();
+      expect(service.verify(shared)).toBe(false);
+    });
+  });
 });

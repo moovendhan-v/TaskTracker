@@ -78,4 +78,12 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...complete, FILE_SCANNER: 'clamav' })).toThrow(/CLAMAV_HOST is required/);
     expect(loadEnv({ ...complete, FILE_SCANNER: 'clamav', CLAMAV_HOST: 'clamav' })).toMatchObject({ FILE_SCANNER: 'clamav', CLAMAV_HOST: 'clamav', CLAMAV_PORT: 3310 });
   });
+
+  it('runs one API process unless asked, and more only with a shared Redis', () => {
+    expect(loadEnv(base).API_WORKERS).toBe(1);
+    expect(() => loadEnv({ ...base, API_WORKERS: '4' })).toThrow(/API_WORKERS above 1 needs REDIS_URL/);
+    expect(loadEnv({ ...base, API_WORKERS: '4', REDIS_URL: 'redis://redis:6379/0' }).API_WORKERS).toBe(4);
+    expect(loadEnv({ ...base, API_WORKERS: 'auto', REDIS_URL: 'redis://redis:6379/0' }).API_WORKERS).toBe('auto');
+    expect(() => loadEnv({ ...base, API_WORKERS: '0' })).toThrow();
+  });
 });

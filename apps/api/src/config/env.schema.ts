@@ -28,6 +28,14 @@ const envSchema = z.object({
   /** Bearer token Prometheus sends when the listener is reachable from other containers. */
   METRICS_TOKEN: optionalString(z.string().min(32, 'METRICS_TOKEN must be at least 32 characters')),
   PORT: z.coerce.number().int().positive().default(3000),
+  /**
+   * API processes on this host, sharing PORT (Node cluster): a number, or `auto` for one per CPU core
+   * (at most 8). Each process has its own database pools (DATABASE_POOL_MAX + 5), so keep the total
+   * below Postgres' max_connections. More than one needs REDIS_URL, so processes share cache and limits.
+   */
+  API_WORKERS: z.union([z.literal('auto'), z.coerce.number().int().min(1).max(64)]).default(1),
+  /** Set by the cluster's primary process for its workers (one first-run setup token for all). Never set it yourself. */
+  CLUSTER_SETUP_TOKEN: optionalString(z.string().min(32)),
   /** GraphQL operations a user (or, signed out, an IP) may send per minute. Raise only for load tests. */
   /** Connections in the API's database pool. Keep the sum over all API processes below Postgres' max_connections. */
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(200).default(10),
@@ -257,6 +265,11 @@ const envSchema = z.object({
   .refine((env) => env.NODE_ENV !== 'production' || env.REDIS_URL !== undefined, {
     path: ['REDIS_URL'],
     message: 'REDIS_URL is required when NODE_ENV=production',
+  })
+  // Processes caching and rate limiting in their own memory would serve each other's stale data.
+  .refine((env) => env.API_WORKERS === 1 || env.REDIS_URL !== undefined, {
+    path: ['API_WORKERS'],
+    message: 'API_WORKERS above 1 needs REDIS_URL, so the processes share one cache and rate limits',
   });
 
 export type Env = Omit<z.infer<typeof envSchema>, 'PLATFORM_ADMIN_REQUIRE_TWO_STEP'> & { PLATFORM_ADMIN_REQUIRE_TWO_STEP: boolean };

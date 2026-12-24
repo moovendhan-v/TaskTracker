@@ -1,6 +1,7 @@
 import { parse, type OperationDefinitionNode } from 'graphql';
 import { describe, expect, it } from 'vitest';
-import { authorized, rootField } from './runtime-metrics.js';
+import { metricsAuthorized as authorized } from './registry.js';
+import { rootField } from './runtime-metrics.js';
 
 const operation = (source: string) => parse(source).definitions[0] as OperationDefinitionNode;
 
