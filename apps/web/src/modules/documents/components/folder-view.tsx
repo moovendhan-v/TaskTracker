@@ -1,9 +1,10 @@
 import { Link } from '@tanstack/react-router';
-import { FilePlusIcon, FileTextIcon, FolderIcon, FolderPlusIcon } from 'lucide-react';
-import { DOC_TITLE_MAX, type DocKind, type DocumentResponse } from '@taskflow/shared-types';
+import { FilePlusIcon, FileTextIcon, FolderIcon, FolderPlusIcon, WorkflowIcon } from 'lucide-react';
+import { DOC_TITLE_MAX, type DocumentResponse } from '@taskflow/shared-types';
 import { Button } from '@/components/ui/button';
 import { formatLongDate } from '@/lib/dates';
 import { useResettableState } from '@/lib/use-resettable-state';
+import type { NewDocKind } from '../lib/arch';
 import type { DocumentNode } from '../lib/build-tree';
 
 interface FolderViewProps {
@@ -14,7 +15,7 @@ interface FolderViewProps {
   canEdit: boolean;
   canCreate: boolean;
   onRename: (title: string) => void;
-  onAdd: (kind: DocKind) => void;
+  onAdd: (kind: NewDocKind) => void;
 }
 
 /** An open folder: its name (editable) and what's inside, with buttons to add more. */
@@ -39,6 +40,9 @@ export function FolderView({ workspaceId, folder, items, canEdit, canCreate, onR
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => onAdd('folder')}>
               <FolderPlusIcon /> New folder
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => onAdd('diagram')}>
+              <WorkflowIcon /> New diagram
             </Button>
             <Button size="sm" onClick={() => onAdd('page')}>
               <FilePlusIcon /> New page

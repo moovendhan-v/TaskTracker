@@ -1,10 +1,13 @@
+import type { ReactElement } from 'react';
 import Markdown from 'react-markdown';
 import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import { cn } from '@/lib/cn';
 import { remarkTaskMentions, TASK_HREF_PREFIX } from '../lib/remark-task-mentions';
 import { remarkUserMentions, USER_HREF_PREFIX } from '../lib/remark-user-mentions';
+import { isArchLanguage } from '../lib/arch';
 import { parseTaskEmbed, type TaskEmbed } from '../lib/task-embeds';
+import { DocArchDiagram } from './arch-diagram';
 import { TaskChip, TaskEmbedCard, TaskListEmbed, UserMention } from './task-embeds';
 
 interface MarkdownPreviewProps {
@@ -173,6 +176,11 @@ export function MarkdownPreview({ content, className }: MarkdownPreviewProps) {
               remarkPlugins={[remarkGfm, remarkTaskMentions, remarkUserMentions]}
               rehypePlugins={[rehypeSanitize]}
               components={{
+                pre: ({ node: _node, ...props }) => {
+                  const code = props.children as ReactElement<{ className?: string; children?: unknown }> | undefined;
+                  if (isArchLanguage(code?.props?.className?.match(/language-(\S+)/)?.[1])) return <DocArchDiagram code={String(code?.props.children ?? '').replace(/\n$/, '')} />;
+                  return <pre {...props} />;
+                },
                 a: ({ node: _node, ...props }) => {
                   const number = props.href?.startsWith(TASK_HREF_PREFIX) ? Number(props.href.slice(TASK_HREF_PREFIX.length)) : NaN;
                   if (Number.isInteger(number) && number > 0) return <TaskChip number={number} />;

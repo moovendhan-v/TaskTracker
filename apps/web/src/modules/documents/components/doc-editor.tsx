@@ -46,6 +46,8 @@ import { toast } from '@/components/ui/sonner';
 import { cn } from '@/lib/cn';
 import { formatLongDate } from '@/lib/dates';
 import { useDocumentMutations } from '../hooks/use-documents';
+import { ARCH_PREFIX, ARCH_STARTER, archPage, archToMarkdown } from '../lib/arch';
+import { DocArchEditor } from './arch-diagram';
 import { DocVisualEditor } from './doc-visual-editor';
 import { MarkdownPreview } from './markdown-preview';
 import { TaskMentionTextarea } from './task-embeds';
@@ -68,7 +70,7 @@ interface DocEditorProps {
 }
 
 type SaveState = 'saved' | 'dirty' | 'saving';
-type EditorMode = 'visual' | 'split' | 'preview' | 'slides';
+type EditorMode = 'diagram' | 'visual' | 'split' | 'preview' | 'slides';
 
 /** md2slides' studio (its engine, renderer and styles) loads only when a doc is opened as slides. */
 const SlideStudio = lazy(() => import('./slide-studio'));
@@ -78,7 +80,8 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
   const [localTitle, setLocalTitle] = useState(document.title);
   const [localContent, setLocalContent] = useState(document.content);
   const [saveState, setSaveState] = useState<SaveState>('saved');
-  const [mode, setMode] = useState<EditorMode>('visual');
+  // A page that is one architecture diagram opens as a diagram.
+  const [chosenMode, setMode] = useState<EditorMode>(() => (archPage(document.content) === null ? 'visual' : 'diagram'));
   const [fullWidth, setFullWidth] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const canSaveTemplate = usePermissions(workspaceId).can('doc.create') && document.kind === 'page';
@@ -100,14 +103,23 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
   // Live, the shared text and title are the page; otherwise what you typed here.
   const content = liveOn ? live.text : localContent;
   const title = liveOn ? live.title : localTitle;
+  /** The diagram's text while the page is nothing but a diagram. */
+  const diagram = archPage(content);
+  const mode = chosenMode === 'diagram' && diagram === null ? 'visual' : chosenMode;
+  // In Diagram mode the text box holds the page without its opening ```arch line.
+  const sourceOffset = useRef(0);
+  useEffect(() => {
+    sourceOffset.current = mode === 'diagram' ? ARCH_PREFIX.length : 0;
+  }, [mode]);
   // Someone else's change moves your caret along with the text, instead of jumping.
   useEffect(
     () =>
       live.live?.onRemoteChange((map, field) => {
         const element = field === 'title' ? titleRef.current : textareaRef.current;
         if (!element || window.document.activeElement !== element) return;
-        const start = map(element.selectionStart ?? 0);
-        const end = map(element.selectionEnd ?? 0);
+        const offset = field === 'title' ? 0 : sourceOffset.current;
+        const start = Math.max(0, map((element.selectionStart ?? 0) + offset) - offset);
+        const end = Math.max(0, map((element.selectionEnd ?? 0) + offset) - offset);
         const direction = element.selectionDirection ?? undefined;
         requestAnimationFrame(() => element.setSelectionRange(start, end, direction));
       }),
@@ -219,6 +231,31 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
+  /** The title: shared live like the text. */
+  const titleField = (
+    <div className="relative mb-4">
+      <input
+        ref={titleRef}
+        value={title}
+        maxLength={DOC_TITLE_MAX}
+        readOnly={!editable}
+        onChange={(event) => {
+          if (liveOn) return live.live?.setTitle(event.target.value);
+          setLocalTitle(event.target.value);
+          scheduleSave({ title: event.target.value });
+        }}
+        onSelect={() => shareCursor('title')}
+        onKeyUp={() => shareCursor('title')}
+        onMouseUp={() => shareCursor('title')}
+        onFocus={() => shareCursor('title')}
+        aria-label="Document title"
+        placeholder="Untitled document"
+        className="w-full border-b border-transparent bg-transparent pb-2 text-2xl sm:text-4xl font-bold tracking-tight outline-none placeholder:text-muted-foreground/30 focus:border-border/60 transition-colors"
+      />
+      {liveOn ? <RemoteCarets fieldRef={titleRef} field="title" peers={live.peers} value={title} /> : null}
+    </div>
+  );
+
   return (
     <>
     <Md2SlidesBlockPicker workspaceId={workspaceId} open={blocksOpen} onOpenChange={setBlocksOpen} onInsert={insertSnippet} />
@@ -287,7 +324,7 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
             </Button>
           ) : null}
 
-          {canEdit && mode !== 'slides' ? (
+          {canEdit && mode !== 'slides' && mode !== 'diagram' ? (
               /* Add Component Menu (the slides studio has its own Insert) */
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -368,6 +405,10 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
                     <WorkflowIcon className="size-4 mr-2 text-chart-2" />
                     <span>Mermaid Diagram</span>
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => insertSnippet(`${archToMarkdown(ARCH_STARTER)}\n\n`)}>
+                    <WorkflowIcon className="size-4 mr-2 text-primary" />
+                    <span>Architecture diagram</span>
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => insertSnippet('```typescript deck.ts {2|3}\n// step-by-step code\nconst deck = await parse("presentation.md");\npresent(deck);\n```\n\n')}>
                     <CodeIcon className="size-4 mr-2 text-critical" />
                     <span>Code Block</span>
@@ -386,6 +427,22 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
 
               {/* Editor mode: Visual (ClickUp), Markdown, Preview, or Slides (md2slides studio) */}
               <div role="group" aria-label="Editor mode" className="flex items-center rounded-md border bg-muted/30 p-0.5">
+                {diagram !== null ? (
+                  <button
+                    type="button"
+                    aria-label="Diagram"
+                    aria-pressed={mode === 'diagram'}
+                    onClick={() => setMode('diagram')}
+                    className={cn(
+                      'flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium transition-colors',
+                      mode === 'diagram' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                    )}
+                    title="The diagram's text beside the diagram"
+                  >
+                    <WorkflowIcon className="size-3 text-primary" />
+                    <span>Diagram</span>
+                  </button>
+                ) : null}
                 {canEdit ? (
                 <>
                 <button
@@ -435,11 +492,11 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
                   <button
                     type="button"
                     aria-label="Page"
-                    aria-pressed={mode !== 'slides'}
+                    aria-pressed={mode !== 'slides' && mode !== 'diagram'}
                     onClick={() => setMode('visual')}
                     className={cn(
                       'flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium transition-colors',
-                      mode !== 'slides' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                      mode !== 'slides' && mode !== 'diagram' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
                     )}
                     title="Read the page"
                   >
@@ -573,32 +630,19 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
             />
           </Suspense>
         </div>
+      ) : mode === 'diagram' && diagram !== null ? (
+        /* An architecture diagram: its text beside the drawing */
+        <div className="flex min-h-0 flex-1 flex-col px-4 pt-4 sm:px-8">
+          {titleField}
+          <div className="mb-4 min-h-0 flex-1 overflow-hidden rounded-xl border">
+            <DocArchEditor value={diagram} onChange={(code) => changeContent(archToMarkdown(code))} readOnly={!editable} sourceRef={textareaRef} />
+          </div>
+        </div>
       ) : (
       /* Editor & Content Workspace */
       <div className="flex-1 overflow-y-auto p-4 sm:p-8">
         <div className={cn('mx-auto transition-all', fullWidth ? 'max-w-full px-2' : 'max-w-4xl')}>
-          {/* Title Input: shared live like the text */}
-          <div className="relative mb-4">
-            <input
-              ref={titleRef}
-              value={title}
-              maxLength={DOC_TITLE_MAX}
-              readOnly={!editable}
-              onChange={(event) => {
-                if (liveOn) return live.live?.setTitle(event.target.value);
-                setLocalTitle(event.target.value);
-                scheduleSave({ title: event.target.value });
-              }}
-              onSelect={() => shareCursor('title')}
-              onKeyUp={() => shareCursor('title')}
-              onMouseUp={() => shareCursor('title')}
-              onFocus={() => shareCursor('title')}
-              aria-label="Document title"
-              placeholder="Untitled document"
-              className="w-full border-b border-transparent bg-transparent pb-2 text-2xl sm:text-4xl font-bold tracking-tight outline-none placeholder:text-muted-foreground/30 focus:border-border/60 transition-colors"
-            />
-            {liveOn ? <RemoteCarets fieldRef={titleRef} field="title" peers={live.peers} value={title} /> : null}
-          </div>
+          {titleField}
 
           {/* Mode 1: ClickUp Visual Block Editor (DEFAULT - no raw markdown codes) */}
           {mode === 'visual' ? (

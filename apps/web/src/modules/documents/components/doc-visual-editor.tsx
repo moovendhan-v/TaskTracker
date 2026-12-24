@@ -21,6 +21,7 @@ import {
   Trash2Icon,
   ListChecksIcon,
   TicketIcon,
+  WorkflowIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -34,6 +35,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/cn';
 import { parseTaskEmbed, TASK_LIST_LABELS, TASK_LIST_LIMIT, TASK_LIST_PRESETS, taskEmbedToMarkdown, type TaskListPreset } from '../lib/task-embeds';
+import { ARCH_LANGUAGE, ARCH_STARTER, isArchLanguage } from '../lib/arch';
+import { ArchBlock } from './arch-diagram';
 import { TaskEmbedCard, TaskListEmbed, TaskMentionTextarea } from './task-embeds';
 
 export type BlockType =
@@ -45,6 +48,8 @@ export type BlockType =
   | 'checklist'
   | 'callout'
   | 'code'
+  /** Only for adding one: an architecture diagram is a code block in the `arch` language. */
+  | 'arch'
   | 'cards'
   | 'stats'
   | 'timeline'
@@ -633,6 +638,10 @@ export function DocVisualEditor({ initialMarkdown, onChange, canEdit }: DocVisua
                       <CodeIcon className="size-3.5 mr-2 text-critical" />
                       <span>Code Block</span>
                     </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => insertBlockAfter(idx, 'arch')}>
+                      <WorkflowIcon className="size-3.5 mr-2 text-chart-2" />
+                      <span>Architecture diagram</span>
+                    </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuLabel className="text-[11px] font-semibold">Tasks</DropdownMenuLabel>
                     <DropdownMenuItem onClick={() => insertBlockAfter(idx, 'task')}>
@@ -715,6 +724,10 @@ export function DocVisualEditor({ initialMarkdown, onChange, canEdit }: DocVisua
                 <CodeIcon className="size-4 mr-2 text-critical" />
                 <span>Code Block</span>
               </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => insertBlockAfter(blocks.length - 1, 'arch')}>
+                <WorkflowIcon className="size-4 mr-2 text-chart-2" />
+                <span>Architecture diagram</span>
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-[11px] font-semibold">Tasks</DropdownMenuLabel>
               <DropdownMenuItem onClick={() => insertBlockAfter(blocks.length - 1, 'task')}>
@@ -761,6 +774,8 @@ function createDefaultBlock(type: BlockType): VisualBlock {
       return { id: uid(), type: 'callout', content: 'Write key note or context here.', meta: { calloutType: 'note' } };
     case 'code':
       return { id: uid(), type: 'code', content: '// Write code here\nconsole.log("Ready");', meta: { language: 'typescript' } };
+    case 'arch':
+      return { id: uid(), type: 'code', content: ARCH_STARTER, meta: { language: ARCH_LANGUAGE } };
     case 'checklist':
       return {
         id: uid(),
@@ -1424,6 +1439,7 @@ function BlockRenderer({
       );
 
     case 'code':
+      if (isArchLanguage(block.meta?.language)) return <ArchBlock code={block.content} canEdit={canEdit} onChange={(content) => onChange({ content: content.replace(/^(\s*)`{3,}/gm, '$1') })} />;
       return (
         <div className="rounded-lg border border-border/80 bg-slate-950 p-3 font-mono text-xs text-slate-100">
           <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-1.5 text-slate-400">

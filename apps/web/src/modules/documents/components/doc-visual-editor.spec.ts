@@ -32,4 +32,9 @@ describe('visual editor and md2slides Markdown', () => {
   it('moves on from any line no rule takes', () => {
     expect(markdownToBlocks(':::\n#tag\nplain').map((block) => block.type)).toEqual(['raw', 'raw', 'paragraph']);
   });
+
+  it('keeps an architecture diagram as written', () => {
+    const page = '# Systems\n\n```arch\nCloud {\n  API [nodejs] | backend\n}\n\nAPI -> Postgres\n```';
+    expect(blocksToMarkdown(markdownToBlocks(page))).toBe(page);
+  });
 });

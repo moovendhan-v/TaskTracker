@@ -28,4 +28,19 @@ describe('MarkdownPreview task references', () => {
     const { container } = render(<MarkdownPreview content={':::tasks everything-secret\n:::'} />);
     expect(container.textContent).toContain(':::tasks everything-secret');
   });
+
+  it('draws an architecture diagram and leaves other code as code', async () => {
+    const { container } = render(<MarkdownPreview content={'Before\n\n```arch\nUser -> Billing API: pays\n```\n\n```ts\nconst a = 1;\n```'} />);
+    expect(await screen.findByText('Billing API', {}, { timeout: 4000 })).toBeTruthy();
+    expect(container.textContent).not.toContain('->');
+    expect(container.querySelectorAll('pre')).toHaveLength(1);
+    expect(container.querySelector('pre')?.textContent).toContain('const a = 1;');
+  });
+
+  it('shows text in a diagram as text, never as markup', async () => {
+    const { container } = render(<MarkdownPreview content={'```arch\nVisitor -> <img src=x onerror=alert(1)>\n```'} />);
+    expect(await screen.findByText('Visitor', {}, { timeout: 4000 })).toBeTruthy();
+    expect(container.querySelector('[onerror]')).toBeNull();
+    expect(container.querySelector('img[src="x"]')).toBeNull();
+  });
 });
