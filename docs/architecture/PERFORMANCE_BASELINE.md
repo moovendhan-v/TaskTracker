@@ -249,10 +249,43 @@ Everything else meets the budget at 10 concurrent users. Buffer cache hit rate w
 or temporary files.
 
 What is left over budget, and why:
-- **Text search** cannot use the trigram index under row-level security (`ILIKE` is not leakproof), so
-  it scans the workspace's tasks. Fixing it changes how search meets RLS; see "Findings not changed yet".
+- **Text search** could not use the trigram index under row-level security (`ILIKE` is not leakproof),
+  so it scanned the workspace's tasks. Fixed by the search index below.
 - **Exact totals over large sets** (a 35k-task list, 18k assigned tasks): counting costs about 1.4 µs
   per row under the RLS policy. Tried and rejected here: covering indexes (50 → 42 ms, and My Tasks got
   a worse plan, 35 → 260 ms) and evaluating the policy's settings once per query (the helpers stopped
   being inlined: 50 → 370 ms). The cursor-paged list, which needs no total, stays at about 20 ms; capped
   or estimated totals would do the same for the others, a product decision.
+
+## Text search through a search index (December 2026)
+
+Postgres applies RLS policies before any condition that isn't leakproof, and of the operators that could
+drive a substring index (`ILIKE`, trigram `%`, array `@>`, full-text `@@`) only plain `=` is. Marking one
+leakproof needs a superuser, and `task` forces RLS even for its owner. So the searchable text (title and
+`#number`) is copied to `task_search_index`, which has the trigram index and:
+
+- **no privileges for the runtime role** (revoked in the migration; reading it is refused), and a tenant
+  policy (enabled, not forced) in case a role is granted access later;
+- one way in: `task_search_ids(workspace, pattern)`, `SECURITY DEFINER` with a pinned `search_path`,
+  which returns candidate ids only for the workspace the transaction is scoped to (the tenant_isolation
+  rule) and nothing without a scope;
+- a trigger that keeps it current on insert and on changes to the title or number; deleting a task
+  deletes its row.
+
+The search query still reads `task` with RLS (space rules included) and the original `ILIKE`; the
+function only narrows the rows Postgres looks at, so results and totals are exactly as before. Checked as
+the runtime role on 137k tasks: identical counts with and without the index (10,000; 5,000 with a space
+denied, from 10,000 candidates; 1,176 by number), a foreign or missing scope returns nothing. The startup
+RLS check (and its e2e test) now counts a tenant table as unprotected only if the runtime role can read or
+change it.
+
+| | Before | After |
+| --- | --- | --- |
+| Database: a task number (`#4242`) | 324 ms | 0.8–2 ms |
+| Database: most of one title | 361 ms | 3–4 ms |
+| Database: a term in 10% of tasks (`billing`, ~13.7k matches) | 431 ms | 68–74 ms |
+| API p95, selective search, cold, 1 / 10 at once | (730 ms for any search) | 28 / 78 ms |
+| API p95, broad search, cold, 1 / 10 at once | 730 / ~1,900 ms | 246 / 740 ms |
+
+Broad terms stay over budget: thousands of matches still have to be sorted and counted under RLS (the
+same cost as other large totals). Real titles are far more varied than the synthetic ten phrases.

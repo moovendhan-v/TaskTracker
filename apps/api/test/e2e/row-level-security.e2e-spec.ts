@@ -29,13 +29,24 @@ describe('Postgres row-level security', () => {
     expect(rows[0]).toEqual({ rolsuper: false, rolbypassrls: false });
   });
 
-  it('forces RLS on every table that holds workspace data', async () => {
+  it('forces RLS on every table that holds workspace data and that the runtime role can reach', async () => {
     const { rows } = await db.query<{ relname: string }>(`
       SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = current_schema() AND c.relkind = 'r'
         AND (c.relname = 'workspace' OR EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'workspace_id'))
-        AND NOT (c.relrowsecurity AND c.relforcerowsecurity)`);
+        AND NOT (c.relrowsecurity AND c.relforcerowsecurity)
+        AND has_table_privilege(current_user, c.oid, 'SELECT, INSERT, UPDATE, DELETE')`);
     expect(rows).toEqual([]);
+  });
+
+  it('keeps the task search index out of reach: no privileges, and candidates only for the scoped workspace', async () => {
+    const { rows } = await db.query<{ readable: boolean }>(`SELECT has_table_privilege(current_user, 'task_search_index', 'SELECT, INSERT, UPDATE, DELETE') AS readable`);
+    expect(rows[0]).toEqual({ readable: false });
+    await expect(db.query('SELECT count(*) FROM task_search_index')).rejects.toThrow(/permission denied/);
+    const candidates = (scope: string, target: string) =>
+      withScope(db, { workspaceId: scope }, (client) => client.query<{ n: string }>(`SELECT count(*) AS n FROM task_search_ids($1, '%Private%')`, [target]).then((result) => Number(result.rows[0]?.n)));
+    expect(await candidates(a.workspaceId, a.workspaceId)).toBe(1);
+    expect(await candidates(a.workspaceId, b.workspaceId)).toBe(0);
   });
 
   it('shows no tenant rows without a scope (fails closed)', async () => {

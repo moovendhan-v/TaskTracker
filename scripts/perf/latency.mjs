@@ -82,7 +82,10 @@ const operations = {
   list_window: () => gql(`query($w: ID!, $l: ID!, $q: ResourceQueryInput!) { taskWindow(workspaceId: $w, listId: $l, query: $q) { hasMore items { ${TASK} } } }`, { w, l: list.id, q: { pageSize: 50, sort: [{ field: 'position', direction: 'asc' }] } }),
   filtered: () => gql(SEARCH, { w, s: list.spaceId, q: { page: 1, pageSize: 50, where: 'priority[in]=urgent,high' } }),
   my_tasks: () => gql(SEARCH, { w, q: { page: 1, pageSize: 50, filter: { and: [{ field: 'assigneeId', op: 'eq', value: '@me' }, { field: 'statusCategory', op: 'nin', values: ['done', 'cancelled'] }] } } }),
+  // Broad: each term is in about 10% of the synthetic titles (they reuse ten phrases), so thousands match.
   text_search: () => gql(SEARCH, { w, q: { page: 1, pageSize: 20, search: pick(['billing', 'onboarding', 'export', 'mobile']) } }),
+  // Selective, like most real searches: a task number, or most of one task's title.
+  text_search_selective: () => gql(SEARCH, { w, q: { page: 1, pageSize: 20, search: pick(page.searchTasks.items).title.slice(0, 24) } }),
   notifications: () => gql('query($w: ID!) { notifications(workspaceId: $w, pageSize: 30) { items { id } } }', { w }),
   ...(channels[0] ? { chat_messages: () => gql('query($w: ID!, $c: ID!) { chatMessages(workspaceId: $w, channelId: $c) { items { id } } }', { w, c: channels[0].id }) } : {}),
   // Writes
