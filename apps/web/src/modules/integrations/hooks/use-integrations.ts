@@ -104,7 +104,7 @@ export function useTaskGithubIssues(workspaceId: string, taskId: string) {
     queryFn: () => integrationsApi.taskIssues(workspaceId, taskId),
     refetchInterval: (query) => (query.state.data?.some((issue) => issue.pending) ? 3_000 : false),
   });
-  const repositories = useQuery({ queryKey: [...queryKeys.integrations(workspaceId), 'issue-repos'], queryFn: () => integrationsApi.issueRepositories(workspaceId), staleTime: 60_000 });
+  const repositories = useQuery({ queryKey: [...queryKeys.integrations(workspaceId), 'issue-repos'], queryFn: () => integrationsApi.issueRepositories(workspaceId), staleTime: 5 * 60_000 });
   return { issues, repositories };
 }
 

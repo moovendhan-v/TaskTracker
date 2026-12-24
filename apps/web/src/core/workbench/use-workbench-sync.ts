@@ -4,7 +4,8 @@ import { useEffect } from 'react';
 import { usePreferenceMutations, preferencesQuery } from '@/core/preferences/use-preferences';
 import { useWorkbenchStore } from './workbench.store';
 
-const SAVE_DELAY_MS = 800;
+// Long enough to cover a new tab and its title arriving with the page's data, so a visit saves once.
+const SAVE_DELAY_MS = 2_000;
 
 const same = (a: readonly WorkspaceTab[], b: readonly WorkspaceTab[]) =>
   a.length === b.length && a.every((tab, i) => tab.id === b[i]!.id && tab.path === b[i]!.path && tab.title === b[i]!.title && tab.pinned === b[i]!.pinned);

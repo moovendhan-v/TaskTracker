@@ -468,23 +468,28 @@ function TaskMain({
 
 /** Comments, the change history and where it came up in chat, as tabs (design: Activity / Comments / History). */
 function ActivityTabs({ workspaceId, task }: { workspaceId: string; task: TaskResponse }) {
-  const { data: activity = [] } = useTaskActivity(workspaceId, task.id);
+  // History and chat load when their tab is opened (or the pointer rests on it), not with every
+  // task: their counts show once loaded.
+  const [wanted, setWanted] = useState<ReadonlySet<string>>(() => new Set(['comments']));
+  const want = (tab: string) => setWanted((current) => (current.has(tab) ? current : new Set([...current, tab])));
+  const { data: activity } = useTaskActivity(workspaceId, task.id, wanted.has('history'));
   const { data: comments = [] } = useComments(workspaceId, task.id);
   const { can } = usePermissions(workspaceId);
   const chatAllowed = can('chat.use');
-  const { data: chat = [] } = useTaskChat(workspaceId, task.id, chatAllowed);
+  const { data: chat } = useTaskChat(workspaceId, task.id, chatAllowed && wanted.has('chat'));
+  const count = (items: readonly unknown[] | undefined) => (items ? <span className="font-mono text-[11px] text-subtle-foreground">{items.length}</span> : null);
   return (
-    <Tabs defaultValue="comments" className="grid gap-3 border-t pt-5">
+    <Tabs defaultValue="comments" onValueChange={want} className="grid gap-3 border-t pt-5">
       <TabsList className="h-auto w-fit justify-start gap-1 bg-transparent p-0">
         <TabsTrigger value="comments" className="h-8 rounded-md px-2.5 data-[state=active]:bg-selected data-[state=active]:shadow-none">
           <MessageSquareIcon /> Comments <span className="font-mono text-[11px] text-subtle-foreground">{comments.length}</span>
         </TabsTrigger>
-        <TabsTrigger value="history" className="h-8 rounded-md px-2.5 data-[state=active]:bg-selected data-[state=active]:shadow-none">
-          <HistoryIcon /> History <span className="font-mono text-[11px] text-subtle-foreground">{activity.length}</span>
+        <TabsTrigger value="history" onPointerEnter={() => want('history')} onFocus={() => want('history')} className="h-8 rounded-md px-2.5 data-[state=active]:bg-selected data-[state=active]:shadow-none">
+          <HistoryIcon /> History {count(activity)}
         </TabsTrigger>
         {chatAllowed ? (
-          <TabsTrigger value="chat" className="h-8 rounded-md px-2.5 data-[state=active]:bg-selected data-[state=active]:shadow-none">
-            <MessagesSquareIcon /> Chat <span className="font-mono text-[11px] text-subtle-foreground">{chat.length}</span>
+          <TabsTrigger value="chat" onPointerEnter={() => want('chat')} onFocus={() => want('chat')} className="h-8 rounded-md px-2.5 data-[state=active]:bg-selected data-[state=active]:shadow-none">
+            <MessagesSquareIcon /> Chat {count(chat)}
           </TabsTrigger>
         ) : null}
       </TabsList>
@@ -492,7 +497,7 @@ function ActivityTabs({ workspaceId, task }: { workspaceId: string; task: TaskRe
         <CommentThread heading={false} workspaceId={workspaceId} taskId={task.id} spaceId={task.spaceId} />
       </TabsContent>
       <TabsContent value="history">
-        <History activity={activity} />
+        <History activity={activity ?? []} />
       </TabsContent>
       {chatAllowed ? (
         <TabsContent value="chat">

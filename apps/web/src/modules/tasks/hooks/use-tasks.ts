@@ -86,8 +86,8 @@ export function useTaskRelations(workspaceId: string, taskId: string) {
   return useQuery({ queryKey: queryKeys.taskRelations(workspaceId, taskId), queryFn: () => tasksApi.relations(workspaceId, taskId) });
 }
 
-export function useTaskActivity(workspaceId: string, taskId: string) {
-  return useQuery({ queryKey: queryKeys.taskActivity(workspaceId, taskId), queryFn: () => tasksApi.activity(workspaceId, taskId) });
+export function useTaskActivity(workspaceId: string, taskId: string, enabled = true) {
+  return useQuery({ queryKey: queryKeys.taskActivity(workspaceId, taskId), queryFn: () => tasksApi.activity(workspaceId, taskId), enabled });
 }
 
 export function useTaskWatchers(workspaceId: string, taskId: string) {

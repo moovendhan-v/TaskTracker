@@ -6,7 +6,7 @@ import { aiApi, type SummaryTarget } from '../api/ai.api';
 const settingsKey = (workspaceId: string) => [...queryKeys.workspace(workspaceId), 'ai'] as const;
 
 export function useAiSettings(workspaceId: string) {
-  return useQuery({ queryKey: settingsKey(workspaceId), queryFn: () => aiApi.settings(workspaceId), staleTime: 60_000 });
+  return useQuery({ queryKey: settingsKey(workspaceId), queryFn: () => aiApi.settings(workspaceId), staleTime: 5 * 60_000 });
 }
 
 export function useUpdateAiSettings(workspaceId: string) {
