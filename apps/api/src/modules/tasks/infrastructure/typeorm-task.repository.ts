@@ -73,10 +73,9 @@ export class TypeOrmTaskRepository extends TaskRepository {
   async search(workspaceId: string, scope: TaskSearchScope, query: NormalizedQuery): Promise<TaskPage> {
     const builder = this.repository.createQueryBuilder('task').where('task.workspace_id = :workspaceId', { workspaceId });
     if (scope.listId) builder.andWhere('task.list_id = :scopeListId', { scopeListId: scope.listId });
-    if (scope.spaceId) {
-      builder.innerJoin('task_list', 'scope_list', 'scope_list.id = task.list_id AND scope_list.workspace_id = task.workspace_id');
-      builder.andWhere('scope_list.space_id = :scopeSpaceId', { scopeSpaceId: scope.spaceId });
-    }
+    // task.space_id is kept from its list by a trigger (and indexed), so no join: a join made TypeORM
+    // page with DISTINCT and count with COUNT(DISTINCT), which tripled the cost of a project's view.
+    if (scope.spaceId) builder.andWhere('task.space_id = :scopeSpaceId', { scopeSpaceId: scope.spaceId });
     applyResourceQuery(builder, query);
     const labels = { query: 'search', scope, page: query.page > 1 ? 'deep' : 'first', filter: filterKind(query) } as const;
     const [sort] = query.sort;

@@ -220,3 +220,39 @@ Measured with the write mix, 100k tasks, 100 virtual users, Redis on:
   more writes per second (22% at 50 users), until Postgres' two cores were full (about 190% of 200%).
 - So: more API processes pay off when the API has cores to spare and Postgres has headroom; on a
   machine where Postgres shares the cores, it is the next limit.
+
+## Latency budget (December 2026)
+
+Target: API answers in 20–100 ms. `scripts/perf/latency.mjs` times each operation (p50/p90/p95/p99)
+against a budget; `--cold` edits a task before each timed read, so cached reads miss the cache as they
+do in a busy workspace. Same 100k-task workspace, API with Redis, one process.
+
+Cache hits (repeated reads) and writes, p95 in ms:
+
+| | 1 at a time | 10 at once |
+| --- | --- | --- |
+| me, lists, members, statuses, subtasks | 9–12 | 29–33 |
+| task detail, comments | 14–15 | 42–50 |
+| list page, filters, My Tasks, search (cached) | 9–10 | 33–51 |
+| chat messages, cursor list page | 16–19 | 44–66 |
+| edit, status change, assign | 25–30 | 63–77 |
+| create task, comment | 34–35 | 89–90 |
+| notifications (71k unread for one user, from load tests) | 71 | 218 |
+
+Cache misses, 1 at a time, p95 in ms: lists, members, statuses 11–13; task detail 20; comments 25;
+cursor list page 21; list page with total 84; My Tasks 102; filtered space 172 → **153** (this change:
+filter by `task.space_id`, no join with lists, so no `DISTINCT` and `COUNT(DISTINCT)`); text search **730**.
+
+Under the mixed load (10 users), text search was **67% of database time** (rows about 1 s, count about
+0.9 s) and every other read queued behind it: the cursor list page, 20 ms alone, averaged 600 ms.
+Everything else meets the budget at 10 concurrent users. Buffer cache hit rate was 99.98%, no deadlocks
+or temporary files.
+
+What is left over budget, and why:
+- **Text search** cannot use the trigram index under row-level security (`ILIKE` is not leakproof), so
+  it scans the workspace's tasks. Fixing it changes how search meets RLS; see "Findings not changed yet".
+- **Exact totals over large sets** (a 35k-task list, 18k assigned tasks): counting costs about 1.4 µs
+  per row under the RLS policy. Tried and rejected here: covering indexes (50 → 42 ms, and My Tasks got
+  a worse plan, 35 → 260 ms) and evaluating the policy's settings once per query (the helpers stopped
+  being inlined: 50 → 370 ms). The cursor-paged list, which needs no total, stays at about 20 ms; capped
+  or estimated totals would do the same for the others, a product decision.
