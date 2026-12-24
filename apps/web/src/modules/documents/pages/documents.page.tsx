@@ -1,7 +1,6 @@
 import { useNavigate } from '@tanstack/react-router';
 import { Link } from '@tanstack/react-router';
-import { ChevronRightIcon, FilePlusIcon, FileTextIcon, FolderPlusIcon, LayoutTemplateIcon, PanelLeftIcon, SearchIcon } from 'lucide-react';
-import type { DocKind } from '@taskflow/shared-types';
+import { ChevronRightIcon, FilePlusIcon, FileTextIcon, FolderPlusIcon, LayoutTemplateIcon, PanelLeftIcon, SearchIcon, WorkflowIcon } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
@@ -19,6 +18,7 @@ import { DocTree } from '../components/doc-tree';
 import { TemplateGallery } from '../components/doc-templates';
 import { FolderView } from '../components/folder-view';
 import { useDocument, useDocumentMutations, useDocumentTree } from '../hooks/use-documents';
+import { ARCH_STARTER, archToMarkdown, type NewDocKind } from '../lib/arch';
 import { buildDocumentTree, findNode, pathTo, type DocumentNode } from '../lib/build-tree';
 
 interface DocumentsPageProps {
@@ -45,8 +45,8 @@ export function DocumentsPage({ workspaceId, documentId }: DocumentsPageProps) {
   const canEdit = (doc: { createdById: string }) => can('doc.manage') || (can('doc.create') && doc.createdById === me?.id);
 
   const open = (id: string) => void navigate({ to: '/w/$workspaceId/docs/$documentId', params: { workspaceId, documentId: id } });
-  const createPage = (parentId: string | null, kind: DocKind = 'page') =>
-    mutations.create.mutate({ title: kind === 'folder' ? 'New folder' : 'Untitled', kind, parentId }, { onSuccess: (created) => open(created.id) });
+  const createPage = (parentId: string | null, kind: NewDocKind = 'page') =>
+    mutations.create.mutate(kind === 'diagram' ? { title: 'Untitled diagram', kind: 'page', icon: 'cloud', content: archToMarkdown(ARCH_STARTER), parentId } : { title: kind === 'folder' ? 'New folder' : 'Untitled', kind, parentId }, { onSuccess: (created) => open(created.id) });
   const createFromTemplate = (page: { title: string; content: string }) =>
     mutations.create.mutate({ title: page.title, content: page.content, kind: 'page', parentId: null }, { onSuccess: (created) => open(created.id) });
   const rename = (id: string, title: string) => mutations.update.mutate({ documentId: id, body: { title } });
@@ -85,6 +85,9 @@ export function DocumentsPage({ workspaceId, documentId }: DocumentsPageProps) {
               </Button>
               <Button size="icon-sm" variant="outline" onClick={() => createPage(null)} aria-label="New page" title="New page" disabled={mutations.create.isPending}>
                 <FilePlusIcon />
+              </Button>
+              <Button size="icon-sm" variant="outline" onClick={() => createPage(null, 'diagram')} aria-label="New architecture diagram" title="New architecture diagram" disabled={mutations.create.isPending}>
+                <WorkflowIcon />
               </Button>
               <TemplateGallery
                 workspaceId={workspaceId}
@@ -139,7 +142,7 @@ export function DocumentsPage({ workspaceId, documentId }: DocumentsPageProps) {
               description="Write specs, meeting notes and how-tos. Group them in folders, and drag pages between folders to reorganise."
               action={
                 can('doc.create') ? (
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap justify-center gap-2">
                     <Button variant="outline" onClick={() => createPage(null, 'folder')}>
                       <FolderPlusIcon /> New folder
                     </Button>
@@ -153,6 +156,9 @@ export function DocumentsPage({ workspaceId, documentId }: DocumentsPageProps) {
                         </Button>
                       }
                     />
+                    <Button variant="outline" onClick={() => createPage(null, 'diagram')}>
+                      <WorkflowIcon /> New architecture diagram
+                    </Button>
                     <Button onClick={() => createPage(null)}>
                       <FilePlusIcon /> New page
                     </Button>

@@ -694,6 +694,38 @@ test('edits a page as slides, in the Markdown or on the slides', async () => {
   await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Preview' }).click();
 });
 
+test('makes an architecture diagram in the docs, and puts one inside a page', async () => {
+  const handbook = page.url();
+  await page.getByRole('button', { name: 'New architecture diagram' }).first().click();
+  await expect(page.getByLabel('Document title')).toHaveValue('Untitled diagram');
+  await page.getByLabel('Document title').fill('How it fits together');
+  // Text on the left, the diagram on the right as you type.
+  const source = page.getByLabel('Diagram as text');
+  await expect(source).toHaveValue(/Web app => API/, { timeout: 20_000 });
+  await source.click();
+  await source.press('ControlOrMeta+End');
+  await source.pressSequentially('\nAPI -> Billing service');
+  const studio = page.locator('[data-md2slides-diagram]');
+  await expect(studio.getByRole('figure').or(studio.locator('[role=img]')).first()).toContainText('Billing service');
+  await expect(page.getByText('Live · saved')).toBeVisible({ timeout: 10_000 });
+  await shot('c5-architecture-diagram');
+  await page.reload();
+  await expect(source).toHaveValue(/API -> Billing service$/, { timeout: 20_000 });
+
+  // As a block inside a normal page.
+  await page.goto(handbook);
+  await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Visual' }).click();
+  await page.getByRole('button', { name: 'Add component / slide block' }).click();
+  await page.getByRole('menuitem', { name: 'Architecture diagram' }).click();
+  await expect(page.getByText('GitHub Actions').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Edit diagram' }).click();
+  await source.fill('Shopper -> Checkout');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByText('Checkout', { exact: true })).toBeVisible();
+  await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Preview' }).click();
+  await expect(page.getByRole('article', { name: 'Preview' }).getByText('Checkout', { exact: true })).toBeVisible();
+});
+
 test('adds a sub-page that survives a reload', async () => {
   const parentUrl = page.url();
   await page.getByRole('treeitem', { name: /Team handbook/ }).hover();

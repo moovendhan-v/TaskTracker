@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
-import { ChevronRightIcon, FilePlusIcon, FileTextIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, LayersIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, SmileIcon, TrashIcon } from 'lucide-react';
+import { ChevronRightIcon, FilePlusIcon, FileTextIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, LayersIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, SmileIcon, TrashIcon, WorkflowIcon } from 'lucide-react';
 import { useState, type DragEvent } from 'react';
-import { DOC_TITLE_MAX, type DocKind, type DocumentSummaryResponse, type IconKey } from '@taskflow/shared-types';
+import { DOC_TITLE_MAX, type DocumentSummaryResponse, type IconKey } from '@taskflow/shared-types';
 import { ConfirmDialog } from '@/components/common/confirm-dialog';
 import { EntityIcon } from '@/components/common/entity-icon';
 import { IconGrid } from '@/components/common/icon-picker';
@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/cn';
+import type { NewDocKind } from '../lib/arch';
 import type { DocumentNode } from '../lib/build-tree';
 import { placementFor, zoneAt, type DropZone, type Placement } from '../lib/drop-target';
 
@@ -31,7 +32,7 @@ interface DocTreeProps {
   expandedPath: string[];
   canCreate: boolean;
   canEdit: (node: DocumentSummaryResponse) => boolean;
-  onAdd: (parentId: string | null, kind: DocKind) => void;
+  onAdd: (parentId: string | null, kind: NewDocKind) => void;
   onRename: (node: DocumentNode, title: string) => void;
   onMove: (documentId: string, placement: Placement) => void;
   onDelete: (node: DocumentNode) => Promise<unknown>;
@@ -116,7 +117,7 @@ function DocTreeItem({ node, depth, draggedId, setDraggedId, ...props }: DocTree
     return placement;
   };
 
-  const add = (kind: DocKind) => {
+  const add = (kind: NewDocKind) => {
     setExpanded(true);
     onAdd(node.id, kind);
   };
@@ -220,6 +221,9 @@ function DocTreeItem({ node, depth, draggedId, setDraggedId, ...props }: DocTree
             <DropdownMenuContent align="start">
               <DropdownMenuItem onSelect={() => add('page')}>
                 <FilePlusIcon /> New page
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => add('diagram')}>
+                <WorkflowIcon /> New architecture diagram
               </DropdownMenuItem>
               {isFolder ? (
                 <DropdownMenuItem onSelect={() => add('folder')}>
