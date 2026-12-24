@@ -220,3 +220,72 @@ Measured with the write mix, 100k tasks, 100 virtual users, Redis on:
   more writes per second (22% at 50 users), until Postgres' two cores were full (about 190% of 200%).
 - So: more API processes pay off when the API has cores to spare and Postgres has headroom; on a
   machine where Postgres shares the cores, it is the next limit.
+
+## Latency budget (December 2026)
+
+Target: API answers in 20–100 ms. `scripts/perf/latency.mjs` times each operation (p50/p90/p95/p99)
+against a budget; `--cold` edits a task before each timed read, so cached reads miss the cache as they
+do in a busy workspace. Same 100k-task workspace, API with Redis, one process.
+
+Cache hits (repeated reads) and writes, p95 in ms:
+
+| | 1 at a time | 10 at once |
+| --- | --- | --- |
+| me, lists, members, statuses, subtasks | 9–12 | 29–33 |
+| task detail, comments | 14–15 | 42–50 |
+| list page, filters, My Tasks, search (cached) | 9–10 | 33–51 |
+| chat messages, cursor list page | 16–19 | 44–66 |
+| edit, status change, assign | 25–30 | 63–77 |
+| create task, comment | 34–35 | 89–90 |
+| notifications (71k unread for one user, from load tests) | 71 | 218 |
+
+Cache misses, 1 at a time, p95 in ms: lists, members, statuses 11–13; task detail 20; comments 25;
+cursor list page 21; list page with total 84; My Tasks 102; filtered space 172 → **153** (this change:
+filter by `task.space_id`, no join with lists, so no `DISTINCT` and `COUNT(DISTINCT)`); text search **730**.
+
+Under the mixed load (10 users), text search was **67% of database time** (rows about 1 s, count about
+0.9 s) and every other read queued behind it: the cursor list page, 20 ms alone, averaged 600 ms.
+Everything else meets the budget at 10 concurrent users. Buffer cache hit rate was 99.98%, no deadlocks
+or temporary files.
+
+What is left over budget, and why:
+- **Text search** could not use the trigram index under row-level security (`ILIKE` is not leakproof),
+  so it scanned the workspace's tasks. Fixed by the search index below.
+- **Exact totals over large sets** (a 35k-task list, 18k assigned tasks): counting costs about 1.4 µs
+  per row under the RLS policy. Tried and rejected here: covering indexes (50 → 42 ms, and My Tasks got
+  a worse plan, 35 → 260 ms) and evaluating the policy's settings once per query (the helpers stopped
+  being inlined: 50 → 370 ms). The cursor-paged list, which needs no total, stays at about 20 ms; capped
+  or estimated totals would do the same for the others, a product decision.
+
+## Text search through a search index (December 2026)
+
+Postgres applies RLS policies before any condition that isn't leakproof, and of the operators that could
+drive a substring index (`ILIKE`, trigram `%`, array `@>`, full-text `@@`) only plain `=` is. Marking one
+leakproof needs a superuser, and `task` forces RLS even for its owner. So the searchable text (title and
+`#number`) is copied to `task_search_index`, which has the trigram index and:
+
+- **no privileges for the runtime role** (revoked in the migration; reading it is refused), and a tenant
+  policy (enabled, not forced) in case a role is granted access later;
+- one way in: `task_search_ids(workspace, pattern)`, `SECURITY DEFINER` with a pinned `search_path`,
+  which returns candidate ids only for the workspace the transaction is scoped to (the tenant_isolation
+  rule) and nothing without a scope;
+- a trigger that keeps it current on insert and on changes to the title or number; deleting a task
+  deletes its row.
+
+The search query still reads `task` with RLS (space rules included) and the original `ILIKE`; the
+function only narrows the rows Postgres looks at, so results and totals are exactly as before. Checked as
+the runtime role on 137k tasks: identical counts with and without the index (10,000; 5,000 with a space
+denied, from 10,000 candidates; 1,176 by number), a foreign or missing scope returns nothing. The startup
+RLS check (and its e2e test) now counts a tenant table as unprotected only if the runtime role can read or
+change it.
+
+| | Before | After |
+| --- | --- | --- |
+| Database: a task number (`#4242`) | 324 ms | 0.8–2 ms |
+| Database: most of one title | 361 ms | 3–4 ms |
+| Database: a term in 10% of tasks (`billing`, ~13.7k matches) | 431 ms | 68–74 ms |
+| API p95, selective search, cold, 1 / 10 at once | (730 ms for any search) | 28 / 78 ms |
+| API p95, broad search, cold, 1 / 10 at once | 730 / ~1,900 ms | 246 / 740 ms |
+
+Broad terms stay over budget: thousands of matches still have to be sorted and counted under RLS (the
+same cost as other large totals). Real titles are far more varied than the synthetic ten phrases.

@@ -20,6 +20,7 @@ import { StatusPicker } from '../shared/status-picker';
 import { TaskDates } from '../shared/task-dates';
 import { TaskRowWindow } from './task-row-window';
 import { BulkBar } from './bulk-bar';
+import { usePrefetchTask } from '../../hooks/use-prefetch-task';
 
 interface ListViewProps {
   workspaceId: string;
@@ -218,9 +219,11 @@ function TaskRow({ rowIndex, workspaceId, task, selected, onSelect, onOpen }: Ta
   const canEdit = can('task.update');
   const closed = isClosedCategory(task.status.category);
   const setStatus = (status: TaskStatusResponse) => update.mutate({ taskId: task.id, body: { statusId: status.id }, status });
+  const prefetch = usePrefetchTask(workspaceId, task.id);
 
   return (
     <div
+      {...prefetch}
       role="row"
       aria-rowindex={rowIndex}
       aria-selected={selected}

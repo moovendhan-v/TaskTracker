@@ -13,6 +13,16 @@ import { CLOSED_STATUS_SQL, PRIORITY_RANK_SQL } from './task.query-resource.js';
 
 const NEXT_NUMBER_SQL = 'UPDATE workspace SET next_task_number = next_task_number + 1 WHERE id = $1 RETURNING next_task_number - 1 AS number';
 
+/**
+ * With a search term, only tasks the search index returns for this workspace are read
+ * (task_search_ids, see the TaskSearchIndex migration), so the trigram index does the work. The
+ * search's own ILIKE (`:qs0`, from compileSearch) still decides the match, under row-level security.
+ */
+function withSearchIndex<B extends SelectQueryBuilder<TaskOrmEntity>>(builder: B, query: NormalizedQuery): B {
+  if (query.search) builder.andWhere('task.id IN (SELECT public.task_search_ids(:workspaceId, :qs0))');
+  return builder;
+}
+
 /** Never written from here: identity, timestamps the database keeps, and the trigger-kept space. */
 const FIXED_FIELDS = new Set<keyof Task>(['id', 'workspaceId', 'createdAt', 'updatedAt', 'spaceId']);
 
@@ -67,17 +77,16 @@ export class TypeOrmTaskRepository extends TaskRepository {
       builder.andWhere('(task.position, task.id) > (:cursorPosition, :cursorId)', { cursorPosition: after.position, cursorId: after.id });
     }
     const labels = { query: 'window', scope: { listId }, page: after ? 'next' : 'first', filter: filterKind(query) } as const;
-    return timeTaskQuery(labels, () => applyResourceQuery(builder, query).getMany());
+    return timeTaskQuery(labels, () => withSearchIndex(applyResourceQuery(builder, query), query).getMany());
   }
 
   async search(workspaceId: string, scope: TaskSearchScope, query: NormalizedQuery): Promise<TaskPage> {
     const builder = this.repository.createQueryBuilder('task').where('task.workspace_id = :workspaceId', { workspaceId });
     if (scope.listId) builder.andWhere('task.list_id = :scopeListId', { scopeListId: scope.listId });
-    if (scope.spaceId) {
-      builder.innerJoin('task_list', 'scope_list', 'scope_list.id = task.list_id AND scope_list.workspace_id = task.workspace_id');
-      builder.andWhere('scope_list.space_id = :scopeSpaceId', { scopeSpaceId: scope.spaceId });
-    }
-    applyResourceQuery(builder, query);
+    // task.space_id is kept from its list by a trigger (and indexed), so no join: a join made TypeORM
+    // page with DISTINCT and count with COUNT(DISTINCT), which tripled the cost of a project's view.
+    if (scope.spaceId) builder.andWhere('task.space_id = :scopeSpaceId', { scopeSpaceId: scope.spaceId });
+    withSearchIndex(applyResourceQuery(builder, query), query);
     const labels = { query: 'search', scope, page: query.page > 1 ? 'deep' : 'first', filter: filterKind(query) } as const;
     const [sort] = query.sort;
     if (scope.listId && !scope.spaceId && query.page > 1 && query.sort.length === 1 && sort?.field.name === 'position' && sort.direction === 'asc') {

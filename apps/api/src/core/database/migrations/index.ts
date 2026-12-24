@@ -61,6 +61,7 @@ import { PlatformSettings1730250000000 } from './1730250000000-platform-settings
 import { OfficeFloor1730280000000 } from './1730280000000-office-floor.js';
 import { DepartmentRoles1730290000000 } from './1730290000000-department-roles.js';
 import { TaskListOrder1730300000000 } from './1730300000000-task-list-order.js';
+import { TaskSearchIndex1730310000000 } from './1730310000000-task-search-index.js';
 import { OrganizationFirst1730230000000 } from './1730230000000-organization-first.js';
 import { QaTestManagement1730210000000 } from './1730210000000-qa-test-management.js';
 import { BugIntakeShares1730200000000 } from './1730200000000-bug-intake-shares.js';
@@ -156,4 +157,5 @@ export const MIGRATIONS = [
   OfficeFloor1730280000000,
   DepartmentRoles1730290000000,
   TaskListOrder1730300000000,
+  TaskSearchIndex1730310000000,
 ];

@@ -54,6 +54,7 @@ import { useCurrentUser } from '@/core/auth/use-current-user';
 import { useViewport } from '@/core/layout/use-viewport';
 import { usePreferences } from '@/core/preferences/use-preferences';
 import { cn } from '@/lib/cn';
+import { isPending, pendingId } from '@/lib/optimistic';
 import { dayOf, dayToIso } from '@/lib/days';
 import { formatNumericDate } from '@/lib/periods';
 import { useResettableState } from '@/lib/use-resettable-state';
@@ -69,6 +70,7 @@ import { parseStoryPoints, TYPE_META } from '../../lib/task-meta';
 import { AssigneePicker } from '../shared/assignee-picker';
 import { PriorityPicker } from '../shared/priority-picker';
 import { StatusDot, StatusPicker } from '../shared/status-picker';
+import { TaskPicker } from '../shared/task-picker';
 import { TypeBadge } from '../shared/type-badge';
 
 interface TaskDetailProps {
@@ -533,7 +535,22 @@ function Subtasks({ workspaceId, task, onOpen }: { workspaceId: string; task: Ta
   const can = (permission: Permission) => canIn(task.spaceId, permission);
   const memberName = useMemberName(workspaceId);
   const [title, setTitle] = useState('');
+  // Subtasks being added: shown at once ("Adding…") until the server's task replaces them.
+  const [adding, setAdding] = useState<{ id: string; title: string }[]>([]);
   const done = subtasks.filter((item) => isClosedCategory(item.status.category)).length;
+  const add = (text: string) => {
+    const row = { id: pendingId(), title: text };
+    setAdding((rows) => [...rows, row]);
+    setTitle('');
+    create.mutate(
+      { listId: task.listId, body: { title: text, parentId: task.id } },
+      {
+        // The list refetches on success, so the real subtask takes the row's place.
+        onSettled: () => setAdding((rows) => rows.filter((other) => other.id !== row.id)),
+        onError: () => setTitle((current) => current || text),
+      },
+    );
+  };
 
   return (
     <Section
@@ -587,6 +604,13 @@ function Subtasks({ workspaceId, task, onOpen }: { workspaceId: string; task: Ta
             })()}
           </li>
         ))}
+        {adding.map((row) => (
+          <li key={row.id} aria-busy className="flex items-center gap-3 rounded-md px-2 py-1.5 opacity-60">
+            <span aria-hidden className="size-4 shrink-0 rounded-full border-2 border-dashed border-muted-foreground/60" />
+            <span className="min-w-0 flex-1 truncate text-sm">{row.title}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">Adding…</span>
+          </li>
+        ))}
       </ul>
       {can('task.create') ? (
         <form
@@ -594,7 +618,7 @@ function Subtasks({ workspaceId, task, onOpen }: { workspaceId: string; task: Ta
           onSubmit={(event) => {
             event.preventDefault();
             const trimmed = title.trim();
-            if (trimmed) create.mutate({ listId: task.listId, body: { title: trimmed, parentId: task.id } }, { onSuccess: () => setTitle('') });
+            if (trimmed) add(trimmed);
           }}
         >
           <PlusIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
@@ -613,11 +637,11 @@ const KIND_LABEL: Record<TaskRelationKind, { outgoing: string; incoming: string 
 
 function Relations({ workspaceId, task, onOpen }: { workspaceId: string; task: TaskResponse; onOpen: (taskId: string) => void }) {
   const { data: relations = [] } = useTaskRelations(workspaceId, task.id);
-  const { relateByNumber, unrelate } = useTaskMutations(workspaceId);
+  const { relate, relateByNumber, unrelate } = useTaskMutations(workspaceId);
   const { canIn } = usePermissions(workspaceId);
   const can = (permission: Permission) => canIn(task.spaceId, permission);
   const [kind, setKind] = useState<TaskRelationKind>('relates');
-  const [number, setNumber] = useState('');
+  const linked = new Set([task.id, ...relations.map((relation) => relation.task.id)]);
 
   return (
     <Section
@@ -631,31 +655,28 @@ function Relations({ workspaceId, task, onOpen }: { workspaceId: string; task: T
       count={relations.length}
     >
       <ul className="grid gap-0.5 pt-1">
-        {relations.map((relation) => (
-          <li key={relation.id} className="flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted/50">
-            <span className="w-24 shrink-0 text-xs text-muted-foreground">{KIND_LABEL[relation.kind][relation.outgoing ? 'outgoing' : 'incoming']}</span>
-            <StatusDot status={relation.task.status} />
-            <span className="font-mono text-[11.5px] text-subtle-foreground">#{relation.task.number}</span>
-            <button type="button" className="min-w-0 flex-1 truncate text-left hover:text-primary" onClick={() => onOpen(relation.task.id)}>
-              {relation.task.title}
-            </button>
-            {can('task.update') ? (
-              <button type="button" className="rounded p-0.5 text-muted-foreground hover:text-foreground" aria-label="Remove relation" onClick={() => unrelate.mutate(relation.id)}>
-                <XIcon className="size-3.5" />
+        {relations.map((relation) => {
+          const pending = isPending(relation);
+          return (
+            <li key={relation.id} aria-busy={pending || undefined} className={cn('flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted/50', pending && 'opacity-60')}>
+              <span className="w-24 shrink-0 text-xs text-muted-foreground">{KIND_LABEL[relation.kind][relation.outgoing ? 'outgoing' : 'incoming']}</span>
+              <StatusDot status={relation.task.status} />
+              <span className="font-mono text-[11.5px] text-subtle-foreground">#{relation.task.number}</span>
+              <button type="button" disabled={isPending(relation.task)} className="min-w-0 flex-1 truncate text-left hover:text-primary disabled:hover:text-inherit" onClick={() => onOpen(relation.task.id)}>
+                {relation.task.title}
               </button>
-            ) : null}
-          </li>
-        ))}
+              {pending ? <span className="shrink-0 text-xs text-muted-foreground">Linking…</span> : null}
+              {can('task.update') && !pending ? (
+                <button type="button" className="rounded p-0.5 text-muted-foreground hover:text-foreground" aria-label="Remove relation" onClick={() => unrelate.mutate({ relationId: relation.id, taskId: task.id })}>
+                  <XIcon className="size-3.5" />
+                </button>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
       {can('task.update') ? (
-        <form
-          className="flex items-center gap-2 px-2 pt-1"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const value = Number(number.replace('#', '').trim());
-            if (Number.isInteger(value) && value > 0) relateByNumber.mutate({ taskId: task.id, number: value, kind }, { onSuccess: () => setNumber('') });
-          }}
-        >
+        <div className="flex items-center gap-2 px-2 pt-1">
           <PlusIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
           <select value={kind} onChange={(event) => setKind(event.target.value as TaskRelationKind)} aria-label="Relation" className="h-7 rounded-md border bg-background px-1.5 text-xs">
             {TASK_RELATION_KINDS.map((item) => (
@@ -664,9 +685,15 @@ function Relations({ workspaceId, task, onOpen }: { workspaceId: string; task: T
               </option>
             ))}
           </select>
-          <input value={number} onChange={(event) => setNumber(event.target.value)} inputMode="numeric" placeholder="Task number, then Enter" aria-label="Related task number" className="h-8 min-w-0 flex-1 rounded-md bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground focus-visible:bg-muted/50" />
-          {relateByNumber.isPending ? <CheckIcon className="size-4 animate-pulse text-muted-foreground" /> : null}
-        </form>
+          <TaskPicker
+            workspaceId={workspaceId}
+            label="Find a task to link"
+            placeholder="Search a task by title or #number"
+            excludeIds={linked}
+            onPick={(picked) => relate.mutate({ taskId: task.id, task: picked, kind })}
+            onPickNumber={(number) => relateByNumber.mutate({ taskId: task.id, number, kind })}
+          />
+        </div>
       ) : null}
     </Section>
   );

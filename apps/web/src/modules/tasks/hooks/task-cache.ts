@@ -92,3 +92,19 @@ export async function optimisticallyUpdateTask(client: QueryClient, workspaceId:
     }
   };
 }
+
+/**
+ * A copy of the task from any list, board, search or sprint already in the cache, so its panel can
+ * show at once while the full task loads. Undefined when no view has it.
+ */
+export function findCachedTask(client: QueryClient, workspaceId: string, id: string): TaskResponse | undefined {
+  const root = queryKeys.tasksRoot(workspaceId);
+  for (const [key, data] of client.getQueriesData<Cached>({ queryKey: root })) {
+    const kind = key[root.length];
+    if (!data || typeof kind !== 'string' || !collections.has(kind)) continue;
+    const items = Array.isArray(data) ? data : 'pages' in data ? data.pages.flatMap((page) => page.items) : 'items' in data ? data.items : [data];
+    const found = items.find((task) => task.id === id);
+    if (found) return found;
+  }
+  return undefined;
+}

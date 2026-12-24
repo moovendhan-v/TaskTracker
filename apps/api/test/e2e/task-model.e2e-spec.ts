@@ -116,6 +116,22 @@ describe('task model: statuses, numbers, subtasks, relations, custom fields, act
     await sender.data('mutation($w: ID!, $t: ID!) { updateTask(workspaceId: $w, taskId: $t, input: { priority: urgent }) { id } }', vars({ t: task.id }));
   });
 
+  it('finds tasks by text through the search index, current after renames, never in another workspace', async () => {
+    const TEXT = 'query($w: ID!, $q: String!) { searchTasks(workspaceId: $w, query: { search: $q }) { total items { id title } } }';
+    const found = async (q: string, user = ws.owner, w = ws.workspaceId) => (await user.data<{ searchTasks: { items: { id: string }[] } }>(TEXT, { w, q })).searchTasks.items.map((task) => task.id);
+    const task = await create({ title: 'Quokka migration plan' });
+    expect(await found('quokka')).toEqual([task.id]);
+    expect(await found(`#${task.number}`)).toContain(task.id);
+    await update(task.id, { title: 'Wombat migration plan' });
+    expect(await found('quokka')).toEqual([]);
+    expect(await found('wombat')).toEqual([task.id]);
+    const other = await createWorkspace('Search stranger');
+    await other.owner.data('mutation($w: ID!, $l: ID!) { createTask(workspaceId: $w, listId: $l, input: { title: "Wombat elsewhere" }) { id } }', { w: other.workspaceId, l: other.listId });
+    expect(await found('wombat')).toEqual([task.id]);
+    expect(await found('wombat', other.owner, other.workspaceId)).toHaveLength(1);
+    expect(await found('wombat', other.owner, other.workspaceId)).not.toContain(task.id);
+  });
+
   it('creates a task straight in a space, adding a "Tasks" list only when the space has none', async () => {
     const createInSpace = `mutation($w: ID!, $s: ID!, $input: CreateTaskInput!) { createTaskInSpace(workspaceId: $w, spaceId: $s, input: $input) { id listId status { name } } }`;
     const listsIn = async (spaceId: string) =>

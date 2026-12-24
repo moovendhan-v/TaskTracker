@@ -68,6 +68,11 @@ describe('IAM: policies limited to spaces', () => {
     expect(lists.map((list) => list.id)).not.toContain(hr.listId);
     const { searchTasks } = await member.data<{ searchTasks: { items: { title: string }[] } }>(SEARCH, vars());
     expect(searchTasks.items.map((task) => task.title)).toEqual(['Ship it']);
+    // Text search goes through the search index, which knows every task in the workspace: the
+    // hidden space's task must still not be found, nor counted.
+    const TEXT = 'query($w: ID!, $q: String!) { searchTasks(workspaceId: $w, query: { search: $q }) { total items { title } } }';
+    expect((await member.data<{ searchTasks: { total: number } }>(TEXT, vars({ q: 'Salary' }))).searchTasks.total).toBe(0);
+    expect((await ws.owner.data<{ searchTasks: { items: { title: string }[] } }>(TEXT, vars({ q: 'Salary' }))).searchTasks.items.map((task) => task.title)).toEqual(['Salary review']);
     expect((await member.error('query($w: ID!, $t: ID!) { task(workspaceId: $w, taskId: $t) { id } }', vars({ t: hr.taskId }))).code).toBe('NOT_FOUND');
     const { documents } = await member.data<{ documents: { id: string }[] }>('query($w: ID!) { documents(workspaceId: $w) { id } }', vars());
     expect(documents.map((doc) => doc.id)).not.toContain(hr.docId);

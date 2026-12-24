@@ -1,12 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { BulkUpdateTasksRequest, CreateTaskRequest, TaskRelationKind, TaskResponse, TaskStatusResponse, UpdateTaskRequest } from '@taskflow/shared-types';
+import type { BulkUpdateTasksRequest, CreateTaskRequest, TaskRelationKind, TaskRelationResponse, TaskResponse, TaskStatusResponse, UpdateTaskRequest } from '@taskflow/shared-types';
 import { notify } from '@/components/kit/notify';
+import { optimisticAdd, optimisticRemove, pendingId } from '@/lib/optimistic';
 import { queryKeys } from '@/lib/query-keys';
 import { tasksApi } from '../api/tasks.api';
+import type { PickedTask } from '../components/shared/task-picker';
 import { optimisticallyUpdateTask } from './task-cache';
 
 /** What the bulk bar can change on several tasks at once. */
 export type BulkTaskChange = Omit<BulkUpdateTasksRequest, 'taskIds'>;
+
+/** Shown for a task linked by number until the server says which task that is. */
+const UNKNOWN_STATUS: TaskStatusResponse = { id: '', spaceId: '', name: '', color: '#a1a1aa', category: 'unstarted', position: 0, wipLimit: null };
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
@@ -86,23 +91,46 @@ export function useTaskMutations(workspaceId: string) {
     onError,
   });
 
+  const relationsKey = (taskId: string) => queryKeys.taskRelations(workspaceId, taskId);
+  /** Shows the link at once (as "Linking…" until the server answers); undone if it's refused. */
+  const addPendingRelation = (taskId: string, kind: TaskRelationKind, task: TaskRelationResponse['task']) =>
+    optimisticAdd<TaskRelationResponse>(queryClient, relationsKey(taskId), { id: pendingId(), kind, outgoing: true, task });
+
+  /** Links a task picked from the search. Optimistic. */
   const relate = useMutation({
-    mutationFn: ({ taskId, relatedTaskId, kind }: { taskId: string; relatedTaskId: string; kind: TaskRelationKind }) => tasksApi.relate(workspaceId, taskId, relatedTaskId, kind),
-    onSuccess: invalidate,
-    onError,
+    mutationFn: ({ taskId, task, kind }: { taskId: string; task: PickedTask; kind: TaskRelationKind }) => tasksApi.relate(workspaceId, taskId, task.id, kind),
+    onMutate: ({ taskId, task, kind }) => addPendingRelation(taskId, kind, { id: task.id, number: task.number, title: task.title, status: task.status }),
+    onError: (error, _variables, undo) => {
+      undo?.();
+      onError(error);
+    },
+    onSettled: invalidate,
   });
 
-  /** Links to a task by its number, as people type it ("#42" or "42"). */
+  /** Links to a task by its number, as people type it ("#42" or "42"). Shown at once as that number. */
   const relateByNumber = useMutation({
     mutationFn: async ({ taskId, number, kind }: { taskId: string; number: number; kind: TaskRelationKind }) => {
       const other = await tasksApi.byNumber(workspaceId, number);
       return tasksApi.relate(workspaceId, taskId, other.id, kind);
     },
-    onSuccess: invalidate,
-    onError,
+    onMutate: ({ taskId, number, kind }) => addPendingRelation(taskId, kind, { id: pendingId(), number, title: `Finding #${number}…`, status: UNKNOWN_STATUS }),
+    onError: (error, _variables, undo) => {
+      undo?.();
+      onError(error);
+    },
+    onSettled: invalidate,
   });
 
-  const unrelate = useMutation({ mutationFn: (relationId: string) => tasksApi.unrelate(workspaceId, relationId), onSuccess: invalidate, onError });
+  /** Optimistic: the link disappears at once and comes back if the server refuses. */
+  const unrelate = useMutation({
+    mutationFn: ({ relationId }: { relationId: string; taskId: string }) => tasksApi.unrelate(workspaceId, relationId),
+    onMutate: ({ relationId, taskId }) => optimisticRemove<TaskRelationResponse>(queryClient, relationsKey(taskId), relationId),
+    onError: (error, _variables, undo) => {
+      undo?.();
+      onError(error);
+    },
+    onSettled: invalidate,
+  });
 
   return { create, update, updateMany, remove, watch, relate, relateByNumber, unrelate };
 }

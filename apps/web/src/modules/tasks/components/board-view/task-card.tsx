@@ -8,6 +8,7 @@ import { useMemberName } from '@/modules/members';
 import { BlockedBadge } from '../shared/blocked-badge';
 import { PriorityIcon } from '../shared/priority-picker';
 import { TypeBadge } from '../shared/type-badge';
+import { usePrefetchTask } from '../../hooks/use-prefetch-task';
 
 interface TaskCardProps {
   workspaceId: string;
@@ -25,9 +26,11 @@ export function TaskCard({ workspaceId, task, context, draggable, onOpen, onDrop
   const memberName = useMemberName(workspaceId);
   const assigneeIds = task.assigneeIds?.length ? task.assigneeIds : (task.assigneeId ? [task.assigneeId] : []);
   const closed = isClosedCategory(task.status.category);
+  const prefetch = usePrefetchTask(workspaceId, task.id);
 
   return (
     <article
+      {...prefetch}
       draggable={draggable}
       onDragStart={(event) => {
         event.dataTransfer.setData(TASK_DRAG_TYPE, task.id);

@@ -1,7 +1,8 @@
-import { type InfiniteData, keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { PAGE_SIZE_MAX, type ResourceQuery } from '@taskflow/shared-types';
+import { type InfiniteData, keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { PAGE_SIZE_MAX, type ResourceQuery, type TaskResponse } from '@taskflow/shared-types';
 import { queryKeys } from '@/lib/query-keys';
 import { tasksApi, type TaskScope } from '../api/tasks.api';
+import { findCachedTask } from './task-cache';
 
 type TaskPage = Awaited<ReturnType<typeof tasksApi.search>> & { hasMore?: boolean };
 type PageParam = { page: number; after?: { id: string; position: number; total: number } };
@@ -53,12 +54,18 @@ export function useTasks(workspaceId: string, listId: string, filters: { search?
   });
 }
 
+/** The full task. Opens at once with the copy a list or board already has, then fills in. */
 export function useTask(workspaceId: string, taskId: string | undefined) {
-  return useQuery({
-    queryKey: queryKeys.task(workspaceId, taskId ?? ''),
-    queryFn: () => tasksApi.get(workspaceId, taskId as string),
+  const queryClient = useQueryClient();
+  return useQuery<TaskResponse>({
+    ...taskQuery(workspaceId, taskId ?? ''),
     enabled: Boolean(taskId),
+    placeholderData: () => (taskId ? findCachedTask(queryClient, workspaceId, taskId) : undefined),
   });
+}
+
+export function taskQuery(workspaceId: string, taskId: string) {
+  return { queryKey: queryKeys.task(workspaceId, taskId), queryFn: () => tasksApi.get(workspaceId, taskId) };
 }
 
 /** A space's statuses in workflow order. Every list in the space shares them. */
