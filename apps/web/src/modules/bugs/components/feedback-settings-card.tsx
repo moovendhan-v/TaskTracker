@@ -59,7 +59,7 @@ function FeedbackForm({ workspaceId, spaceId, spaceName, intake, queryKey }: { w
           Let your users and clients report bugs and ideas straight into this project: a feedback button on your own website, and a feedback page you can send people to. Reports arrive as bug tasks (filed under your name, with the reporter’s), protected by CAPTCHA and rate limits.
         </CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-4">
+      <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="grid gap-1.5">
           <Label htmlFor="intake-title">Form title</Label>
           <Input id="intake-title" maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} />
@@ -95,7 +95,7 @@ function FeedbackForm({ workspaceId, spaceId, spaceName, intake, queryKey }: { w
         </div>
 
         {intake && (intake.widgetEnabled || intake.portalEnabled) ? (
-          <div className="grid gap-3 rounded-lg border bg-muted/30 p-3 text-sm">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border bg-muted/30 p-3 text-sm">
             {intake.widgetEnabled ? (
               <div className="grid gap-1.5">
                 <span className="font-medium">Add this to your site’s pages</span>

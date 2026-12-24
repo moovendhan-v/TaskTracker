@@ -43,7 +43,7 @@ export function DecisionActions({ workspaceId, task }: { workspaceId: string; ta
           onSubmit={(event) => {
             event.preventDefault();
             if (!update.trim() || create.isPending) return;
-            create.mutate(DECISION_PREFIX + update.trim(), {
+            create.mutate({ body: DECISION_PREFIX + update.trim() }, {
               onSuccess: () => {
                 setUpdate('');
                 setEditing(false);

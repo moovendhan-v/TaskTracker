@@ -6,6 +6,7 @@ import { UserAvatar } from '@/components/common/user-avatar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/cn';
+import { isPending } from '@/lib/optimistic';
 import { MarkdownPreview, useDocWorkspace } from '@/modules/documents';
 import { useMemberName } from '@/modules/members';
 import { timeAgo } from '@/lib/relative-time';
@@ -57,11 +58,14 @@ export function MessageItem({ message, head, mine, editing, onEditing, onSaveEdi
     );
   }
 
+  // Shown before the server has it: no actions until it has a real id.
+  const sending = isPending(message);
   return (
     <article
       aria-label={`${message.authorName ?? 'Someone'} at ${timeOfDay(message.createdAt)}`}
       data-message-id={message.id}
-      className={cn('group/message relative flex gap-3 rounded-lg px-2 hover:bg-muted/40 focus-within:bg-muted/40', head ? 'mt-2 pt-1.5 pb-1' : 'py-0.5')}
+      aria-busy={sending || undefined}
+      className={cn('group/message relative flex gap-3 rounded-lg px-2 hover:bg-muted/40 focus-within:bg-muted/40', head ? 'mt-2 pt-1.5 pb-1' : 'py-0.5', sending && 'opacity-60')}
     >
       <div className="w-9 shrink-0">
         {head ? (
@@ -75,7 +79,7 @@ export function MessageItem({ message, head, mine, editing, onEditing, onSaveEdi
           <div className="flex items-baseline gap-2">
             <span className="text-sm font-semibold">{message.authorName ?? 'Former member'}</span>
             <time dateTime={message.createdAt} className="font-mono text-[11px] text-subtle-foreground">
-              {timeOfDay(message.createdAt)}
+              {sending ? 'Sending…' : timeOfDay(message.createdAt)}
             </time>
           </div>
         ) : null}
@@ -89,6 +93,7 @@ export function MessageItem({ message, head, mine, editing, onEditing, onSaveEdi
           <div className="text-sm leading-relaxed">
             {message.body ? <MarkdownPreview content={message.body} className="gap-1.5 text-sm [&_li]:my-0 [&_ol]:my-0.5 [&_p]:m-0 [&_pre]:my-1 [&_ul]:my-0.5" /> : null}
             {message.editedAt ? <span className="text-[11px] text-subtle-foreground">(edited)</span> : null}
+            {sending && !head ? <span className="text-[11px] text-subtle-foreground">Sending…</span> : null}
           </div>
         )}
         {!message.deleted && message.attachments.length ? <Attachments files={message.attachments} /> : null}
@@ -105,7 +110,7 @@ export function MessageItem({ message, head, mine, editing, onEditing, onSaveEdi
           </button>
         ) : null}
       </div>
-      {!message.deleted && !editing ? (
+      {!message.deleted && !editing && !sending ? (
         <div
           role="toolbar"
           aria-label="Message actions"

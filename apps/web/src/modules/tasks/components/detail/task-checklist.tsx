@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
+import { isPending, optimisticAdd, optimisticPatch, optimisticRemove, optimisticReorder, pendingId } from '@/lib/optimistic';
 import { queryKeys } from '@/lib/query-keys';
 import { usePermissions } from '@/modules/workspaces';
 import { checklistApi } from '../../api/attachments.api';
@@ -30,10 +31,16 @@ export function TaskChecklist({ workspaceId, task }: { workspaceId: string; task
   const [editing, setEditing] = useState<{ id: string; title: string } | null>(null);
   const progress = checklistProgress(steps);
   const refresh = () => queryClient.invalidateQueries({ queryKey: key });
-  const run = async (work: () => Promise<unknown>) => {
+  /**
+   * Every change shows at once (`apply`), then goes to the server; if it's refused, `apply`'s undo
+   * puts the list back and the message says why. Either way the list is refetched afterwards.
+   */
+  const change = async (apply: () => Promise<() => void>, work: () => Promise<unknown>) => {
+    const undo = await apply();
     try {
       await work();
     } catch (error) {
+      undo();
       notify.error(error);
     } finally {
       void refresh();
@@ -44,27 +51,44 @@ export function TaskChecklist({ workspaceId, task }: { workspaceId: string; task
     const title = draft.trim();
     if (!title) return;
     setDraft('');
-    await run(() => checklistApi.add(workspaceId, task.id, title));
+    const step: ChecklistItemResponse = {
+      id: pendingId(),
+      taskId: task.id,
+      title,
+      done: false,
+      doneAt: null,
+      doneByName: null,
+      position: (steps.at(-1)?.position ?? 0) + 1,
+      createdAt: new Date().toISOString(),
+    };
+    await change(() => optimisticAdd(queryClient, key, step), () => checklistApi.add(workspaceId, task.id, title));
   };
-  const tick = (step: ChecklistItemResponse, done: boolean) => {
+  const tick = (step: ChecklistItemResponse, done: boolean) =>
     // Shown at once; the server's answer (who ticked it) follows.
-    queryClient.setQueryData<ChecklistItemResponse[]>(key, (current) => current?.map((item) => (item.id === step.id ? { ...item, done } : item)));
-    void run(() => checklistApi.update(workspaceId, step.id, { done }));
-  };
+    void change(() => optimisticPatch<ChecklistItemResponse>(queryClient, key, step.id, (item) => ({ ...item, done })), () => checklistApi.update(workspaceId, step.id, { done }));
   const rename = async () => {
     if (!editing) return;
-    const { id, title } = editing;
+    const { id } = editing;
+    const title = editing.title.trim();
     setEditing(null);
     const step = steps.find((item) => item.id === id);
-    if (!step || !title.trim() || title.trim() === step.title) return;
-    await run(() => checklistApi.update(workspaceId, id, { title }));
+    if (!step || !title || title === step.title) return;
+    await change(() => optimisticPatch<ChecklistItemResponse>(queryClient, key, id, (item) => ({ ...item, title })), () => checklistApi.update(workspaceId, id, { title }));
   };
   const move = (index: number, by: -1 | 1) => {
     const step = steps[index]!;
     // Before the step that will follow it: two ahead going down (or the end), one back going up.
     const before = by === -1 ? steps[index - 1]!.id : (steps[index + 2]?.id ?? null);
-    void run(() => checklistApi.move(workspaceId, step.id, before));
+    const reorder = (items: ChecklistItemResponse[]) => {
+      const copy = items.slice();
+      const [moved] = copy.splice(index, 1);
+      copy.splice(index + by, 0, moved!);
+      return copy;
+    };
+    void change(() => optimisticReorder(queryClient, key, reorder), () => checklistApi.move(workspaceId, step.id, before));
   };
+  const remove = (step: ChecklistItemResponse) =>
+    void change(() => optimisticRemove<ChecklistItemResponse>(queryClient, key, step.id), () => checklistApi.remove(workspaceId, step.id));
 
   if (!canEdit && steps.length === 0) return null;
   return (
@@ -92,10 +116,10 @@ export function TaskChecklist({ workspaceId, task }: { workspaceId: string; task
         ) : null}
         <ul aria-label="Steps" className="grid gap-0.5">
           {steps.map((step, index) => (
-            <li key={step.id} className="group/step flex min-h-8 items-center gap-2 rounded-md px-1 hover:bg-muted/50">
+            <li key={step.id} aria-busy={isPending(step) || undefined} className={cn('group/step flex min-h-8 items-center gap-2 rounded-md px-1 hover:bg-muted/50', isPending(step) && 'opacity-60')}>
               <Checkbox
                 checked={step.done}
-                disabled={!canEdit}
+                disabled={!canEdit || isPending(step)}
                 onCheckedChange={(checked) => tick(step, checked === true)}
                 aria-label={`${step.done ? 'Untick' : 'Tick'} “${step.title}”`}
               />
@@ -116,7 +140,7 @@ export function TaskChecklist({ workspaceId, task }: { workspaceId: string; task
               ) : (
                 <button
                   type="button"
-                  disabled={!canEdit}
+                  disabled={!canEdit || isPending(step)}
                   onClick={() => setEditing({ id: step.id, title: step.title })}
                   title={step.done && step.doneByName ? `Done by ${step.doneByName}` : undefined}
                   className={cn('min-w-0 flex-1 truncate text-left text-sm disabled:cursor-default', step.done && 'text-muted-foreground line-through')}
@@ -124,7 +148,8 @@ export function TaskChecklist({ workspaceId, task }: { workspaceId: string; task
                   {step.title}
                 </button>
               )}
-              {canEdit && editing?.id !== step.id ? (
+              {isPending(step) ? <span className="shrink-0 text-xs text-muted-foreground">Saving…</span> : null}
+              {canEdit && editing?.id !== step.id && !isPending(step) ? (
                 <span className="flex shrink-0 opacity-0 transition-opacity group-focus-within/step:opacity-100 group-hover/step:opacity-100">
                   <Button variant="ghost" size="icon-sm" aria-label={`Move “${step.title}” up`} disabled={index === 0} onClick={() => move(index, -1)}>
                     <ArrowUpIcon />
@@ -132,7 +157,7 @@ export function TaskChecklist({ workspaceId, task }: { workspaceId: string; task
                   <Button variant="ghost" size="icon-sm" aria-label={`Move “${step.title}” down`} disabled={index === steps.length - 1} onClick={() => move(index, 1)}>
                     <ArrowDownIcon />
                   </Button>
-                  <Button variant="ghost" size="icon-sm" aria-label={`Remove “${step.title}”`} onClick={() => void run(() => checklistApi.remove(workspaceId, step.id))}>
+                  <Button variant="ghost" size="icon-sm" aria-label={`Remove “${step.title}”`} onClick={() => remove(step)}>
                     <XIcon />
                   </Button>
                 </span>
