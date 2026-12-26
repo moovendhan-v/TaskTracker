@@ -10,5 +10,7 @@
     "directory": "./apps/landing/out",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
-  }
+  },
+  // `wrangler preview`, which Cloudflare runs for every pull request, asks for this block.
+  "previews": {}
 }
