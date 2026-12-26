@@ -28,6 +28,7 @@ import {
   PresentationIcon,
   PrinterIcon,
   QuoteIcon,
+  SparklesIcon,
   TableIcon,
   WorkflowIcon,
 } from 'lucide-react';
@@ -50,6 +51,7 @@ import { ARCH_PREFIX, ARCH_STARTER, archPage, archToMarkdown } from '../lib/arch
 import { DocArchEditor } from './arch-diagram';
 import { DocVisualEditor } from './doc-visual-editor';
 import { MarkdownPreview } from './markdown-preview';
+import { Md2MagicView } from './md2magic-view';
 import { TaskMentionTextarea } from './task-embeds';
 import { SaveAsTemplateDialog } from './doc-templates';
 import { usePermissions } from '@/modules/workspaces';
@@ -70,7 +72,7 @@ interface DocEditorProps {
 }
 
 type SaveState = 'saved' | 'dirty' | 'saving';
-type EditorMode = 'diagram' | 'visual' | 'split' | 'preview' | 'slides';
+type EditorMode = 'diagram' | 'visual' | 'split' | 'preview' | 'slides' | 'magic';
 
 /** md2slides' studio (its engine, renderer and styles) loads only when a doc is opened as slides. */
 const SlideStudio = lazy(() => import('./slide-studio'));
@@ -205,24 +207,24 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
         () => toast.error("Couldn't copy the link"),
       );
   const [blocksOpen, setBlocksOpen] = useState(false);
-  // Slides need the room: the page tree folds away while they're open, and comes back after.
+  // Slides and Md2Magic need the room: the page tree folds away while they're open, and comes back after.
   const foldedTree = useRef(false);
-  const openSlides = () => {
-    setMode('slides');
+  const openWide = (wide: 'slides' | 'magic') => {
+    setMode(wide);
     if (treeOpen && onToggleTree) {
       foldedTree.current = true;
       onToggleTree();
     }
   };
   useEffect(() => {
-    if (mode === 'slides' || !foldedTree.current) return;
+    if (mode === 'slides' || mode === 'magic' || !foldedTree.current) return;
     foldedTree.current = false;
     // Unless you opened it again yourself meanwhile.
     if (!treeOpen) onToggleTree?.();
   }, [mode, onToggleTree, treeOpen]);
   /** Open the page as slides and start presenting. */
   const present = () => {
-    openSlides();
+    openWide('slides');
     setPresentPending(true);
   };
 
@@ -324,7 +326,7 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
             </Button>
           ) : null}
 
-          {canEdit && mode !== 'slides' && mode !== 'diagram' ? (
+          {canEdit && mode !== 'slides' && mode !== 'magic' && mode !== 'diagram' ? (
               /* Add Component Menu (the slides studio has its own Insert) */
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -425,7 +427,7 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
               </DropdownMenu>
           ) : null}
 
-              {/* Editor mode: Visual (ClickUp), Markdown, Preview, or Slides (md2slides studio) */}
+              {/* Editor mode: Visual (ClickUp), Markdown, Preview, Slides (md2slides studio), or Md2Magic */}
               <div role="group" aria-label="Editor mode" className="flex items-center rounded-md border bg-muted/30 p-0.5">
                 {diagram !== null ? (
                   <button
@@ -492,11 +494,11 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
                   <button
                     type="button"
                     aria-label="Page"
-                    aria-pressed={mode !== 'slides' && mode !== 'diagram'}
+                    aria-pressed={mode !== 'slides' && mode !== 'magic' && mode !== 'diagram'}
                     onClick={() => setMode('visual')}
                     className={cn(
                       'flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium transition-colors',
-                      mode !== 'slides' && mode !== 'diagram' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                      mode !== 'slides' && mode !== 'magic' && mode !== 'diagram' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
                     )}
                     title="Read the page"
                   >
@@ -508,7 +510,7 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
                   type="button"
                   aria-label="Slides"
                   aria-pressed={mode === 'slides'}
-                  onClick={openSlides}
+                  onClick={() => openWide('slides')}
                   className={cn(
                     'flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium transition-colors',
                     mode === 'slides' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
@@ -517,6 +519,20 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
                 >
                   <PresentationIcon className="size-3" />
                   <span className="hidden sm:inline">Slides</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Md2Magic"
+                  aria-pressed={mode === 'magic'}
+                  onClick={() => openWide('magic')}
+                  className={cn(
+                    'flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium transition-colors',
+                    mode === 'magic' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                  )}
+                  title="Text, slides and diagrams on one page, with a tour that reads it aloud"
+                >
+                  <SparklesIcon className="size-3" />
+                  <span className="hidden sm:inline">Md2Magic</span>
                 </button>
               </div>
 
@@ -629,6 +645,11 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
               onOpenInMd2Slides={exportToMd2Slides}
             />
           </Suspense>
+        </div>
+      ) : mode === 'magic' ? (
+        /* Md2Magic: text, slides and diagrams on one page */
+        <div className="min-h-0 flex-1">
+          <Md2MagicView key={document.id} title={title} content={content} />
         </div>
       ) : mode === 'diagram' && diagram !== null ? (
         /* An architecture diagram: its text beside the drawing */
