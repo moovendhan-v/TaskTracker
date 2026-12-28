@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.30",
+    "@cybertechmind/md2slides-react": "^0.1.35",
     "@fontsource-variable/geist": "5.3.1",
     "@fontsource-variable/geist-mono": "5.3.1",
     "@fontsource-variable/ibm-plex-sans": "5.3.1",
@@ -24,7 +25,6 @@
     "@tanstack/react-router": "1.171.0",
     "@taskflow/bug-capture": "workspace:*",
     "@taskflow/sdk": "workspace:*",
-    "@cybertechmind/md2slides-react": "^0.1.7",
     "@taskflow/shared-types": "workspace:*",
     "better-auth": "1.7.30",
     "class-variance-authority": "0.7.1",

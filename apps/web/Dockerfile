@@ -31,8 +31,9 @@ FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 # Rendered at start-up (envsubst) into /tmp itself: the read-only container mounts an empty tmpfs
 # there, so a subdirectory would not exist and the entrypoint would skip rendering.
-COPY apps/web/security-headers.conf.template /etc/nginx/templates/security-headers.conf.template
+COPY apps/web/security-headers.conf.template apps/web/md2magic.conf.template /etc/nginx/templates/
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \
-    LIVEKIT_CONNECT_SRC=
+    LIVEKIT_CONNECT_SRC= \
+    MD2MAGIC_SITES="https://md2magic.cybertechmind.com https://md2arch.cybertechmind.com https://md2slides.cybertechmind.com https://md2db.cybertechmind.com https://md2api.cybertechmind.com"
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080

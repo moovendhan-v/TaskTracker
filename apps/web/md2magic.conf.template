@@ -1,0 +1,3 @@
+# What /md2magic.json answers: where Md2Magic and its apps are, or nothing when they are turned off.
+# Rendered at start-up like the security headers, whose frame-src holds the same addresses.
+return 200 '{"sites":"${MD2MAGIC_SITES}"}';

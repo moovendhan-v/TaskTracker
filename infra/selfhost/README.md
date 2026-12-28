@@ -84,6 +84,14 @@ the load test, a second process on two dedicated cores gave about 20% more write
 
 With `METRICS_PORT` set, the first process serves every process's metrics, summed.
 
+## Drawings in docs
+
+Slides, databases, APIs and `md2arch` diagrams in docs are drawn by [Md2Magic](https://github.com/moovendhan-v/Md2Magic),
+which is open source, in frames of its public sites. The text is handed over inside the reader's browser
+and stored on no server. To use your own copies, set their five addresses in `MD2MAGIC_SITES` (see
+`.env.example`). Leave it empty to load nothing from there: these blocks then show as code, and
+`arch` diagrams and the slides editor, which come with TaskFlow, still work.
+
 ## Notes
 
 - The web image bakes Cloudflare Turnstile **test** keys by default (the CAPTCHA always passes).

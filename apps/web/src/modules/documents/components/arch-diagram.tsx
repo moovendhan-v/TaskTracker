@@ -1,5 +1,5 @@
-import { lazy, Suspense, useState, type RefObject } from 'react';
-import { PencilIcon, WorkflowIcon } from 'lucide-react';
+import { lazy, Suspense, useState, type ReactNode, type RefObject } from 'react';
+import { PencilIcon, WorkflowIcon, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 // The drawing code and the logos load only when a page has a diagram.
@@ -40,27 +40,40 @@ export function DocArchEditor(props: DocArchEditorProps) {
   );
 }
 
-/** The diagram as a block of the visual editor: drawn, with its text a click away. */
-export function ArchBlock({ code, canEdit, onChange }: { code: string; canEdit: boolean; onChange: (code: string) => void }) {
+/** A block of the visual editor that is written as text and shown drawn, with its text a click away. */
+export function DrawnBlock({ icon: Icon, label, editLabel, canEdit, editor, children }: { icon: LucideIcon; label: string; editLabel: string; canEdit: boolean; editor: ReactNode; children: ReactNode }) {
   const [editing, setEditing] = useState(false);
   return (
-    <div className="grid gap-2">
+    <div className="grid grid-cols-1 gap-2">
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <WorkflowIcon className="size-3.5" aria-hidden />
-        <span className="flex-1">Architecture diagram</span>
+        <Icon className="size-3.5" aria-hidden />
+        <span className="flex-1">{label}</span>
         {canEdit ? (
           <Button variant="ghost" size="sm" className="h-6 gap-1 px-2 text-xs" aria-pressed={editing} onClick={() => setEditing(!editing)}>
-            <PencilIcon className="size-3" /> {editing ? 'Done' : 'Edit diagram'}
+            <PencilIcon className="size-3" /> {editing ? 'Done' : editLabel}
           </Button>
         ) : null}
       </div>
-      {editing && canEdit ? (
+      {editing && canEdit ? editor : children}
+    </div>
+  );
+}
+
+/** The diagram as a block of the visual editor. */
+export function ArchBlock({ code, canEdit, onChange }: { code: string; canEdit: boolean; onChange: (code: string) => void }) {
+  return (
+    <DrawnBlock
+      icon={WorkflowIcon}
+      label="Architecture diagram"
+      editLabel="Edit diagram"
+      canEdit={canEdit}
+      editor={
         <div className="h-[28rem] overflow-hidden rounded-xl border">
           <DocArchEditor value={code} onChange={onChange} readOnly={false} />
         </div>
-      ) : (
-        <DocArchDiagram code={code} />
-      )}
-    </div>
+      }
+    >
+      <DocArchDiagram code={code} />
+    </DrawnBlock>
   );
 }
