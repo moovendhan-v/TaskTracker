@@ -37,5 +37,7 @@ export const site = {
     url: 'https://aws.amazon.com/marketplace',
   },
   /** Shown on the pricing card. Keep it in step with how the product is distributed. */
+  /** The viewer that docs pages open in. */
+  md2magicUrl: 'https://md2magic.cybertechmind.com/',
   price: { amount: 'Free', unit: '', note: 'No software fees' },
 } as const;

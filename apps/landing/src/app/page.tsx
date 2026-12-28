@@ -8,6 +8,7 @@ import { SecuritySection } from '@/components/sections/security';
 import { SiteFooter } from '@/components/sections/site-footer';
 import { SiteHeader } from '@/components/sections/site-header';
 import { Spotlights } from '@/components/sections/spotlights';
+import { DocsSection } from '@/components/sections/docs-section';
 import { Walkthrough } from '@/components/sections/walkthrough';
 
 export default function HomePage() {
@@ -20,6 +21,7 @@ export default function HomePage() {
         <Office />
         <Spotlights />
         <AiSection />
+        <DocsSection />
         <Walkthrough />
         <SecuritySection />
         <Pricing />
