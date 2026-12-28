@@ -7,6 +7,7 @@ const faqs = [
   { q: 'Is there a limit on users or projects?', a: 'No. Invite your whole team and create as many workspaces, spaces and projects as you need.' },
   { q: 'Which AI assistants can connect?', a: 'Any client that supports MCP over HTTP, such as Claude Code, Claude Desktop, Cursor and VS Code, plus UTCP clients. Each uses its own revocable token.' },
   { q: 'Can the AI delete or change things it should not?', a: 'No. It acts as you, with your role, and destructive, admin and security operations are never offered to it. Read-only tokens cannot change anything at all.' },
+  { q: 'What does the Md2Magic tab send to Md2Magic?', a: 'Your browser opens Md2Magic beside the page and hands it the text you are reading, with the number, title, status and due date of the tasks named in it. It is shown in your browser and not stored. No people and no task descriptions are handed over. To run without it, leave the setting MD2MAGIC_SITES empty.' },
   { q: 'How do customers report problems from my website?', a: 'Add the feedback widget script to your site. Reports arrive as tasks in the project you choose, with console errors and failed requests attached.' },
 ];
 

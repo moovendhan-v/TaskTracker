@@ -2,6 +2,8 @@
 
 TaskFlow is a work-management app: tasks and boards, sprints, docs, and HR (people directory and time off) in one workspace, with project templates, automations, a GitHub integration, built-in and custom roles with space-level policies, live updates, an inbox and a platform admin console. It's built in our own visual style; see [the plan](docs/plan/TASKFLOW_PLAN.md) for scope.
 
+Docs pages open in [Md2Magic](https://md2magic.cybertechmind.com/): text, diagrams, slides, databases and APIs on one canvas, with the live status of the tasks they name.
+
 | Part | Stack |
 |------|-------|
 | API | NestJS 12, GraphQL (Apollo, code-first), TypeORM, Postgres 16 with row-level security, Better Auth |

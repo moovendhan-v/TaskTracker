@@ -59,7 +59,7 @@ const shots: Shot[] = [
 
 const more: { icon: LucideIcon; title: string; text: string }[] = [
   { icon: BellRing, title: 'Inbox and notifications', text: 'Mentions, assignments and automations in one inbox, with filters and snooze.' },
-  { icon: FileText, title: 'Docs and slides', text: 'Specs and notes live with their tasks, and any page presents as slides.' },
+  { icon: FileText, title: 'Docs and slides', text: 'Specs and notes live with their tasks, present as slides, and open in Md2Magic with their diagrams.' },
   { icon: Users, title: 'People and HR', text: 'Directory, time off, approvals and attendance, built in.' },
   { icon: Workflow, title: 'No-code automations', text: 'When a task is created or moved, notify, assign or move it on.' },
   { icon: ShieldCheck, title: 'Roles and access', text: 'Policies decide who can do what, and the checker explains why.' },

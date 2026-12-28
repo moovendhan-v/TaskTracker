@@ -12,6 +12,7 @@ const SHOTS = {
   'app-chat': { width: 1400, height: 1065, smaller: [640, 960] },
   'app-bugs': { width: 1400, height: 565, smaller: [640, 960] },
   'app-calendar': { width: 1400, height: 1065, smaller: [640, 960] },
+  'app-md2magic': { width: 1180, height: 900, smaller: [640, 960] },
   bug: { width: 1280, height: 720, smaller: [640, 960] },
   extension: { width: 1280, height: 720, smaller: [640, 960] },
   widget: { width: 1280, height: 720, smaller: [640, 960] },

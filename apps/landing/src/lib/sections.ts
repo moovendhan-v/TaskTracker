@@ -3,6 +3,7 @@ export const sections = [
   { label: 'Features', href: '/#features' },
   { label: 'Bug reports', href: '/#bug-reports' },
   { label: 'AI', href: '/#ai' },
+  { label: 'Docs', href: '/#docs' },
   { label: 'Walkthrough', href: '/#walkthrough' },
   { label: 'Security', href: '/#security' },
   { label: 'Pricing', href: '/#pricing' },
