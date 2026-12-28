@@ -768,6 +768,44 @@ test('draws a database inside a page with Md2Magic, and opens it large', async (
   }).toPass();
 });
 
+/** Stands in for Md2Magic itself: it lists the cards that it gets, and says which one is chosen. */
+const MD2MAGIC = `<!doctype html><title>Md2Magic</title><pre></pre><ul></ul><script>
+  addEventListener('message', ({ data, origin }) => {
+    if (data?.type !== 'md2magic:file') return;
+    document.querySelector('pre').textContent = data.text;
+    document.querySelector('ul').replaceChildren(...Object.entries(data.cards).map(([key, card]) => {
+      const button = document.createElement('button');
+      button.textContent = key + ': ' + card.title + (card.status ? ', ' + card.status.name : '');
+      button.onclick = () => parent.postMessage({ type: 'md2magic:card', id: card.id }, origin);
+      return button;
+    }));
+  });
+  parent.postMessage({ type: 'md2magic:ready' }, '*');
+</script>`;
+
+test('shows the tasks of a page in Md2Magic with their title and status, and opens one', async () => {
+  await context.route('https://md2magic.cybertechmind.com/view', (route) => route.fulfill({ contentType: 'text/html', body: MD2MAGIC }));
+  const modes = page.getByRole('group', { name: 'Editor mode' });
+  await modes.getByRole('button', { name: 'Markdown' }).click();
+  const source = page.getByLabel('Page content (markdown)');
+  await source.click();
+  await source.press('ControlOrMeta+End');
+  await source.pressSequentially('\n\n:::task 1\n:::\n\n:::task 99999\n:::\n');
+  await expect(page.getByText('Live · saved')).toBeVisible({ timeout: 10_000 });
+  await modes.getByRole('button', { name: 'Md2Magic' }).click();
+  const inside = page.frameLocator('iframe[title$="in Md2Magic"]');
+  await expect(inside.locator('pre')).toContainText('[Task #1](#card-task-1)');
+  await expect(inside.getByRole('button', { name: 'task-99999: This task is not available to you.' })).toBeVisible();
+  const card = inside.getByRole('button', { name: /^task-1: .+, .+/ });
+  const title = /^task-1: (.+), /.exec((await card.textContent())!)![1]!;
+  await card.click();
+  await expect(page).toHaveURL(/[?&]task=[0-9a-f-]{36}/);
+  await expect(page.getByRole('dialog').getByText(title).or(page.getByRole('dialog').locator(`[value="${title}"]`)).first()).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await modes.getByRole('button', { name: 'Preview' }).click();
+});
+
 test('adds a sub-page that survives a reload', async () => {
   const parentUrl = page.url();
   await page.getByRole('treeitem', { name: /Team handbook/ }).hover();

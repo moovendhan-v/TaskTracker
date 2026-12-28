@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { isClosedCategory, type TaskResponse } from '@taskflow/shared-types';
 import { CalendarIcon, ListChecksIcon } from 'lucide-react';
 import { createContext, useContext, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
@@ -9,8 +8,9 @@ import { cn } from '@/lib/cn';
 import { usePendingCaret } from '@/lib/use-pending-caret';
 import { formatNumericDate } from '@/lib/periods';
 import { useMemberName } from '@/modules/members';
-import { tasksApi, useOpenTask, useTaskSearch } from '@/modules/tasks';
-import { mentionAt, TASK_LIST_LABELS, taskListQuery, type TaskListPreset } from '../lib/task-embeds';
+import { useOpenTask, useTaskSearch } from '@/modules/tasks';
+import { useTaskByNumber } from '../hooks/use-task-by-number';
+import { localToday, mentionAt, TASK_LIST_LABELS, taskListQuery, type TaskListPreset } from '../lib/task-embeds';
 
 /** Which workspace a document's task references resolve in. Without it they render as plain text. */
 const DocTasksContext = createContext<string | null>(null);
@@ -21,21 +21,6 @@ export function DocTasksProvider({ workspaceId, children }: { workspaceId: strin
 
 export function useDocWorkspace(): string | null {
   return useContext(DocTasksContext);
-}
-
-const localToday = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-};
-
-/** One task by its number, with the reader's own access; a task they can't see is simply "not available". */
-function useTaskByNumber(workspaceId: string, number: number) {
-  return useQuery({
-    queryKey: ['workspaces', workspaceId, 'tasks', 'by-number', number],
-    queryFn: () => tasksApi.byNumber(workspaceId, number),
-    staleTime: 30_000,
-    retry: false,
-  });
 }
 
 function assigneesOf(task: TaskResponse): string[] {
