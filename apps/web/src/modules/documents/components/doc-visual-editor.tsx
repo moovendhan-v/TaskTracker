@@ -36,7 +36,10 @@ import {
 import { cn } from '@/lib/cn';
 import { parseTaskEmbed, TASK_LIST_LABELS, TASK_LIST_LIMIT, TASK_LIST_PRESETS, taskEmbedToMarkdown, type TaskListPreset } from '../lib/task-embeds';
 import { ARCH_LANGUAGE, ARCH_STARTER, isArchLanguage } from '../lib/arch';
+import { DRAWING_STARTERS, drawingAppOf, fenced, type DrawingLanguage } from '../lib/md2magic-blocks';
+import { useMd2MagicSites } from '../hooks/use-md2magic-sites';
 import { ArchBlock } from './arch-diagram';
+import { DRAWING_ICONS, Md2MagicEditorBlock } from './md2magic-block';
 import { TaskEmbedCard, TaskListEmbed, TaskMentionTextarea } from './task-embeds';
 
 export type BlockType =
@@ -50,6 +53,8 @@ export type BlockType =
   | 'code'
   /** Only for adding one: an architecture diagram is a code block in the `arch` language. */
   | 'arch'
+  /** Only for adding one, too: a code block that Md2Magic draws. */
+  | DrawingLanguage
   | 'cards'
   | 'stats'
   | 'timeline'
@@ -223,12 +228,15 @@ export function markdownToBlocks(md: string): VisualBlock[] {
 
     // Check for code block ```lang
     if (line.startsWith('```')) {
-      const language = line.slice(3).trim() || 'typescript';
+      const fence = /^`+/.exec(line)![0];
+      const language = line.slice(fence.length).trim() || 'typescript';
+      // Only as many backticks as it was opened with close it: slides have code blocks of their own.
+      const closes = new RegExp(`^${fence}`);
       i++;
       const codeLines: string[] = [];
       while (i < lines.length) {
         const nextL = lines[i];
-        if (nextL === undefined || nextL.startsWith('```')) break;
+        if (nextL === undefined || closes.test(nextL)) break;
         codeLines.push(nextL);
         i++;
       }
@@ -381,7 +389,7 @@ export function blocksToMarkdown(blocks: VisualBlock[]): string {
           return `> [!${type}]\n> ${text.replace(/\n/g, '\n> ')}`;
         }
         case 'code':
-          return `\`\`\`${b.meta?.language || 'typescript'}\n${b.content}\n\`\`\``;
+          return fenced(b.meta?.language || 'typescript', b.content);
         case 'raw':
           return b.content;
         case 'checklist': {
@@ -642,6 +650,7 @@ export function DocVisualEditor({ initialMarkdown, onChange, canEdit }: DocVisua
                       <WorkflowIcon className="size-3.5 mr-2 text-chart-2" />
                       <span>Architecture diagram</span>
                     </DropdownMenuItem>
+                    <DrawingItems onAdd={(type) => insertBlockAfter(idx, type)} />
                     <DropdownMenuSeparator />
                     <DropdownMenuLabel className="text-[11px] font-semibold">Tasks</DropdownMenuLabel>
                     <DropdownMenuItem onClick={() => insertBlockAfter(idx, 'task')}>
@@ -728,6 +737,7 @@ export function DocVisualEditor({ initialMarkdown, onChange, canEdit }: DocVisua
                 <WorkflowIcon className="size-4 mr-2 text-chart-2" />
                 <span>Architecture diagram</span>
               </DropdownMenuItem>
+              <DrawingItems onAdd={(type) => insertBlockAfter(blocks.length - 1, type)} />
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-[11px] font-semibold">Tasks</DropdownMenuLabel>
               <DropdownMenuItem onClick={() => insertBlockAfter(blocks.length - 1, 'task')}>
@@ -750,6 +760,20 @@ export function DocVisualEditor({ initialMarkdown, onChange, canEdit }: DocVisua
       ) : null}
     </div>
   );
+}
+
+/** Drawings to add that are written as text. They aren't offered where Md2Magic is turned off. */
+function DrawingItems({ onAdd }: { onAdd: (type: DrawingLanguage) => void }) {
+  if (!useMd2MagicSites()) return null;
+  return ([['dbml', 'db', 'Database', 'text-good'], ['openapi', 'api', 'API', 'text-accent'], ['md2slides', 'slides', 'Slides in the page', 'text-primary']] as const).map(([type, app, label, color]) => {
+    const Icon = DRAWING_ICONS[app];
+    return (
+      <DropdownMenuItem key={type} onClick={() => onAdd(type)}>
+        <Icon className={cn('size-3.5 mr-2', color)} />
+        <span>{label}</span>
+      </DropdownMenuItem>
+    );
+  });
 }
 
 function createDefaultBlock(type: BlockType): VisualBlock {
@@ -776,6 +800,10 @@ function createDefaultBlock(type: BlockType): VisualBlock {
       return { id: uid(), type: 'code', content: '// Write code here\nconsole.log("Ready");', meta: { language: 'typescript' } };
     case 'arch':
       return { id: uid(), type: 'code', content: ARCH_STARTER, meta: { language: ARCH_LANGUAGE } };
+    case 'dbml':
+    case 'openapi':
+    case 'md2slides':
+      return { id: uid(), type: 'code', content: DRAWING_STARTERS[type], meta: { language: type } };
     case 'checklist':
       return {
         id: uid(),
@@ -1440,32 +1468,38 @@ function BlockRenderer({
 
     case 'code':
       if (isArchLanguage(block.meta?.language)) return <ArchBlock code={block.content} canEdit={canEdit} onChange={(content) => onChange({ content: content.replace(/^(\s*)`{3,}/gm, '$1') })} />;
-      return (
-        <div className="rounded-lg border border-border/80 bg-slate-950 p-3 font-mono text-xs text-slate-100">
-          <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-1.5 text-slate-400">
-            <span className="text-[11px] font-semibold uppercase">{block.meta?.language || 'code'}</span>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="size-6 text-slate-400 hover:text-white"
-              onClick={() => navigator.clipboard.writeText(block.content)}
-              title="Copy code"
-            >
-              <CopyIcon className="size-3" />
-            </Button>
-          </div>
-          <textarea
-            value={block.content}
-            disabled={!canEdit}
-            onChange={(e) => onChange({ content: e.target.value })}
-            placeholder="// Write code here..."
-            rows={Math.max(2, block.content.split('\n').length)}
-            className="w-full resize-none border-none bg-transparent font-mono text-xs text-slate-200 focus:outline-none focus:ring-0"
-          />
-        </div>
-      );
+      return <CodeBlock block={block} canEdit={canEdit} onChange={onChange} />;
 
     default:
       return null;
   }
+}
+
+function CodeBlock({ block, canEdit, onChange }: { block: VisualBlock; canEdit: boolean; onChange: (updated: Partial<VisualBlock>) => void }) {
+  const plain = (
+    <div className="rounded-lg border border-border/80 bg-slate-950 p-3 font-mono text-xs text-slate-100">
+      <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-1.5 text-slate-400">
+        <span className="text-[11px] font-semibold uppercase">{block.meta?.language || 'code'}</span>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="size-6 text-slate-400 hover:text-white"
+          onClick={() => navigator.clipboard.writeText(block.content)}
+          title="Copy code"
+        >
+          <CopyIcon className="size-3" />
+        </Button>
+      </div>
+      <textarea
+        value={block.content}
+        disabled={!canEdit}
+        onChange={(e) => onChange({ content: e.target.value })}
+        placeholder="// Write code here..."
+        rows={Math.max(2, block.content.split('\n').length)}
+        className="w-full resize-none border-none bg-transparent font-mono text-xs text-slate-200 focus:outline-none focus:ring-0"
+      />
+    </div>
+  );
+  const app = drawingAppOf(block.meta?.language);
+  return app ? <Md2MagicEditorBlock app={app} code={block.content} canEdit={canEdit} onChange={(content) => onChange({ content })} otherwise={plain} /> : plain;
 }

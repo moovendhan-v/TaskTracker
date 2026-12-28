@@ -29,6 +29,11 @@ describe('MarkdownPreview task references', () => {
     expect(container.textContent).toContain(':::tasks everything-secret');
   });
 
+  it('leaves what looks like a block alone inside code', () => {
+    const { container } = render(<MarkdownPreview content={'````md\n:::cards\n- a | b\n:::\n```\n:::task 7\n:::\n```\n````'} />);
+    expect(container.querySelector('pre')?.textContent).toBe(':::cards\n- a | b\n:::\n```\n:::task 7\n:::\n```\n');
+  });
+
   it('draws an architecture diagram and leaves other code as code', async () => {
     const { container } = render(<MarkdownPreview content={'Before\n\n```arch\nUser -> Billing API: pays\n```\n\n```ts\nconst a = 1;\n```'} />);
     expect(await screen.findByText('Billing API', {}, { timeout: 4000 })).toBeTruthy();

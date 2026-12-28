@@ -1,13 +1,12 @@
 import { CHAT_USER_MENTION } from '@taskflow/shared-types';
 import { parseTaskEmbed, TASK_LIST_LABELS } from './task-embeds';
 
-export interface Md2MagicFile {
+export type Md2MagicFile = {
   type: 'md2magic:file';
   text: string;
   name: string;
   app: 'docs' | 'slides';
-  dark: boolean;
-}
+};
 
 const FRONTMATTER = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 
@@ -15,7 +14,7 @@ const FRONTMATTER = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
  * A page as Md2Magic shows it. What only TaskFlow knows becomes plain words: Md2Magic can't look up
  * tasks and people, and their ids stay here.
  */
-export function md2magicFile(title: string, content: string, dark: boolean): Md2MagicFile {
+export function md2magicFile(title: string, content: string): Md2MagicFile {
   const name = title.trim() || 'Untitled';
   const settings = FRONTMATTER.exec(content)?.[1];
   // Settings at the top are how md2slides starts a deck, unless they name another app.
@@ -23,7 +22,7 @@ export function md2magicFile(title: string, content: string, dark: boolean): Md2
   const text = withoutTaskFlow(content);
   // The title is a field of its own in TaskFlow.
   const titled = settings !== undefined || /^\s*#[ \t]/.test(content);
-  return { type: 'md2magic:file', text: titled ? text : `# ${name}\n\n${text}`, name, app, dark };
+  return { type: 'md2magic:file', text: titled ? text : `# ${name}\n\n${text}`, name, app };
 }
 
 function withoutTaskFlow(content: string): string {

@@ -51,6 +51,7 @@ import { ARCH_PREFIX, ARCH_STARTER, archPage, archToMarkdown } from '../lib/arch
 import { DocArchEditor } from './arch-diagram';
 import { DocVisualEditor } from './doc-visual-editor';
 import { MarkdownPreview } from './markdown-preview';
+import { useMd2MagicSites } from '../hooks/use-md2magic-sites';
 import { Md2MagicView } from './md2magic-view';
 import { TaskMentionTextarea } from './task-embeds';
 import { SaveAsTemplateDialog } from './doc-templates';
@@ -207,6 +208,7 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
         () => toast.error("Couldn't copy the link"),
       );
   const [blocksOpen, setBlocksOpen] = useState(false);
+  const md2magic = useMd2MagicSites();
   // Slides and Md2Magic need the room: the page tree folds away while they're open, and comes back after.
   const foldedTree = useRef(false);
   const openWide = (wide: 'slides' | 'magic') => {
@@ -520,6 +522,7 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
                   <PresentationIcon className="size-3" />
                   <span className="hidden sm:inline">Slides</span>
                 </button>
+                {md2magic ? (
                 <button
                   type="button"
                   aria-label="Md2Magic"
@@ -534,6 +537,7 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
                   <SparklesIcon className="size-3" />
                   <span className="hidden sm:inline">Md2Magic</span>
                 </button>
+                ) : null}
               </div>
 
           {/* Width toggle */}
@@ -649,7 +653,7 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
       ) : mode === 'magic' ? (
         /* Md2Magic: text, slides and diagrams on one page */
         <div className="min-h-0 flex-1">
-          <Md2MagicView key={document.id} title={title} content={content} />
+          {md2magic ? <Md2MagicView key={document.id} origin={md2magic.hub} title={title} content={content} /> : null}
         </div>
       ) : mode === 'diagram' && diagram !== null ? (
         /* An architecture diagram: its text beside the drawing */
@@ -692,13 +696,13 @@ export function DocEditor({ workspaceId, document, canEdit, treeOpen = true, onT
                 className="size-full min-h-[70vh] resize-none rounded-xl border bg-card/60 p-5 font-mono text-sm leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
               <div className="rounded-xl border bg-card/30 p-6 overflow-y-auto">
-                <MarkdownPreview content={content} />
+                <MarkdownPreview content={content} drawn />
               </div>
             </div>
           ) : (
             /* Mode 3: Clean Preview Only */
             <article aria-label="Preview" className="rounded-xl border bg-card/40 p-6 sm:p-8 shadow-sm">
-              <MarkdownPreview content={content} />
+              <MarkdownPreview content={content} drawn />
             </article>
           )}
         </div>

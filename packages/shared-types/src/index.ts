@@ -30,7 +30,6 @@ export * from './domain/bug-prompt.js';
 export * from './domain/qa.js';
 export * from './domain/redaction.js';
 export * from './contracts/md2slides.contract.js';
-export * from './contracts/md2magic.contract.js';
 export * from './contracts/hr.contract.js';
 export * from './contracts/admin.contract.js';
 export * from './contracts/notification.contract.js';

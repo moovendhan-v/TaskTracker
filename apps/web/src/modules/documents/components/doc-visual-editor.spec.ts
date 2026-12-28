@@ -37,4 +37,10 @@ describe('visual editor and md2slides Markdown', () => {
     const page = '# Systems\n\n```arch\nCloud {\n  API [nodejs] | backend\n}\n\nAPI -> Postgres\n```';
     expect(blocksToMarkdown(markdownToBlocks(page))).toBe(page);
   });
+
+  it('keeps slides that have code blocks of their own', () => {
+    const page = '# Talk\n\n````md2slides\n# One\n\n---\n\n```ts\nsend();\n```\n````\n\nAfter';
+    expect(markdownToBlocks(page).map((block) => block.type)).toEqual(['h1', 'code', 'paragraph']);
+    expect(blocksToMarkdown(markdownToBlocks(page))).toBe(page);
+  });
 });

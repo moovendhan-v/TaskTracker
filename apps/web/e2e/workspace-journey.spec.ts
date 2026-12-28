@@ -681,13 +681,14 @@ test('edits a page as slides, in the Markdown or on the slides', async () => {
   await expect(source).toHaveValue(/## Release plan/, { timeout: 20_000 });
   await expect(page.getByText('Design', { exact: true }).first()).toBeVisible();
   await shot('c5-slides-studio');
-  // On the slides: the Markdown goes away and a click on a title renames it.
+  // On the slides: the Markdown goes away and a title is typed over where it stands.
   await page.getByRole('radiogroup', { name: 'Edit mode' }).getByRole('radio', { name: 'On slides' }).click();
   await expect(source).toBeHidden();
-  await page.getByTitle('Edit title').last().click();
-  const rename = page.getByLabel('Title', { exact: true });
-  await rename.fill('Release plan for Friday');
-  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: /^Slide \d+: Release plan$/ }).click();
+  await page.locator('[data-spot]', { hasText: /^Release plan$/ }).click();
+  const typing = page.getByRole('textbox', { name: 'Text on the slide' });
+  await typing.fill('Release plan for Friday');
+  await typing.press('Enter');
   await page.getByRole('radiogroup', { name: 'Edit mode' }).getByRole('radio', { name: 'Markdown' }).click();
   await expect(source).toHaveValue(/## Release plan for Friday/);
   await expect(page.getByText('Live · saved')).toBeVisible({ timeout: 10_000 });
@@ -724,6 +725,47 @@ test('makes an architecture diagram in the docs, and puts one inside a page', as
   await expect(page.getByText('Checkout', { exact: true })).toBeVisible();
   await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Preview' }).click();
   await expect(page.getByRole('article', { name: 'Preview' }).getByText('Checkout', { exact: true })).toBeVisible();
+});
+
+/** Stands in for Md2Magic's apps, which are other sites: it asks for its text, shows it, and closes with Escape. */
+const DRAWING_APP = `<!doctype html><title>App</title><pre id=text></pre><script>
+  const say = (message) => parent.postMessage(message, '*');
+  addEventListener('message', ({ data }) => {
+    if (data?.type !== 'md2magic:show') return;
+    document.getElementById('text').textContent = data.mode + ' ' + data.md;
+    say({ type: 'md2magic:size', height: 300 });
+    say({ type: 'md2magic:shown' });
+  });
+  addEventListener('keydown', ({ key }) => key === 'Escape' && say({ type: 'md2magic:close' }));
+  say({ type: 'md2magic:ready' });
+</script>`;
+
+test('draws a database inside a page with Md2Magic, and opens it large', async () => {
+  await context.route(/^https:\/\/md2(db|api|slides|arch)\.cybertechmind\.com\/embed$/, (route) => route.fulfill({ contentType: 'text/html', body: DRAWING_APP }));
+  const modes = page.getByRole('group', { name: 'Editor mode' });
+  await modes.getByRole('button', { name: 'Visual' }).click();
+  await page.getByRole('button', { name: 'Add component / slide block' }).click();
+  await page.getByRole('menuitem', { name: 'Database' }).click();
+  const drawn = page.frameLocator('iframe[title="Database"]');
+  await expect(drawn.locator('#text')).toContainText('view // Say why each table is there');
+  // Its text is a click away, and the drawing follows it.
+  await page.getByRole('button', { name: 'Edit text' }).click();
+  await page.getByLabel('Database as text').fill('Table invoice {\n  id int [pk]\n}');
+  await expect(drawn.locator('#text')).toHaveText('view Table invoice {\n  id int [pk]\n}');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByText('Live · saved')).toBeVisible({ timeout: 10_000 });
+
+  await modes.getByRole('button', { name: 'Preview' }).click();
+  await expect(drawn.locator('#text')).toContainText('Table invoice');
+  await page.getByTitle('Database', { exact: true }).hover();
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  const large = page.getByRole('dialog', { name: 'Database' });
+  await expect(large.frameLocator('iframe').locator('#text')).toContainText('present Table invoice');
+  // The keys belong to the app: here, Escape is its own way out.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(large).toBeHidden({ timeout: 500 });
+  }).toPass();
 });
 
 test('adds a sub-page that survives a reload', async () => {

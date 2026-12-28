@@ -267,6 +267,8 @@ services:
     environment:
       # Lets the page connect to the calls media server (CSP connect-src); empty when calls are off.
       LIVEKIT_CONNECT_SRC: ${LIVEKIT_URL:-}
+      # Md2Magic and its apps, which draw diagrams, slides, databases and APIs in docs; empty turns them off.
+      MD2MAGIC_SITES: ${MD2MAGIC_SITES-https://md2magic.cybertechmind.com https://md2arch.cybertechmind.com https://md2slides.cybertechmind.com https://md2db.cybertechmind.com https://md2api.cybertechmind.com}
     depends_on:
       api:
         condition: service_healthy

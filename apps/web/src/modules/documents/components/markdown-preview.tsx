@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import Markdown from 'react-markdown';
+import Markdown, { type Components } from 'react-markdown';
 import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import { cn } from '@/lib/cn';
@@ -7,12 +7,16 @@ import { remarkTaskMentions, TASK_HREF_PREFIX } from '../lib/remark-task-mention
 import { remarkUserMentions, USER_HREF_PREFIX } from '../lib/remark-user-mentions';
 import { isArchLanguage } from '../lib/arch';
 import { parseTaskEmbed, type TaskEmbed } from '../lib/task-embeds';
+import { drawingAppOf } from '../lib/md2magic-blocks';
 import { DocArchDiagram } from './arch-diagram';
+import { Md2MagicBlock } from './md2magic-block';
 import { TaskChip, TaskEmbedCard, TaskListEmbed, UserMention } from './task-embeds';
 
 interface MarkdownPreviewProps {
   content: string;
   className?: string;
+  /** Draws databases, APIs, slides and md2arch diagrams in frames of Md2Magic, instead of showing their text. */
+  drawn?: boolean;
 }
 
 interface StatItem {
@@ -47,6 +51,8 @@ function parseMd2SlidesContainers(text: string): Chunk[] {
   const chunks: Chunk[] = [];
   const lines = text.split('\n');
   let currentMdLines: string[] = [];
+  /** The backticks or tildes of the code block we're in: what looks like a container there is code. */
+  let fence = '';
   let i = 0;
 
   const flushMd = () => {
@@ -59,6 +65,15 @@ function parseMd2SlidesContainers(text: string): Chunk[] {
   while (i < lines.length) {
     const line = lines[i];
     if (line === undefined) {
+      i++;
+      continue;
+    }
+
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (mark && !fence) fence = mark;
+    else if (mark && mark.startsWith(fence) && line.trim() === mark) fence = '';
+    if (fence || mark) {
+      currentMdLines.push(line);
       i++;
       continue;
     }
@@ -161,7 +176,36 @@ function parseMd2SlidesContainers(text: string): Chunk[] {
   return chunks;
 }
 
-export function MarkdownPreview({ content, className }: MarkdownPreviewProps) {
+/** Kept outside the component: new ones for each render would load every drawing again while you type. */
+const COMPONENTS: Components = {
+  pre: ({ node: _node, ...props }) => {
+    const { language, code } = codeOf(props.children);
+    if (isArchLanguage(language)) return <DocArchDiagram code={code} />;
+    return <pre {...props} />;
+  },
+  a: ({ node: _node, ...props }) => {
+    const number = props.href?.startsWith(TASK_HREF_PREFIX) ? Number(props.href.slice(TASK_HREF_PREFIX.length)) : NaN;
+    if (Number.isInteger(number) && number > 0) return <TaskChip number={number} />;
+    if (props.href?.startsWith(USER_HREF_PREFIX)) return <UserMention userId={props.href.slice(USER_HREF_PREFIX.length)} />;
+    return <a {...props} target="_blank" rel="noopener noreferrer nofollow" />;
+  },
+};
+const DRAWN_COMPONENTS: Components = {
+  ...COMPONENTS,
+  pre: ({ node: _node, ...props }) => {
+    const { language, code } = codeOf(props.children);
+    if (isArchLanguage(language)) return <DocArchDiagram code={code} />;
+    const app = drawingAppOf(language);
+    return app ? <Md2MagicBlock app={app} code={code} otherwise={<pre {...props} />} /> : <pre {...props} />;
+  },
+};
+
+function codeOf(children: unknown) {
+  const code = children as ReactElement<{ className?: string; children?: unknown }> | undefined;
+  return { language: code?.props?.className?.match(/language-(\S+)/)?.[1], code: String(code?.props?.children ?? '').replace(/\n$/, '') };
+}
+
+export function MarkdownPreview({ content, className, drawn = false }: MarkdownPreviewProps) {
   if (!content.trim()) return <p className="text-sm text-muted-foreground">Nothing here yet.</p>;
 
   const chunks = parseMd2SlidesContainers(content);
@@ -175,19 +219,7 @@ export function MarkdownPreview({ content, className }: MarkdownPreviewProps) {
               key={idx}
               remarkPlugins={[remarkGfm, remarkTaskMentions, remarkUserMentions]}
               rehypePlugins={[rehypeSanitize]}
-              components={{
-                pre: ({ node: _node, ...props }) => {
-                  const code = props.children as ReactElement<{ className?: string; children?: unknown }> | undefined;
-                  if (isArchLanguage(code?.props?.className?.match(/language-(\S+)/)?.[1])) return <DocArchDiagram code={String(code?.props.children ?? '').replace(/\n$/, '')} />;
-                  return <pre {...props} />;
-                },
-                a: ({ node: _node, ...props }) => {
-                  const number = props.href?.startsWith(TASK_HREF_PREFIX) ? Number(props.href.slice(TASK_HREF_PREFIX.length)) : NaN;
-                  if (Number.isInteger(number) && number > 0) return <TaskChip number={number} />;
-                  if (props.href?.startsWith(USER_HREF_PREFIX)) return <UserMention userId={props.href.slice(USER_HREF_PREFIX.length)} />;
-                  return <a {...props} target="_blank" rel="noopener noreferrer nofollow" />;
-                },
-              }}
+              components={drawn ? DRAWN_COMPONENTS : COMPONENTS}
             >
               {chunk.content}
             </Markdown>
