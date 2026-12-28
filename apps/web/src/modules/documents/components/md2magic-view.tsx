@@ -1,12 +1,15 @@
 import { ExternalLinkIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useMd2MagicCards } from '../hooks/use-md2magic-cards';
 import { md2magicFile } from '../lib/md2magic-file';
 import { Md2MagicFrame } from './md2magic-frame';
 
-/** A doc in Md2Magic: its text, slides and diagrams on one page, with a tour that reads it aloud. */
+/** A doc in Md2Magic: its text, slides, diagrams and live tasks on one page, with a tour that reads it aloud. */
 export function Md2MagicView({ title, content, origin }: { title: string; content: string; origin: string }) {
   const [attempt, setAttempt] = useState(0);
+  const { file, embeds, mentions } = useMemo(() => md2magicFile(title, content), [title, content]);
+  const { cards, open } = useMd2MagicCards(embeds, mentions);
   const [state, setState] = useState<'loading' | 'ready' | 'unreachable'>('loading');
 
   return (
@@ -29,7 +32,8 @@ export function Md2MagicView({ title, content, origin }: { title: string; conten
         key={attempt}
         src={`${origin}/view`}
         title={`${title.trim() || 'Untitled'} in Md2Magic`}
-        message={md2magicFile(title, content)}
+        message={{ ...file, cards }}
+        onMessage={(message) => message.type === 'md2magic:card' && open(message.id)}
         onReady={() => setState('ready')}
         onLost={() => setState('unreachable')}
         className="block size-full border-0"

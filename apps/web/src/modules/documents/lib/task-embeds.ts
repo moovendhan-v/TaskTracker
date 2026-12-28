@@ -51,6 +51,12 @@ export function taskEmbedToMarkdown(embed: TaskEmbed): string {
 
 const closed: FilterNode = { field: 'statusCategory', op: 'nin', values: ['done', 'cancelled'] };
 
+/** yyyy-mm-dd in the reader's calendar. */
+export const localToday = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
 /** The search behind a live list. `today` is yyyy-mm-dd in the reader's calendar. */
 export function taskListQuery(preset: TaskListPreset, today: string): Omit<ResourceQuery, 'page' | 'pageSize'> {
   const inAWeek = new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);

@@ -88,7 +88,8 @@ With `METRICS_PORT` set, the first process serves every process's metrics, summe
 
 Slides, databases, APIs and `md2arch` diagrams in docs are drawn by [Md2Magic](https://github.com/moovendhan-v/Md2Magic),
 which is open source, in frames of its public sites. The text is handed over inside the reader's browser
-and stored on no server. To use your own copies, set their five addresses in `MD2MAGIC_SITES` (see
+and stored on no server. The Md2Magic tab also gets the number, title, status and due date of tasks that the
+page names, if this reader may see them. To use your own copies, set their five addresses in `MD2MAGIC_SITES` (see
 `.env.example`). Leave it empty to load nothing from there: these blocks then show as code, and
 `arch` diagrams and the slides editor, which come with TaskFlow, still work.
 
