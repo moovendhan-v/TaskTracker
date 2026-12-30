@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn';
 import { useMd2SlidesCatalog } from '../hooks/use-md2slides';
 import { openInMd2Slides } from '../lib/md2slides-share';
 
-const REPO = 'https://github.com/moovendhan-v/md2-slides';
+const REPO = 'https://github.com/moovendhan-v/md2slides';
 
 /**
  * md2slides community templates (read from the md2slides project, refreshed daily), each credited
