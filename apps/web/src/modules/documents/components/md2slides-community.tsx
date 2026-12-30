@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn';
 import { useMd2SlidesCatalog } from '../hooks/use-md2slides';
 import { openInMd2Slides } from '../lib/md2slides-share';
 
-const REPO = 'https://github.com/moovendhan-v/md2slides';
+const REPO = 'https://github.com/moovendhan-v/Md2Magic';
 
 /**
  * md2slides community templates (read from the md2slides project, refreshed daily), each credited
@@ -102,7 +102,7 @@ export function Md2SlidesCommunity({ workspaceId, onUse, busy }: { workspaceId: 
             {templates.length} templates by {contributors.length} {contributors.length === 1 ? 'contributor' : 'contributors'}, from the open-source md2slides project
             {catalog.data.source === 'snapshot' ? ' (saved copy)' : ''}.
           </span>
-          <a href={`${REPO}/blob/main/CONTRIBUTING.md`} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 font-medium text-primary hover:underline">
+          <a href={`${REPO}/blob/main/apps/md2slides/CONTRIBUTING.md`} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 font-medium text-primary hover:underline">
             Add yours <ExternalLinkIcon className="size-3" />
           </a>
         </div>
