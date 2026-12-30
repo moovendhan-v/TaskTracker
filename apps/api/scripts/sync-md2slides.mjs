@@ -3,14 +3,14 @@
  * Refreshes the bundled md2slides snapshot (the offline fallback for community templates,
  * contributors, snippets and the syntax guide) from the md2slides project.
  *   node scripts/sync-md2slides.mjs [sourceRootUrl]
- * Default source: https://raw.githubusercontent.com/moovendhan-v/md2-slides/main
+ * Default source: https://raw.githubusercontent.com/moovendhan-v/md2slides/main
  * The running API also reads these live (MD2SLIDES_SOURCE_URL), so this only matters offline.
  */
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = (process.argv[2] ?? 'https://raw.githubusercontent.com/moovendhan-v/md2-slides/main').replace(/\/+$/, '');
+const root = (process.argv[2] ?? 'https://raw.githubusercontent.com/moovendhan-v/md2slides/main').replace(/\/+$/, '');
 const get = async (path, kind) => {
   const response = await fetch(`${root}/${path}`, { signal: AbortSignal.timeout(20_000) });
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
